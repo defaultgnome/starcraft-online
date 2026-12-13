@@ -211,7 +211,7 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over.
+The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over. For the table option, resumes and exports see the [ADR-0012](docs/adr/0012-hidden-info-per-player-view.md) amendment.
 
 ### 6.9 Engine tests
 
@@ -312,19 +312,19 @@ GET    /api/games/:id             → ws, channel, players, status, rules_versio
 GET    /api/me/game               → the caller's newest live game, if any
 POST   /api/games/:id/resume      → a table that resumes a saved game
 GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here; withheld after a loss on time that may be played on, ADR-0029); rate-limited per address
+GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
 GET    /ws
 ```
 
-Planned, not built: `POST/DELETE /api/matchmaking/queue`; `GET /api/games/:id/replay` →
-setup + rules_version + events.
+Planned, not built: `POST/DELETE /api/matchmaking/queue`.
 
 Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, guest, `/api/me` (GET, PUT,
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
 `/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
-`/api/games/:id`, `/api/games/:id/resume`, `/api/me/game`, `export.json`, `/ws` with the lobby and game rooms. Matchmaking
+`/api/games/:id`, `/api/games/:id/resume`, `/api/me/game`, `export.json`, `/api/games/:id/replay`, `/ws` with the lobby and game rooms. Matchmaking
 is not built. A Custom table sets its own Minerals and Gas limits, checked against the engine's
-maxima. The web also has `/dev/game`, `/dev/gallery`,
+maxima. The web also has `/game/:id/replay` (opened from History), `/dev/game`, `/dev/gallery`,
 `/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
 
 ## 11. Data

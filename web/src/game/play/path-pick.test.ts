@@ -1,53 +1,50 @@
-import { expect, it } from "vitest";
+import { createRoot, flush } from "solid-js";
+import { expect, test, vi } from "vitest";
 import type { GameView } from "../../gen/engine";
+import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
-import { keptShape, onGhost } from "./path-pick";
+import { createPathPick } from "./path-pick";
 
-const map = { map: { width: 1000, height: 1000 } } as unknown as GameView;
+const unit = unitAt(5, [
+  [100, 100],
+  [200, 100],
+]);
+const view = { units: [unit], map: { width: 1000, height: 1000 } } as unknown as GameView;
 
-it("keeps the shape: each follower at its start plus the leader's offset", () => {
-  const starts = [
-    { x: 100, y: 100 },
-    { x: 160, y: 100 },
-    { x: 100, y: 160 },
-  ];
-  expect(keptShape(starts, 0, { x: 400, y: 400 }, [], map)).toEqual([
-    { model: 1, at: { x: 460, y: 400 } },
-    { model: 2, at: { x: 400, y: 460 } },
-  ]);
-  // Another Leading Model: the offsets are its own.
-  expect(keptShape(starts, 2, { x: 400, y: 400 }, [], map)[0]).toEqual({
-    model: 0,
-    at: { x: 400, y: 340 },
+test("a drag stages the path, a follower is put by hand, and drop clears it", () => {
+  const stage = vi.fn();
+  const board = { setDraft: vi.fn(), setPlaced: vi.fn(), setReach: vi.fn() };
+  const path = createRoot(() =>
+    createPathPick({
+      view: () => view,
+      engine: () => null,
+      board: board as unknown as BoardModel,
+      stage,
+    }),
+  );
+  const drag = (leading_model: number, x: number, y: number) =>
+    path.drag({ phase: "end", unit: 5, leading_model, to: { x, y } });
+
+  path.start(5, "move", 0);
+  drag(0, 400, 400);
+  flush();
+  expect(stage).toHaveBeenLastCalledWith({
+    kind: "move",
+    unit: 5,
+    leader: 0,
+    to: { x: 400, y: 400 },
   });
-});
-
-it("keeps hand placements over the shape", () => {
-  const starts = [
-    { x: 100, y: 100 },
-    { x: 160, y: 100 },
-    { x: 100, y: 160 },
-  ];
-  const hand = { model: 1, at: { x: 10, y: 20 } };
-  expect(keptShape(starts, 0, { x: 400, y: 400 }, [hand], map)).toEqual([
-    hand,
-    { model: 2, at: { x: 400, y: 460 } },
-  ]);
-});
-
-it("clamps a kept shape to the map", () => {
-  const starts = [
-    { x: 100, y: 100 },
-    { x: 160, y: 100 },
-  ];
-  expect(keptShape(starts, 0, { x: 990, y: 990 }, [], map)).toEqual([
-    { model: 1, at: { x: 1000, y: 990 } },
-  ]);
-});
-
-it("finds a tap on the staged ghost", () => {
-  const view = { units: [unitAt(5, [[0, 0]])] } as unknown as GameView;
-  const staged = { unit: 5, leader: 0, to: { x: 600, y: 600 } };
-  expect(onGhost(view, staged, { x: 640, y: 600 })).toBe(true);
-  expect(onGhost(view, staged, { x: 800, y: 600 })).toBe(false);
+  drag(1, 450, 420);
+  flush();
+  expect(path.handed()).toBe(1);
+  expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 450, y: 420 } }]);
+  expect(path.rekind(5, "run")).toBe(true);
+  expect(stage.mock.lastCall?.[0]).toMatchObject({ kind: "run", to: { x: 400, y: 400 } });
+  path.reset();
+  flush();
+  expect(path.handed()).toBe(0);
+  path.drop();
+  flush();
+  expect(path.open()).toBeNull();
+  expect(path.tapEnd({ x: 1, y: 1 })).toBe(false);
 });

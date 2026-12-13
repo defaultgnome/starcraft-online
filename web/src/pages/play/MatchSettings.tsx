@@ -50,6 +50,16 @@ export function MatchSettings(props: Props) {
         ])}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
+      <ChipGroup
+        layout="inline"
+        label="Lists"
+        value={props.settings.closed_lists ? "closed" : "open"}
+        options={options(props.locked || !!props.resumed, [
+          ["open", "Open"],
+          ["closed", "Closed"],
+        ])}
+        onChange={(lists) => props.onChange({ closed_lists: lists === "closed" })}
+      />
       <Show
         when={!props.resumed}
         fallback={<p class="tl m-0 text-[13px]">Resumed game: lists, limits and map are saved.</p>}

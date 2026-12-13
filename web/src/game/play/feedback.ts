@@ -73,6 +73,13 @@ export function createFeedback(options: FeedbackOptions) {
     received(events: Event[]) {
       waiting = [...waiting, ...events];
     },
+    /** Forgets what was told: a replay that steps back or jumps. */
+    clear() {
+      waiting = [];
+      dice.clear();
+      feed.clear();
+      banners.clear();
+    },
     tray: dice.tray,
     tick: dice.tick,
     tumbling: dice.tumbling,
@@ -91,11 +98,17 @@ function createBanners() {
   const [shown, setShown] = createSignal<ShownBanner[]>([]);
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let next = 0;
-  onCleanup(() => {
+  const stop = () => {
     for (const timer of timers) clearTimeout(timer);
-  });
+    timers.clear();
+  };
+  onCleanup(stop);
   return {
     shown,
+    clear() {
+      stop();
+      setShown([]);
+    },
     show(made: Banner[]) {
       for (const banner of made) {
         const one = { ...banner, id: next++ };
@@ -134,6 +147,10 @@ function createFeed(options: FeedbackOptions) {
     lines,
     /** The ids of the lines on their way out. */
     fading,
+    clear() {
+      setLines([]);
+      setFading([]);
+    },
     add(told: string[]) {
       const lasts_ms = atGameSpeed(feed_ms, options.settings().video.game_speed_percent);
       const until_ms = options.now_ms() + lasts_ms;
@@ -209,5 +226,6 @@ function createDice(options: FeedbackOptions) {
       setTray((held) => addRolls(held, rollsOf(events), now_ms, instant));
     },
     settle: () => void setTray((held) => settle(held, options.now_ms())),
+    clear: () => void setTray(empty_tray),
   };
 }

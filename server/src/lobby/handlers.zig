@@ -35,6 +35,7 @@ const locked_message = "Match settings are locked while a player is ready.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
 const resume_fixed_message = "A resumed game keeps its lists, limits and map, and is unranked.";
 const resume_gone_message = "That saved game cannot be resumed any more.";
+const reserved_message = "Only the saved game's other player can take this seat.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -85,6 +86,7 @@ pub fn resumeGame(app: *App, ex: *Exchange) anyerror!void {
         .resumed = .{
             .game_id = game_id,
             .host_side = saved.host_side,
+            .opponent_id = saved.opponent_id,
             .factions = saved.factions,
         },
         .random = random,
@@ -303,6 +305,7 @@ fn buildSetup(
         armies,
         settings.limits,
         settings.map,
+        if (settings.closed_lists) .closed else .open,
         engine_seed,
     ) catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,
@@ -332,6 +335,7 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.AlreadySeated => ex.fail(.conflict, "Leave your current table first.", null),
         error.TableNotFound => ex.fail(.not_found, "That table is gone.", null),
         error.TableFull => ex.fail(.conflict, "That table is full.", null),
+        error.SeatReserved => ex.fail(.forbidden, reserved_message, null),
         error.NotHost => ex.fail(.forbidden, "Only the host can do that.", null),
         error.NotSeated => ex.fail(.forbidden, "You are not at this table.", null),
         error.Started => ex.fail(.conflict, "The game is already starting.", null),

@@ -4,6 +4,7 @@ import { settings_default } from "../../data/settings-schema";
 import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
+import { empty_tray } from "./dice-timing";
 import { createFeedback } from "./feedback";
 
 const viewOf = () => ({ units: [] }) as unknown as GameView;
@@ -50,6 +51,18 @@ describe("createFeedback", () => {
     expect(feedback.tray().queue).toHaveLength(1);
     expect(feed(feedback)).toBe("Vex passed.");
     expect(feedback.glide()).toEqual({ from: first, started_ms: 1000, duration_ms: 300 });
+    dispose();
+  });
+
+  it("forgets the rolls, lines and banners when cleared", () => {
+    const { feedback, update, dispose } = setup();
+    update([...events, { round_started: { round: 2 } } as Event]);
+    expect(feedback.banners()).not.toEqual([]);
+    feedback.clear();
+    flush();
+    expect(feedback.tray()).toEqual(empty_tray);
+    expect(feedback.feed()).toEqual([]);
+    expect(feedback.banners()).toEqual([]);
     dispose();
   });
 

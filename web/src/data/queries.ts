@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import type * as wire from "../gen/api";
+import type { Replay } from "../gen/engine";
 import { api } from "./client";
 import { ApiError } from "./errors";
 import { keys } from "./keys";
@@ -33,9 +34,11 @@ export function useLists() {
   }));
 }
 
-export function useTables() {
+/** `enabled`: there is a session to ask for. */
+export function useTables(enabled: () => boolean = () => true) {
   return useQuery(() => ({
     queryKey: keys.tables,
+    enabled: enabled(),
     queryFn: () => api<wire.Table[]>("GET", "/api/tables"),
   }));
 }
@@ -67,6 +70,24 @@ export function useGameInfo(game_id: () => number) {
     return {
       queryKey: keys.game(id),
       queryFn: () => api<wire.GameInfo>("GET", `/api/games/${id}`),
+    };
+  });
+}
+
+/**
+ * A finished game's first view and every action's events. Not kept once left: a game may be
+ * played on after a loss on time, and the screen takes what it opens with. Never retried on its
+ * own: each request spends the export allowance.
+ */
+export function useReplay(game_id: () => number) {
+  return useQuery(() => {
+    const id = game_id();
+    return {
+      queryKey: keys.replay(id),
+      queryFn: () => api<Replay>("GET", `/api/games/${id}/replay`),
+      retry: false,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
     };
   });
 }

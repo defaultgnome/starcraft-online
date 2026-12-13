@@ -324,6 +324,7 @@ export interface TableSettings {
   ranked: boolean;
   map: MapId;
   private: boolean;
+  closed_lists: boolean;
 }
 
 export type TableStatus = "waiting" | "ready" | "started";
@@ -331,6 +332,7 @@ export type TableStatus = "waiting" | "ready" | "started";
 export interface TableResume {
   game_id: number;
   host_side: number;
+  opponent_id: number;
   factions: Faction[];
 }
 

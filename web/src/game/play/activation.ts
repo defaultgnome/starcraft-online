@@ -12,7 +12,8 @@ import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
 import { createEntryPick, type EntryPickOptions } from "./entry-pick";
 import { createMissionPick } from "./mission-pick";
-import { createPathPick, onGhost, type PathPickOptions, type PathStaged } from "./path-pick";
+import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
+import { onGhost } from "./path-shape";
 import type { Staged } from "./staged";
 
 export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {

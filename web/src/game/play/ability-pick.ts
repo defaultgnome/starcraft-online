@@ -31,7 +31,7 @@ import { ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
-import { onMap } from "./path-pick";
+import { onMap } from "./path-shape";
 import { mayUse, type Staged } from "./staged";
 import { turnable, turned } from "./turn";
 
@@ -41,6 +41,12 @@ const template_abilities: ReadonlySet<AbilityId> = new Set([
   "psionic_gale",
   "plague",
 ]);
+
+/** The abilities answered at a token they set earlier: its kind. */
+const emerge_tokens: Readonly<Partial<Record<AbilityId, TokenKind>>> = {
+  deep_tunnel: "ravager_burrow",
+  psionic_transfer: "shade",
+};
 
 export interface AbilityPickOptions {
   view: () => GameView;
@@ -94,7 +100,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
   const put = (next: Draft) => {
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
-    options.board.setGhosts(ghostsOf(options, next));
+    options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
     options.stage(stagedOf(next));
   };
   const change = (part: Edit) => {
@@ -244,6 +250,28 @@ function ghostsOf(options: AbilityPickOptions, draft: Draft) {
   return draft.targets.flatMap((target, index) =>
     "point" in target ? [{ at: target.point, base, facing: draft.facings[index] ?? 0 }] : [],
   );
+}
+
+/**
+ * Where a move the engine does not preview sets its Leading Model: a Ravager Morph's new Unit, or
+ * a Unit coming out at its Deep Tunnel or Shade token (at the token until a spot is named).
+ */
+// ponytail: the Leading Model only, and Confirm judges it; Followers and a refused spot need an
+// engine query.
+function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
+  const { ability, mode, unit, path } = draft;
+  if (ability === "ravager_morph") {
+    const ravager = byId(options.content().units, "ravager");
+    if (path === null || ravager === undefined) return [];
+    return [{ at: path.to, base: baseOfProfile(ravager), facing: path.facing ?? 0 }];
+  }
+  const kind = emerge_tokens[ability];
+  if (mode !== "input" || kind === undefined) return [];
+  const token = options.view().tokens.find((t) => t.kind === kind && t.from_unit === unit);
+  const leader = leaderOf(options, draft);
+  if (token === undefined || leader === null) return [];
+  const facing = path?.facing ?? leader.facing;
+  return [{ at: path?.to ?? token.circle.centre, base: leader.base, facing }];
 }
 
 /** While an ability is aimed, the board names its targets and path, and selects nothing. */

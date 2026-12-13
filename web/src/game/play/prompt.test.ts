@@ -22,7 +22,6 @@ describe("prompts", () => {
     expect(labels(choice("draft_control"))).toEqual(["Mission Draft", "Deployment Draft"]);
     expect(labels(choice("first_player_marker"))).toEqual(["Mira", "Vex"]);
     expect(labels(choice("first_activation"))).toEqual(["Mira", "Vex"]);
-    expect(labels(choice("effect_order"))).toEqual(["Option 1", "Option 2"]);
     expect(labels(choice("generic"))).toEqual(["Option 1", "Option 2"]);
     expect(labels(choice("claim_marker"))).toEqual(["Claim", "Do not claim"]);
   });
@@ -43,6 +42,39 @@ describe("prompts", () => {
     expect(promptTitle(claim, content, marines)).toBe("Claim Mission Marker 2 with Marine?");
   });
 
+  it("names each round effect by its ability and what it is on", () => {
+    const effects = [
+      { player: 0, owner: { unit: 7 }, ability: "stimpack" },
+      { player: 0, owner: { card: 0 }, ability: "daeuhl" },
+    ];
+    const ordered = {
+      units: [{ id: 7, profile: "marine" }],
+      players: [{ cards: [{ card: { faction: "daelaam" } }] }],
+      effect_options: effects,
+    } as unknown as GameView;
+    const options = optionsOf(choice("effect_order"), names, content, ordered);
+    const daelaam = content.faction_cards.find((card) => card.id === "daelaam");
+    const daeuhl = daelaam?.abilities.find((ability) => ability.id === "daeuhl")?.name;
+    expect(options.map((option) => option.label)).toEqual([
+      "Stimpack (Marine)",
+      `${daeuhl} (${daelaam?.name})`,
+    ]);
+  });
+
+  it("numbers Units of one name apart", () => {
+    const stim = (unit: number) => ({ player: 0, owner: { unit }, ability: "stimpack" });
+    const marine = (id: number, owner: number) => ({ id, owner, profile: "marine" });
+    const twins = {
+      units: [marine(3, 1), marine(7, 0), marine(8, 0)],
+      effect_options: [stim(7), stim(8)],
+    } as unknown as GameView;
+    const options = optionsOf(choice("effect_order"), names, content, twins);
+    expect(options.map((option) => option.label)).toEqual([
+      "Stimpack (Marine 1)",
+      "Stimpack (Marine 2)",
+    ]);
+  });
+
   // data/data.zig `checkIndexed` orders each table like its id enum: a draft option indexes it.
   it("has every card at the index of its backing int", () => {
     expect(content.mission_cards.map((card) => card.id)).toEqual(enumNames(mission_ids));
@@ -51,7 +83,7 @@ describe("prompts", () => {
 
   it("shows each draft option's card, copies included", () => {
     const [first, second] = content.mission_cards;
-    const options = optionsOf(draftPick("remove_mission", [1, 0, 1]), names, content);
+    const options = optionsOf(draftPick("remove_mission", [1, 0, 1]), names, content, view);
     expect(options.map((option) => option.label)).toEqual([
       second?.name,
       first?.name,
@@ -59,13 +91,15 @@ describe("prompts", () => {
     ]);
     expect(options[0]?.detail).toContain(second?.parameters_text);
     const deployment = draftPick("pick_deployment", [0, 0]);
-    expect(optionsOf(deployment, names, content)[0]?.label).toBe(content.deployment_cards[0]?.name);
+    expect(optionsOf(deployment, names, content, view)[0]?.label).toBe(
+      content.deployment_cards[0]?.name,
+    );
     expect(promptTitle(deployment, content, view)).toBe("Pick the Deployment");
   });
 });
 
 function labels(decision: Decision): string[] {
-  return optionsOf(decision, names, content).map((option) => option.label);
+  return optionsOf(decision, names, content, view).map((option) => option.label);
 }
 
 /** The field names of the one `enum` in a Zig source, in order. */

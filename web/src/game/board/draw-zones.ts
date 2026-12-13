@@ -15,7 +15,7 @@ const marker_radius = units_per_inch;
 export function drawZones(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
-  palette: BoardPalette,
+  palette: { hint: string; seat?: BoardPalette["seat"] },
   { zones, markers }: ZonesDrawn,
   preview: boolean,
 ): void {
@@ -23,7 +23,8 @@ export function drawZones(
   ctx.setLineDash(preview ? dash_px : []);
   for (const { colour, owner, edge, zone } of zones) {
     // The Colour is known from the card; the seat tint waits until a seat holds it.
-    const tint = owner === null ? palette.hint : palette.seat[seatOf(colour, owner)].edge;
+    const seat = owner === null ? undefined : palette.seat?.[seatOf(colour, owner)];
+    const tint = seat?.edge ?? palette.hint;
     const min = toScreen(camera, zone.min);
     const max = toScreen(camera, zone.max);
     ctx.globalAlpha = fill_alpha;
