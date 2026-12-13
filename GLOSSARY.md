@@ -323,6 +323,12 @@ The objective ruleset and the starting-zone layout players agree in the Draft. Z
 `MissionCard`, `DeploymentCard`.
 _Avoid_: scenario, map (the map is the Battlefield)
 
+**Control area**:
+The ring 3" out from a Mission Marker's base: a Unit with a base inside it may Contest the Marker
+(rules 8.9.1). The board draws it with the Zones of Influence. Zig:
+`marker_control.contest_distance_hundredths`.
+_Avoid_: capture zone, objective radius
+
 **Mission Marker**:
 An objective on the Battlefield whose control scores VP. It is Activated or Deactivated (two
 sides of the marker); the Mission Card says which side each starts on. Standard Deployment

@@ -19,7 +19,7 @@ import type {
 } from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
-import { deployedUnits, selectableUnits } from "./battlefield";
+import { deployedUnits, selectableUnits, terrainAt } from "./battlefield";
 import type { Glide } from "./glide";
 import {
   type HandPlaced,
@@ -173,6 +173,8 @@ export function createBoard(options: BoardOptions) {
     hover: input.hover,
     /** The Unit a pointer at `screen` is over. */
     unitAt: input.unitAt,
+    /** The terrain a pointer at `screen` is over. */
+    terrainAt: input.terrainAt,
     /** A pan or a Leading Model drag is running. */
     gripping: () => input.panning() || input.dragging() !== null,
     failure,
@@ -389,7 +391,11 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   };
   const unitAt = (screen: ScreenPoint): number | null =>
     context.hit(context.world(screen), hover_slop_px)?.unit ?? null;
-  return { gesture, ruler_ends, dragging, panning, hover, unitAt };
+  const terrainUnder = (screen: ScreenPoint) => {
+    const view = options.view();
+    return terrainAt(view.map.terrain, view.removed_terrain ?? [], context.world(screen));
+  };
+  return { gesture, ruler_ends, dragging, panning, hover, unitAt, terrainAt: terrainUnder };
 }
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */

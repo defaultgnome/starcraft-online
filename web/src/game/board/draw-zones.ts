@@ -1,6 +1,6 @@
 // Each Entry Edge and its Zone of Influence, under the Units.
 import type { Point } from "../../gen/engine";
-import { units_per_inch } from "../../maps/limits";
+import { marker_radius } from "../../gen/limits";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { type BoardPalette, seatOf } from "./board-palette";
 import { circlePath, label, linePath, radiusPx } from "./draw-shapes";
@@ -8,8 +8,6 @@ import type { ZonesDrawn } from "./zones";
 
 const fill_alpha = 0.12;
 const dash_px = [6, 4];
-/** World units: a previewed Mission Marker is a ring of one inch radius. */
-const marker_radius = units_per_inch;
 
 /** A preview is dashed and also marks where the Mission Markers would lie. */
 export function drawZones(

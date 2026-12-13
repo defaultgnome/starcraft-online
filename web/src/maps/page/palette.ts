@@ -1,4 +1,4 @@
-// Canvas colours come from the faction theme's CSS variables (ADR-0024): no literals here.
+// Canvas colours come from the `--map-*` CSS variables, the same under every theme (ADR-0024).
 import type { TerrainKind } from "../schema";
 
 export interface Palette {
@@ -21,22 +21,22 @@ export function readPalette(element: Element): Palette {
   const style = getComputedStyle(element);
   const token = (name: string): string => style.getPropertyValue(name).trim();
   return {
-    background: token("--bg0"),
-    field: token("--bg1"),
-    field_edge: token("--e2"),
-    grid: token("--e0"),
-    grid_inch: token("--e1"),
-    text: token("--t1"),
-    selection: token("--ehi"),
-    access: token("--ce"),
-    ok: token("--ok"),
-    bad: token("--bad"),
-    hint: token("--eq"),
+    background: token("--map-bg"),
+    field: token("--map-field"),
+    field_edge: token("--map-edge"),
+    grid: token("--map-grid"),
+    grid_inch: token("--map-grid-inch"),
+    text: token("--map-text"),
+    selection: token("--map-selection"),
+    access: token("--map-access"),
+    ok: token("--map-ok"),
+    bad: token("--map-bad"),
+    hint: token("--map-hint"),
     kind: {
-      wall: token("--t2"),
-      platform: token("--e3"),
-      ramp: token("--eq"),
-      grass: token("--ok"),
+      wall: token("--map-wall"),
+      platform: token("--map-platform"),
+      ramp: token("--map-hint"),
+      grass: token("--map-ok"),
     },
   };
 }

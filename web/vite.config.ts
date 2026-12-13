@@ -30,7 +30,15 @@ export default defineConfig({
   test: {
     projects: [
       // `unit` needs no `zig build`; `wasm` runs the real engine.wasm.
-      { extends: true, test: { name: "unit", exclude: ["**/node_modules/**", wasm_tests] } },
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          exclude: ["**/node_modules/**", wasm_tests],
+          // board-palette.test.ts reads the theme's tokens; unprocessed CSS imports are empty.
+          css: { include: [/theme\.css/] },
+        },
+      },
       { extends: true, test: { name: "wasm", include: [wasm_tests] } },
     ],
   },

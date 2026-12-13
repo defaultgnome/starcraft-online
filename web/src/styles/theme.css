@@ -159,3 +159,5 @@ a.tab{display:block;text-decoration:none}
 
 .sc{--bad:#ff5a5a}
 .btn,.chip,.tile,.kbd,.tog,.cbx,.tab,.seg button,.abl{-webkit-user-select:none;user-select:none}
+/* The board and maps: outside the faction blocks, so a theme never recolours them. */
+:root{--map-bg:#020914;--map-field:#061633;--map-edge:#000;--map-grid:#132f52;--map-grid-inch:#1d548f;--map-text:#cce7ff;--map-selection:#d4ecff;--map-access:#e98a26;--map-ok:#3dd447;--map-bad:#ff5a5a;--map-hint:#ffce71;--map-wall:#8dbfea;--map-platform:#6cbcff;--seat-blue-fill:#2f86e0;--seat-blue-edge:#6cbcff;--seat-red-fill:#e04a4a;--seat-red-edge:#ff8f86}
