@@ -238,10 +238,12 @@ describe("sidesOf", () => {
     expect(own.fielded_supply).toBe(0);
   });
 
-  it("shows a Unit in Reserves at its starting Models", () => {
-    const starting = { ...unit(5, 0, 0, false), model_count_starting: 4 };
-    const [own] = sides(view([starting]), null);
-    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 4, models_max: 9 });
+  it("counts a Unit's Models out of those its List fields, not the card's largest", () => {
+    const waiting = { ...unit(5, 0, 0, false), model_count_starting: 6 };
+    const hurt = { ...unit(6, 0, 4), model_count_starting: 6 };
+    const [own] = sides(view([waiting, hurt]), null);
+    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 6, models_max: 6 });
+    expect(own.groups.deployed[0]).toMatchObject({ models_alive: 4, models_max: 6 });
   });
 
   it("leaves available supply unknown when the Pool is unlimited", () => {
