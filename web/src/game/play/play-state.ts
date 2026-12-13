@@ -15,7 +15,7 @@ import type {
 } from "../../gen/engine";
 import { byId } from "../../data/ids";
 import { toast } from "../../ui/toast";
-import { inputOpening, reactionRow } from "./ability-pick";
+import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
@@ -59,6 +59,7 @@ export type FireTarget =
   | { kind: "pass" }
   | { kind: "option"; option: number }
   | { kind: "action"; action: ActionKind }
+  | { kind: "ability"; source: AbilitySource }
   | { kind: "entry"; entry: MenuEntry };
 
 export type Play = ReturnType<typeof createPlay>;
@@ -118,10 +119,7 @@ export function createPlay(options: PlayOptions) {
     preview,
     confirmable,
     pending: sender.pending,
-    action: activation.action,
-    actions: activation.actions,
-    chooseAction: activation.chooseAction,
-    cycle: activation.cycle,
+    ...actionControlsOf(activation),
     select: selectFrom(options.board, activation),
     ability: activation.aimed,
     draggable: activation.draggable,
@@ -208,6 +206,12 @@ function glowAble(
     },
     (ids) => board.setAble(ids),
   );
+}
+
+/** The selected Unit's Actions, and arming one. */
+function actionControlsOf(activation: Activation) {
+  const { action, actions, abilitySources, chooseAction, cycle } = activation;
+  return { action, actions, abilitySources, chooseAction, cycle };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -301,6 +305,8 @@ function createFiring(parts: Firing) {
         );
       case "action":
         return activation.action() === target.action;
+      case "ability":
+        return activation.action() === "ability" && activation.abilitySource() === target.source;
       case "entry":
         return target.entry.selected && target.entry.fires !== false;
     }
@@ -313,6 +319,8 @@ function createFiring(parts: Firing) {
         return parts.stage({ kind: optionKind(), option: target.option });
       case "action":
         return activation.chooseAction(target.action);
+      case "ability":
+        return activation.chooseAction("ability", target.source);
       case "entry":
         return target.entry.choose();
     }
