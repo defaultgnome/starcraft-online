@@ -5,6 +5,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
+const Decision = @import("../decision.zig").Decision;
 const characteristics = @import("../rules/characteristics.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
@@ -66,12 +67,12 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
     const reader = exec.reader();
     const plan = makePlan(&reader, spec);
-    const order = try defaultOrder(exec.arena, &plan);
+    const order = try defaultOrder(exec.arena, &plan, 0);
     // R-078: the Damage ends SHIELDED as it is assigned, whoever dies of it.
     const shield = reader.profile(spec.unit).shield orelse 0;
     if (spec.total_damage > shield) try loseShield(exec, spec.unit);
     // R-066.
-    if (!ordersDiffer(&plan, maskOf(order))) return remove(exec, spec, &plan, order);
+    if (!ordersDiffer(&plan, 0, maskOf(order))) return remove(exec, spec, &plan, order);
     var held = spec;
     if (spec.rule == .visible_to) {
         held.rule = .{ .visible_to = try exec.arena.dupe(Event.ModelRef, spec.rule.visible_to) };
@@ -83,6 +84,7 @@ pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
         .unit = spec.unit,
         .removable_max = @min(plan.removed_max, @popCount(plan.eligible)),
         .default = order,
+        .eligible = plan.eligible,
     } }, .{ .answer = .{ .casualties = .{ .spec = held } } });
 }
 
@@ -106,6 +108,57 @@ pub fn handleRemove(
     // The command's slice is the caller's.
     try remove(exec, spec, &plan, models);
     return null;
+}
+
+/// Where the defender stands after some picks: the removal order so far, and what may follow
+/// it. With nothing to follow, `order` is complete.
+pub const Choices = struct {
+    order: []const ids.ModelIndex,
+    next: []const ids.ModelIndex,
+};
+
+/// `picked` and, after it, every pick the rules leave the defender no say in: one Model alone
+/// may go next, or the same Models die whatever is picked.
+pub fn choicesAfter(
+    reader: *const Reader,
+    asked: Decision.Casualties,
+    picked: []const ids.ModelIndex,
+) error{ IllegalPick, OutOfMemory }!Choices {
+    var plan = makePlan(reader, .{
+        .unit = asked.unit,
+        // The view shows the Total Damage while the defender picks.
+        .total_damage = reader.unit(asked.unit).damage,
+        .rule = .any,
+        .removable_max = asked.removable_max,
+        .attacker = null,
+    });
+    // Line of Sight is the attacker's, so the Decision carries it.
+    if (!plan.engaged) plan.eligible = asked.eligible;
+    var order: std.ArrayList(ids.ModelIndex) = .empty;
+    var removed: Mask = 0;
+    for (picked) |model| {
+        if (model >= plan.model_count) return error.IllegalPick;
+        if (plan.candidates(removed) & bit(model) == 0) return error.IllegalPick;
+        removed |= bit(model);
+        try order.append(reader.arena, model);
+    }
+    while (plan.candidates(removed) != 0) {
+        const open = plan.candidates(removed);
+        const rest = try defaultOrder(reader.arena, &plan, removed);
+        if (!ordersDiffer(&plan, removed, removed | maskOf(rest))) {
+            try order.appendSlice(reader.arena, rest);
+            removed |= maskOf(rest);
+        } else if (@popCount(open) == 1) {
+            removed |= open;
+            try order.append(reader.arena, @intCast(@ctz(open)));
+        } else break;
+    }
+    var next: std.ArrayList(ids.ModelIndex) = .empty;
+    const open = plan.candidates(removed);
+    for (0..plan.model_count) |index| {
+        if (open & bit(index) != 0) try next.append(reader.arena, @intCast(index));
+    }
+    return .{ .order = order.items, .next = next.items };
 }
 
 /// Destroys Models of one Unit, whatever the cause: they leave, Supply drops, a Destroyed Unit
@@ -275,9 +328,14 @@ fn bit(index: usize) Mask {
     return @as(Mask, 1) << @intCast(index);
 }
 
-fn defaultOrder(arena: Allocator, plan: *const Plan) Allocator.Error![]const ids.ModelIndex {
+/// What follows `from` when every pick is the preferred one.
+fn defaultOrder(
+    arena: Allocator,
+    plan: *const Plan,
+    from: Mask,
+) Allocator.Error![]const ids.ModelIndex {
     var order: std.ArrayList(ids.ModelIndex) = .empty;
-    var removed: Mask = 0;
+    var removed = from;
     for (0..plan.model_count) |_| {
         const choices = plan.candidates(removed);
         if (choices == 0) break;
@@ -294,8 +352,8 @@ fn maskOf(models: []const ids.ModelIndex) Mask {
     return mask;
 }
 
-/// Whether some legal order kills other Models than `outcome`.
-fn ordersDiffer(plan: *const Plan, outcome: Mask) bool {
+/// Whether some legal order going on from `from` kills other Models than `outcome`.
+fn ordersDiffer(plan: *const Plan, from: Mask, outcome: Mask) bool {
     var total: u32 = 0;
     for (0..plan.model_count) |index| {
         if (plan.eligible & bit(index) != 0) total += plan.hit_points[index];
@@ -303,7 +361,7 @@ fn ordersDiffer(plan: *const Plan, outcome: Mask) bool {
     // Enough to kill all that may die, in any order.
     if (total <= plan.damage and @popCount(plan.eligible) <= plan.removed_max) return false;
     var states: [states_searched_max]Mask = undefined;
-    states[0] = 0;
+    states[0] = from;
     var count: usize = 1;
     var next: usize = 0;
     while (next < count) : (next += 1) {

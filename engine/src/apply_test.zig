@@ -551,12 +551,14 @@ test "decision_pushed refuses players, Units and Models the view does not have" 
             .unit = 9,
             .removable_max = 1,
             .default = &.{},
+            .eligible = 0,
         } } },
         .{ error.ModelOutOfRange, .{ .casualties = .{
             .player = 0,
             .unit = 1,
             .removable_max = 1,
             .default = &.{2},
+            .eligible = 0,
         } } },
         .{ error.UnitNotFound, .{ .ability_input = .{
             .player = 0,

@@ -866,6 +866,7 @@ export interface DecisionCasualties {
   unit: number;
   removable_max: number;
   default: number[];
+  eligible: number;
 }
 
 export interface DecisionAbilityInput {
@@ -1564,6 +1565,11 @@ export interface EngineExports {
    * edge that are no Entry Edge and not denied to `player`.
    */
   freeEdges(ptr: number, len: number): number;
+  /**
+   * JSON `CasualtyChoicesInput` in, `WasmResult<Choices>` out, under a casualties
+   * Decision: `picked` with every forced pick after it, and what may be picked next.
+   */
+  casualtyChoices(ptr: number, len: number): number;
   /**
    * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
    * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.
