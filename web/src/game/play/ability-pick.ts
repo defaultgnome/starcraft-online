@@ -365,27 +365,37 @@ function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
   return [{ at: path?.to ?? token.circle.centre, base: leader.base, facing }];
 }
 
+const pointsOf = ({ targets }: Draft) =>
+  targets.flatMap((target) => ("point" in target ? [target.point] : []));
+
+/** The named point a tap at `to` is on. */
+const namedNear = (draft: Draft, to: Point) =>
+  pointsOf(draft).find((at) => Math.hypot(at.x - to.x, at.y - to.y) <= tap_slop_world);
+
 /**
  * The point a tap names: one already named, to take it back; else the nearest the ability
  * accepts, as the board shades them.
  */
 function pointAt(options: AbilityPickOptions, draft: Draft, world: Point): Point {
   const to = onMap(options.view(), world);
-  const named = draft.targets.flatMap((target) => ("point" in target ? [target.point] : []));
-  const near = named.find((at) => Math.hypot(at.x - to.x, at.y - to.y) <= tap_slop_world);
+  const near = namedNear(draft, to);
   if (near !== undefined) return near;
   const shading = options.board.shading();
   return shading.kind === "ok" ? (nearestOpen(shading.value, to) ?? to) : to;
 }
 
-/** A tapped point: named again it is taken back; where the ability is full it moves the last. */
-function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit {
+/**
+ * A tap on a named point takes it back; where the ability is full any other tap moves the last.
+ * A tap elsewhere that snaps onto a named point changes nothing.
+ */
+function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
   const point = pointAt(options, draft, world);
-  const named = draft.targets.some(
-    (target) => "point" in target && target.point.x === point.x && target.point.y === point.y,
-  );
+  const target = { point };
+  if (namedNear(draft, onMap(options.view(), world)) !== undefined) return { target };
   const shaded = pointAimOf(options, draft)?.targets.length ?? draft.targets.length;
-  return { target: { point }, replaces: !named && shaded < draft.targets.length };
+  if (shaded < draft.targets.length) return { target, replaces: true };
+  const taken = pointsOf(draft).some((at) => at.x === point.x && at.y === point.y);
+  return taken ? null : { target };
 }
 
 /** What a tap names when a Unit under it makes no difference; null when the aim is on Units. */

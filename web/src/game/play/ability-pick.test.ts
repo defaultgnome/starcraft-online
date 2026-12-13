@@ -394,6 +394,20 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("keeps the point when a second tap snaps to the same spot", () => {
+    const kind = { owner: { unit: 1 }, ability: "psionic_storm", ...only, ...aims("point") };
+    const made = setup(activation(), [], false, [{ ...kind, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("psionic_storm");
+    const shading = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
+    made.board.shading.mockReturnValue({ kind: "ok", value: shading } as never);
+    made.act(() => made.play.tap(null, { x: 900, y: 900 }));
+    made.act(() => made.play.tap(null, { x: 1200, y: 1200 }));
+    expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 400, y: 400 } }] });
+    made.dispose();
+  });
+
   it("offers no list of what to aim at", () => {
     const made = aimed();
     const listed = chips(made.play);
