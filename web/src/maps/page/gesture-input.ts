@@ -57,11 +57,12 @@ export function createGestureInput(options: GestureInputOptions) {
     else applyStep(pointerUp(ctx, g, input));
   };
 
-  /** The pointer was lost mid-drag (cancel, capture taken away): drop the drag, keep a polygon. */
+  /** The pointer was lost mid-drag (cancel, capture taken away): drop the drag, keep an outline. */
   const abortDrag = () => {
     hooks.cancelPointer();
     const g = gesture();
-    if (g.kind !== "idle" && g.kind !== "polygon") applyStep(cancelGesture(g));
+    const outline = g.kind === "polygon" || g.kind === "wall";
+    if (g.kind !== "idle" && !outline) applyStep(cancelGesture(g));
   };
 
   return {

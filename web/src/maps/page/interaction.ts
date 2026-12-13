@@ -9,6 +9,7 @@ import {
   addAccessPoint,
   addPolygon,
   addRectangle,
+  addWall,
   moveVertex,
   movePieces,
   type OpResult,
@@ -24,6 +25,7 @@ export type Gesture =
   | { kind: "idle" }
   | { kind: "polygon"; points: Point[]; hover: Point | null }
   | { kind: "rectangle"; from: Point; to: Point }
+  | { kind: "wall"; from: Point; to: Point }
   | {
       kind: "move";
       ids: PieceId[];
@@ -91,6 +93,7 @@ export function pointerDown(ctx: Context, g: Gesture, input: PointerInput): Step
     return { gesture: { kind: "pan", last_x: input.screen_x, last_y: input.screen_y } };
   }
   if (input.button !== 0) return { gesture: g };
+  if (drawsWall(ctx)) return wallDown(ctx, g, input);
   switch (ctx.tool) {
     case "select":
       return selectDown(ctx, input);
@@ -114,12 +117,11 @@ export function pointerMove(ctx: Context, g: Gesture, input: PointerInput): Step
     case "polygon":
       return { gesture: { ...g, hover: snap(ctx, input.world, []) } };
     case "rectangle":
+    case "wall":
       return { gesture: { ...g, to: snap(ctx, input.world, []) } };
     case "move": {
-      const delta = snapToGrid(
-        { x: input.world.x - g.from.x, y: input.world.y - g.from.y },
-        ctx.grid,
-      );
+      const moved = { x: input.world.x - g.from.x, y: input.world.y - g.from.y };
+      const delta = keepInside(ctx.state, g.ids, snapToGrid(moved, ctx.grid));
       return { gesture: { ...g, delta } };
     }
     case "vertex":
@@ -144,6 +146,8 @@ export function pointerUp(ctx: Context, g: Gesture, input: PointerInput): Step {
       return finishPreview(ctx, g);
     case "rectangle":
       return finishRectangle(ctx, g, input);
+    case "wall":
+      return finishWall(ctx, g, input);
     case "access":
       return finishAccess(ctx, g);
     case "polygon":
@@ -169,6 +173,7 @@ export function cancelGesture(_g: Gesture): Step {
 }
 
 export function removeLastVertex(g: Gesture): Step {
+  if (g.kind === "wall") return { gesture: idle };
   if (g.kind !== "polygon") return { gesture: g };
   const points = g.points.slice(0, -1);
   return { gesture: points.length === 0 ? idle : { ...g, points } };
@@ -368,6 +373,21 @@ function finishPreview(ctx: Context, g: Gesture): Step {
   return { gesture: idle, commit: result.state };
 }
 
+/**
+ * `delta`, cut short where the pieces would leave the battlefield, so a drag past an edge leaves
+ * them against it. A piece already outside may still move back in, and no further out.
+ */
+function keepInside(state: EditorState, ids: readonly PieceId[], delta: Point): Point {
+  const points = expandSelection(state, ids).flatMap((id) => pieceById(state, id).footprint);
+  const { min, max } = boundingBox(points);
+  const clamp = (value: number, low: number, high: number) =>
+    Math.min(Math.max(value, Math.min(low, 0)), Math.max(high, 0)) + 0;
+  return {
+    x: clamp(delta.x, -min.x, state.width - max.x),
+    y: clamp(delta.y, -min.y, state.height - max.y),
+  };
+}
+
 // --- polygon and rectangle ------------------------------------------------------------------
 
 function polygonDown(ctx: Context, g: Gesture, input: PointerInput): Step {
@@ -397,6 +417,31 @@ function finishRectangle(
   const to = snap(ctx, input.world, []);
   if (g.from.x === to.x || g.from.y === to.y) return { gesture: idle };
   const result = addRectangle(ctx.state, g.from, to, ctx.props);
+  if (!result.ok) return { gesture: idle, refused: result.reason };
+  return { gesture: idle, commit: result.state, selection: result.ids };
+}
+
+// --- wall -----------------------------------------------------------------------------------
+
+/** Walls are two points, whichever drawing tool is on. */
+function drawsWall(ctx: Context): boolean {
+  return (ctx.tool === "polygon" || ctx.tool === "rectangle") && ctx.props.kind === "wall";
+}
+
+function wallDown(ctx: Context, g: Gesture, input: PointerInput): Step {
+  const to = snap(ctx, input.world, []);
+  return { gesture: { kind: "wall", from: g.kind === "wall" ? g.from : to, to } };
+}
+
+/** A release on the first point waits for the second one. */
+function finishWall(
+  ctx: Context,
+  g: Extract<Gesture, { kind: "wall" }>,
+  input: PointerInput,
+): Step {
+  const to = snap(ctx, input.world, []);
+  if (g.from.x === to.x && g.from.y === to.y) return { gesture: { ...g, to } };
+  const result = addWall(ctx.state, g.from, to, ctx.props);
   if (!result.ok) return { gesture: idle, refused: result.reason };
   return { gesture: idle, commit: result.state, selection: result.ids };
 }

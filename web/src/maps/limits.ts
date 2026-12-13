@@ -17,3 +17,5 @@ export {
 export const history_length_max = 100;
 /** Soft limit: vertices of one drawn outline before splitting; more are refused. */
 export const drawn_vertex_count_max = 64;
+/** The width of every wall the editor draws: 0.25". */
+export const wall_width = 25;
