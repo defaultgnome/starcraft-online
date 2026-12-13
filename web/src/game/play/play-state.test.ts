@@ -46,6 +46,7 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
     setGhosts: vi.fn(),
     setPointAim: vi.fn(),
     setAble: vi.fn(),
+    setCasualties: vi.fn(),
     setReadout: vi.fn(),
   };
   const sent: Command[] = [];
@@ -121,6 +122,7 @@ describe("createPlay", () => {
           setGhosts: vi.fn(),
           setPointAim: vi.fn(),
           setAble: vi.fn(),
+          setCasualties: vi.fn(),
           setReadout: vi.fn(),
         } as unknown as BoardModel,
       });

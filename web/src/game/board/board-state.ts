@@ -87,6 +87,13 @@ export interface Spot {
   facing: number;
 }
 
+/** The Models of a Unit losing some: those that may be picked next, and those picked. */
+export interface CasualtyMarks {
+  unit: number;
+  legal: number[];
+  picked: number[];
+}
+
 /** The distance beside the ghost of a staged move: lines of text, red when it is refused. */
 export interface Readout {
   lines: string[];
@@ -149,6 +156,7 @@ export function createBoard(options: BoardOptions) {
   const [drafted, showDraft] = createSignal<DeploymentCardId | null>(null);
   const zones_preview = createMemo(() => zonesDrawn(cardOf(drafted()), options.view()));
   const scene = createMemo(() => ({
+    ...pickedMarks(picks),
     view: options.view(),
     name: options.name,
     tools: tools(),
@@ -156,10 +164,6 @@ export function createBoard(options: BoardOptions) {
     zones_preview: zones_preview(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
-    marked: picks.marked(),
-    blast: picks.blast(),
-    spot: picks.spot(),
-    ghosts: picks.ghosts(),
     hovered: picks.hovered(),
     able: picks.able(),
     glow: picks.glow(),
@@ -194,6 +198,17 @@ export function createBoard(options: BoardOptions) {
   };
 }
 
+/** What the picks ring or set down on the board. */
+function pickedMarks(picks: ReturnType<typeof createPicks>) {
+  return {
+    marked: picks.marked(),
+    casualties: picks.casualties(),
+    blast: picks.blast(),
+    spot: picks.spot(),
+    ghosts: picks.ghosts(),
+  };
+}
+
 // What a pick would do, drawn over the board: the Blast Template's cover, what an ability or a
 // Displacement would set, the Deploy's edges and ghost, and the staged move's readout.
 function createOverlays() {
@@ -202,7 +217,10 @@ function createOverlays() {
   const [readout, setReadout] = createSignal<Readout | null>(null);
   const [spot, setSpot] = createSignal<Spot | null>(null);
   const [ghosts, setGhosts] = createSignal<Spot[]>([]);
+  const [casualties, setCasualties] = createSignal<CasualtyMarks | null>(null);
   return {
+    casualties,
+    setCasualties: (next: CasualtyMarks | null) => void setCasualties(next),
     blast,
     setBlast: (cover: BlastCover | null) => void setBlast(cover),
     spot,

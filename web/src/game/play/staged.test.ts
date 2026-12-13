@@ -101,12 +101,16 @@ describe("commandOf in the Assault and Combat Phases", () => {
   });
 
   it("removes no more casualties than the decision allows, from its default (C5)", () => {
-    const decision = { casualties: { player: 0, unit: 1, removable_max: 2, default: [2, 0] } };
+    const decision = {
+      casualties: { player: 0, unit: 1, removable_max: 2, default: [2, 0], eligible: 7 },
+    };
     expect(defaultStaged(decision)).toEqual({ kind: "remove_casualties", models: [2, 0] });
     expect(commandOf({ kind: "remove_casualties", models: [2, 0] }, decision)).toEqual({
       remove_casualties: { models: [2, 0] },
     });
     expect(commandOf({ kind: "remove_casualties", models: [0, 1, 2] }, decision)).toBeNull();
+    // Picks still owed: nothing to send yet.
+    expect(commandOf({ kind: "remove_casualties", models: [2], next: [0] }, decision)).toBeNull();
   });
 });
 
@@ -255,11 +259,11 @@ describe("commandOf with a turned Model (R-192)", () => {
 
 describe("isDefault", () => {
   it("tells a decision's default from another staging", () => {
-    expect(isDefault({ kind: "choose", option: 1 }, choice("colour", 1))).toBe(true);
-    expect(isDefault({ kind: "choose", option: 0 }, choice("colour", 1))).toBe(false);
-    expect(isDefault(null, activation())).toBe(true);
-    expect(isDefault({ kind: "pass" }, activation())).toBe(false);
-    expect(isDefault({ kind: "pass" }, reactionWindow())).toBe(true);
+    const start = defaultStaged(choice("colour", 1));
+    expect(isDefault({ kind: "choose", option: 1 }, start)).toBe(true);
+    expect(isDefault({ kind: "choose", option: 0 }, start)).toBe(false);
     expect(isDefault(null, null)).toBe(true);
+    expect(isDefault({ kind: "pass" }, null)).toBe(false);
+    expect(isDefault({ kind: "pass" }, defaultStaged(reactionWindow()))).toBe(true);
   });
 });

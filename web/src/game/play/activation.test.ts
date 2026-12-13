@@ -163,6 +163,7 @@ function setup(options: Setup = {}) {
       setGhosts: vi.fn(),
       setPointAim: vi.fn(),
       setAble: vi.fn(),
+      setCasualties: vi.fn(),
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),

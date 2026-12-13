@@ -302,7 +302,7 @@ pub const queries = .{
         .Input = CasualtyChoicesInput,
         .run = query.casualtyChoices,
         .doc =
-        \\JSON `CasualtyChoicesInput` in, `WasmResult<Choices>` out, under a casualties
+        \\JSON `CasualtyChoicesInput` in, `WasmResult<CasualtyChoices>` out, under a casualties
         \\Decision: `picked` with every forced pick after it, and what may be picked next.
         ,
     },

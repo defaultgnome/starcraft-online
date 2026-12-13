@@ -112,7 +112,7 @@ pub fn handleRemove(
 
 /// Where the defender stands after some picks: the removal order so far, and what may follow
 /// it. With nothing to follow, `order` is complete.
-pub const Choices = struct {
+pub const CasualtyChoices = struct {
     order: []const ids.ModelIndex,
     next: []const ids.ModelIndex,
 };
@@ -123,7 +123,7 @@ pub fn choicesAfter(
     reader: *const Reader,
     asked: Decision.Casualties,
     picked: []const ids.ModelIndex,
-) error{ IllegalPick, OutOfMemory }!Choices {
+) error{ IllegalPick, OutOfMemory }!CasualtyChoices {
     var plan = makePlan(reader, .{
         .unit = asked.unit,
         // The view shows the Total Damage while the defender picks.

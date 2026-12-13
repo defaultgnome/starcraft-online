@@ -28,7 +28,9 @@ export const casualties = (
   unit: number,
   models_default: number[],
   removable_max: number,
-): Decision => ({ casualties: { player, unit, removable_max, default: models_default } });
+): Decision => ({
+  casualties: { player, unit, removable_max, default: models_default, eligible: 2 ** 32 - 1 },
+});
 
 export const abilityInput = (player = 0): Decision =>
   ({ ability_input: { player, kind: "generic" } }) as Decision;

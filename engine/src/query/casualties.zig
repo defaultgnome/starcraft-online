@@ -9,7 +9,7 @@ const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 
-pub const Choices = casualties.Choices;
+pub const CasualtyChoices = casualties.CasualtyChoices;
 
 pub const Error = scene.Error || error{ NoCasualtiesAsked, IllegalPick };
 
@@ -18,7 +18,7 @@ pub fn casualtyChoices(
     arena: Allocator,
     view: *const GameView,
     picked: []const ids.ModelIndex,
-) Error!Choices {
+) Error!CasualtyChoices {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     if (view.decisions.len == 0) return error.NoCasualtiesAsked;

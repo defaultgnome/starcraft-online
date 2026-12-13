@@ -258,6 +258,7 @@ test("the ability queries answer on the fixture", () => {
   const shading = okOf(engine.pointTargets(view, { ...aim, targets: [], facings: [] }));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(engine.freeEdges(view, 1)).toHaveProperty("ok");
+  expect(engine.casualtyChoices(view, [])).toHaveProperty("failure");
   expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
   expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
 });

@@ -286,6 +286,11 @@ export interface FreeEdge {
   line: Segment;
 }
 
+export interface CasualtyChoices {
+  order: number[];
+  next: number[];
+}
+
 export interface UnitPairInput {
   view: GameView;
   a: number;
@@ -1566,7 +1571,7 @@ export interface EngineExports {
    */
   freeEdges(ptr: number, len: number): number;
   /**
-   * JSON `CasualtyChoicesInput` in, `WasmResult<Choices>` out, under a casualties
+   * JSON `CasualtyChoicesInput` in, `WasmResult<CasualtyChoices>` out, under a casualties
    * Decision: `picked` with every forced pick after it, and what may be picked next.
    */
   casualtyChoices(ptr: number, len: number): number;

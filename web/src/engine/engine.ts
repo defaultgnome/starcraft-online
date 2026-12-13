@@ -5,6 +5,7 @@ import type {
   Battlefield,
   BattlefieldCheck,
   BlastCover,
+  CasualtyChoices,
   ClearanceObstacles,
   CommandAttack,
   EngineExports,
@@ -165,6 +166,8 @@ export interface Engine {
   pointTargets(view: GameView, aim: PointAim): EngineResult<Shading>;
   /** The stretches of table edge that are no Entry Edge and not denied to `player`. */
   freeEdges(view: GameView, player: number): EngineResult<FreeEdge[]>;
+  /** Under a casualties Decision: `picked` with what it forces, and what may be picked next. */
+  casualtyChoices(view: GameView, picked: number[]): EngineResult<CasualtyChoices>;
   /** Every way a Unit in Reserves may Deploy now, its own Entry Edge first. */
   deployWays(view: GameView, unit: number): EngineResult<DeployWay[]>;
   /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
@@ -231,6 +234,7 @@ export function engineFrom(exports: EngineExports): Engine {
       ask("checkDeploy", view, { unit, to, via, facing }),
     pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
     freeEdges: (view, player) => ask("freeEdges", view, { player }),
+    casualtyChoices: (view, picked) => ask("casualtyChoices", view, { picked }),
     deployWays: (view, unit) => ask("deployWays", view, { unit }),
     tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),

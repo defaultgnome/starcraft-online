@@ -4,7 +4,15 @@ import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/en
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
-import type { DeployPick, MovePreview, Readout, RulerReading, Sight, Spot } from "./board-state";
+import type {
+  CasualtyMarks,
+  DeployPick,
+  MovePreview,
+  Readout,
+  RulerReading,
+  Sight,
+  Spot,
+} from "./board-state";
 import { basePath, circlePath, label, linePath, radiusPx } from "./draw-shapes";
 import { inchLabel } from "./ruler";
 import { shadingCanvas } from "./shading-mask";
@@ -218,6 +226,34 @@ export function drawMarked(
     }
   }
   ctx.setLineDash([]);
+}
+
+/** Green rings on the Models that may be removed; the picked ones are crossed out in red. */
+export function drawCasualties(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  { unit, legal, picked }: CasualtyMarks,
+): void {
+  const models = byId(units, unit)?.models ?? [];
+  ctx.lineWidth = 3;
+  for (const [index, model] of models.entries()) {
+    const gone = picked.includes(index);
+    if (!gone && !legal.includes(index)) continue;
+    ctx.strokeStyle = gone ? palette.bad : palette.ok;
+    basePath(ctx, camera, model.position, model.base, model.facing, 4);
+    ctx.stroke();
+    if (!gone) continue;
+    const { x, y } = toScreen(camera, model.position);
+    const arm = radiusPx(camera, baseReach(model.base)) * Math.SQRT1_2;
+    ctx.beginPath();
+    for (const side of [arm, -arm]) {
+      ctx.moveTo(x - arm, y - side);
+      ctx.lineTo(x + arm, y + side);
+    }
+    ctx.stroke();
+  }
 }
 
 export function drawSight(
