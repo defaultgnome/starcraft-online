@@ -11,7 +11,7 @@ import { sectionOf } from "./guard";
 import { usePlayTabHref } from "./use-my-table";
 
 const links = [
-  { section: "play", label: "Play", href: () => paths.play() },
+  { section: "play", label: "Play", href: (play: string) => play },
   { section: "lists", label: "Lists", href: () => paths.lists() },
   { section: "leaderboard", label: "Leaderboard", href: () => paths.leaderboard() },
   { section: "history", label: "History", href: () => paths.history() },
@@ -68,7 +68,7 @@ function Nav() {
       <For each={links}>
         {(link) => (
           <a
-            href={link.section === "play" ? playHref() : link.href()}
+            href={link.href(playHref())}
             aria-current={sectionOf(location.pathname) === link.section ? "page" : undefined}
             class={{ on: sectionOf(location.pathname) === link.section }}
           >

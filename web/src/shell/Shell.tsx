@@ -20,7 +20,7 @@ import { paths } from "../router";
 import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
-import { ActiveGameBanner, TableBanner } from "./ActiveGameBanner";
+import { ActiveGameBanner } from "./ActiveGameBanner";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { useFavicon } from "./favicon";
 import { enteredGame, markEntered, shouldEnterGame } from "./enter-game";
@@ -28,6 +28,7 @@ import { Footer } from "./Footer";
 import { chromeFor, footerFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
+import { TableBanner } from "./TableBanner";
 
 /** The root layout: guard, header, page, tab bar, and the app's one-time wiring. */
 export function Shell(props: { children: JSX.Element }) {

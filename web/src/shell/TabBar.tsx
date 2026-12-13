@@ -6,7 +6,7 @@ import { sectionOf } from "./guard";
 import { usePlayTabHref } from "./use-my-table";
 
 const tabs = [
-  { section: "play", icon: "play", label: "Play", href: () => paths.play() },
+  { section: "play", icon: "play", label: "Play", href: (play: string) => play },
   { section: "lists", icon: "lists", label: "Lists", href: () => paths.lists() },
   { section: "leaderboard", icon: "ranks", label: "Ranks", href: () => paths.leaderboard() },
   { section: "history", icon: "history", label: "History", href: () => paths.history() },
@@ -22,7 +22,7 @@ export function TabBar() {
       <For each={tabs}>
         {(tab) => (
           <a
-            href={tab.section === "play" ? playHref() : tab.href()}
+            href={tab.href(playHref())}
             aria-current={sectionOf(location.pathname) === tab.section ? "page" : undefined}
             class={{ on: sectionOf(location.pathname) === tab.section }}
           >
