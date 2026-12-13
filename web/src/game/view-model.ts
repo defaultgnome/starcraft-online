@@ -65,7 +65,7 @@ export interface SideModel {
   available_supply: number | null;
   cards: CardModel[];
   groups: { deployed: UnitModel[]; reserved: UnitModel[]; destroyed: UnitModel[] };
-  /** The opponent's Units in Reserves the view leaves out under Closed Lists. */
+  /** This side's Units in Reserves the view leaves out under Closed Lists. */
   reserves_hidden: number;
 }
 

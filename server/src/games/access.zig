@@ -30,7 +30,8 @@ pub const Resumable = struct {
 };
 
 /// Only a player of a saved game resumes it. `error.GameMissing`, `error.NotAPlayer`,
-/// `error.NotSaved`, `error.ResumeGone` (its settings no longer parse).
+/// `error.NotSaved`, `error.ResumeGone` (its settings no longer parse, or it is a Closed Lists
+/// save already resumed).
 pub fn resumable(
     store: *Store,
     arena: Allocator,

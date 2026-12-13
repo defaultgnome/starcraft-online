@@ -127,7 +127,8 @@ pub fn createFromTable(store: *Store, arena: Allocator, game: NewGame, now_s: u3
 }
 
 /// A `live` unranked child of a `saved` game: its seed, Setup, rules version and locked lists,
-/// from its last log row on. `error.NotSaved`, `error.PlayerDeleted`, `error.LineageTooLong`.
+/// from its last log row on. `error.NotSaved` (also a Closed Lists save already resumed),
+/// `error.PlayerDeleted`, `error.LineageTooLong`.
 pub fn createResumed(
     store: *Store,
     arena: Allocator,
