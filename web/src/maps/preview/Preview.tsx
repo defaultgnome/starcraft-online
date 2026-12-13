@@ -6,7 +6,8 @@ import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
 import { Toggle } from "../../ui/Toggle";
 import type { EditorPage } from "../page/page-state";
-import { type ClearanceMode, createPreview, type Preview as PreviewState } from "./preview-state";
+import type { ClearanceMode } from "./overlays";
+import { createPreview, type Preview as PreviewState } from "./preview-state";
 
 /** Base radius in 1/100 inch for common base diameters (25 mm is 0.98 in across). */
 const radius_options = [

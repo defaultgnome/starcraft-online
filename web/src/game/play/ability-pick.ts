@@ -31,7 +31,7 @@ import { ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
-import { onMap } from "./path-pick";
+import { onMap } from "./path-shape";
 import { mayUse, type Staged } from "./staged";
 import { turnable, turned } from "./turn";
 
