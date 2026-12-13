@@ -228,6 +228,7 @@ fn reposition(
         .path = path,
         .rule = rule,
         .manual = command.followers,
+        .removes_out_of_coherency = command.remove_out_of_coherency,
     });
     return switch (outcome) {
         .placed => null,

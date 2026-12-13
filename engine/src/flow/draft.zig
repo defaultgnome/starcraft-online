@@ -19,6 +19,9 @@ const Setup = @import("../setup.zig").Setup;
 
 /// Cards of one kind on the table at the start of a Draft: 2 from each player.
 const draft_card_count = 2 * ids.player_count;
+comptime {
+    assert(ids.player_count == 2);
+}
 
 /// Waits under every Decision of the Draft, which the handlers answer.
 pub const DraftResolution = struct {
@@ -119,13 +122,13 @@ fn askMissionRemoval(
     var draft = held;
     draft.mission_control = mission_control;
     const options = try cardOptions(exec, data.MissionCardId, draft.cards.missions);
-    try askPick(exec, draft, 1 - mission_control, .remove_mission, options);
+    try askPick(exec, draft, 1 - mission_control, .remove_mission, options, &card_owners);
 }
 
 /// The Mission Draft's controller lacks the Deployment Draft, so removes from it.
 fn askDeploymentRemoval(exec: *Exec, draft: DraftResolution) Exec.Error!void {
     const options = try cardOptions(exec, data.DeploymentCardId, draft.cards.deployments);
-    try askPick(exec, draft, draft.mission_control, .remove_deployment, options);
+    try askPick(exec, draft, draft.mission_control, .remove_deployment, options, &card_owners);
 }
 
 /// The same player removes a second card, then the opponent picks one of the two left.
@@ -135,13 +138,15 @@ fn askAfterRemoval(
     asked: Decision.DraftPick,
     removed: u8,
 ) Exec.Error!void {
-    const left = try std.mem.concat(exec.arena, u16, &.{
-        asked.options[0..removed],
-        asked.options[removed + 1 ..],
-    });
-    if (left.len > 2) return askPick(exec, draft, asked.player, asked.kind, left);
+    const left = try without(exec, asked.options, removed);
+    const owners = try without(exec, asked.owners, removed);
+    if (left.len > 2) return askPick(exec, draft, asked.player, asked.kind, left, owners);
     const kind: DraftKind = if (asked.kind == .remove_mission) .pick_mission else .pick_deployment;
-    try askPick(exec, draft, 1 - asked.player, kind, left);
+    try askPick(exec, draft, 1 - asked.player, kind, left, owners);
+}
+
+fn without(exec: *Exec, list: []const u16, removed: u8) Exec.Error![]const u16 {
+    return std.mem.concat(exec.arena, u16, &.{ list[0..removed], list[removed + 1 ..] });
 }
 
 fn askPick(
@@ -150,16 +155,22 @@ fn askPick(
     player: ids.PlayerId,
     kind: DraftKind,
     options: []const u16,
+    owners: []const u16,
 ) Exec.Error!void {
     assert(player < ids.player_count);
     assert(options.len >= 2);
+    assert(owners.len == options.len);
     try stack.ask(exec, .{ .draft_pick = .{
         .player = player,
         .option_count = @intCast(options.len),
         .kind = kind,
         .options = options,
+        .owners = owners,
     } }, .{ .answer = .{ .draft = draft } });
 }
+
+/// Who brought each of `cardOptions`.
+const card_owners = [draft_card_count]u16{ 0, 0, 1, 1 };
 
 /// Seat 0's two cards, then seat 1's.
 fn cardOptions(

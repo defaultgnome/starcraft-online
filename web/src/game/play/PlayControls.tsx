@@ -161,14 +161,23 @@ function Answers(props: Strip & { decision: Decision }) {
   );
 }
 
-/** The question, or the pick: whatever needs more than the board. */
+/**
+ * The question, or the pick: whatever needs more than the board. A Choice or a draft pick sits
+ * in the middle of the play area; the rest keeps to the bottom, clear of the board it uses.
+ */
 function Card(props: Strip & { decision: Decision }) {
+  const centred = () => "choice" in props.decision || "draft_pick" in props.decision;
   return (
     <div
       class={[
-        "panel pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2",
-        "flex max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] flex-col",
-        "gap-2 overflow-y-auto p-3",
+        "panel pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col",
+        "gap-2 overflow-y-auto",
+        centred()
+          ? [
+              "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] p-5",
+              "w-max max-w-[min(52rem,calc(100%-2rem))]",
+            ].join(" ")
+          : "bottom-16 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
       ]}
     >
       <Show when={asksQuestion(props.decision)}>

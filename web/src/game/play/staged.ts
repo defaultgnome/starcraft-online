@@ -248,6 +248,7 @@ function pathOf(
     via: { entry_edge: {} },
     facing: path.facing ?? null,
     follower_facings: path.follower_facings ?? [],
+    remove_out_of_coherency: false,
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };

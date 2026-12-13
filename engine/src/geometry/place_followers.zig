@@ -88,6 +88,13 @@ pub const Placement = struct {
     }
 };
 
+/// A follower a player has put down, which stays there while the others are set around it.
+pub const Held = struct {
+    model: ids.ModelIndex,
+    at: Point,
+    facing: shapes.Facing,
+};
+
 const Follower = struct {
     model: ids.ModelIndex,
     /// Where it stood, moved as the Leading Model was.
@@ -126,8 +133,10 @@ const Search = struct {
     goal: Goal,
     /// The board once the Leading Model has moved: Engagement is judged on it.
     after: board_types.Board,
-    /// Where pinned Models stand, by follower order.
+    /// Where pinned and held Models stand, by follower order.
     pinned: []const Circle = &.{},
+    /// Which Models those are, in the same order.
+    pinned_models: []const ids.ModelIndex = &.{},
     /// Spots in contact with an enemy the goal names, nearest the Leading Model first.
     contacts: []const Point = &.{},
     /// Spots within Engagement Range of an enemy the goal names, nearest the Leading Model first.
@@ -168,13 +177,29 @@ pub fn placeFollowers(
     leader: ids.ModelIndex,
     leader_path: []const Point,
 ) PlaceError!Placement {
+    return placeFollowersHolding(arena, obstacles, rule, goal, leader, leader_path, &.{});
+}
+
+/// `placeFollowers`, leaving each follower in `held` where it says. The caller has checked that
+/// each is a legal end clear of the others, and names none under Close Ranks, which pins its own.
+pub fn placeFollowersHolding(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    rule: movement_rules.EndRule,
+    goal: Goal,
+    leader: ids.ModelIndex,
+    leader_path: []const Point,
+    held: []const Held,
+) PlaceError!Placement {
     assertGoal(rule, goal, leader);
+    assert(held.len == 0 or goal != .close_ranks);
     const from = findModel(obstacles.board, obstacles.mover.unit, leader);
     assert(std.meta.eql(leader_path[0], from.circle.centre));
     const leader_to = leader_path[leader_path.len - 1];
     var followers: [follower_count_max]Follower = undefined;
     const count = gatherFollowers(obstacles, from, leader_to, &followers);
     var search = try buildSearch(arena, obstacles, rule, goal, from, leader_path);
+    try pinModels(&search, followers[0..count], held);
     try prepareGoal(&search, followers[0..count]);
     var best: Attempt = .{};
     var best_cost: u32 = std.math.maxInt(u32);
@@ -242,7 +267,7 @@ fn buildSearch(
     };
 }
 
-/// Finds what no attempt changes: the pinned Models and the priority spots.
+/// Finds what no attempt changes: the priority spots.
 fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!void {
     switch (search.goal) {
         .keep_shape => {},
@@ -251,9 +276,8 @@ fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!voi
             search.in_reach = try gridSpots(search, targets);
         },
         .close_ranks => |close| {
-            // Pinned first: contact spots must keep clear of them.
-            search.pinned = try pinnedBases(search, followers);
             assert(search.pinned.len == close.pinned.len);
+            assert(followers.len >= close.pinned.len);
             search.contacts = try contactSpots(search, close.engaged);
             search.in_reach = try gridSpots(search, close.engaged);
         },
@@ -261,21 +285,48 @@ fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!voi
     }
 }
 
-fn pinnedBases(search: *const Search, followers: []const Follower) Allocator.Error![]const Circle {
-    var found: std.ArrayList(Circle) = .empty;
+/// The Models no attempt moves: a Close Ranks' pinned ones, where they stand, or those held.
+/// They come first: contact spots must keep clear of them.
+fn pinModels(
+    search: *Search,
+    followers: []const Follower,
+    held: []const Held,
+) Allocator.Error!void {
+    var bases: std.ArrayList(Circle) = .empty;
+    var models: std.ArrayList(ids.ModelIndex) = .empty;
     for (followers) |follower| {
-        if (!isPinned(search, follower.model)) continue;
-        const body = findModel(search.ends.board, search.ends.mover.unit, follower.model);
-        try found.append(search.arena, body.circle);
+        const base = pinnedBase(search, follower.model, held) orelse continue;
+        try bases.append(search.arena, base);
+        try models.append(search.arena, follower.model);
     }
-    return found.items;
+    search.pinned = bases.items;
+    search.pinned_models = models.items;
+}
+
+fn pinnedBase(search: *const Search, model: ids.ModelIndex, held: []const Held) ?Circle {
+    switch (search.goal) {
+        .close_ranks => |close| {
+            if (std.mem.findScalar(ids.ModelIndex, close.pinned, model) == null) return null;
+            return findModel(search.ends.board, search.ends.mover.unit, model).circle;
+        },
+        .keep_shape, .charge, .directly => {},
+    }
+    for (held) |one| {
+        if (one.model == model) return search.ends.faced(one.facing).mover.at(one.at);
+    }
+    return null;
 }
 
 fn isPinned(search: *const Search, model: ids.ModelIndex) bool {
-    return switch (search.goal) {
-        .close_ranks => |close| std.mem.findScalar(ids.ModelIndex, close.pinned, model) != null,
-        .keep_shape, .charge, .directly => false,
-    };
+    return std.mem.findScalar(ids.ModelIndex, search.pinned_models, model) != null;
+}
+
+/// The Base of the Model set at `centre`: a pinned one faces its own way.
+fn baseSet(search: *const Search, centre: Point) Circle {
+    for (search.pinned) |base| {
+        if (std.meta.eql(base.centre, centre)) return base;
+    }
+    return shape(search, centre);
 }
 
 /// Where a Model may be set In Coherency range, touching a Model of `units` and Engaged with it.
@@ -474,7 +525,7 @@ fn linkPinned(search: *const Search, attempt: *Attempt, count: usize) void {
             if (!unlinked.*) continue;
             if (!isLinked(search, attempt.set[0..attempt.set_count], spot.?)) continue;
             unlinked.* = false;
-            attempt.set[attempt.set_count] = shape(search, spot.?);
+            attempt.set[attempt.set_count] = baseSet(search, spot.?);
             attempt.set_count += 1;
         }
         if (attempt.set_count == before) break;
@@ -798,6 +849,12 @@ fn inRange(search: *const Search, centre: Point) bool {
     return coherency.modelInCoherencyRange(search.leader, base, distance);
 }
 
+/// `inRange` for a Model already set.
+fn setInRange(search: *const Search, centre: Point) bool {
+    const distance = search.ends.mover.coherency_distance;
+    return coherency.modelInCoherencyRange(search.leader, baseSet(search, centre), distance);
+}
+
 /// On none of `set`, the Unit's own Models, which `endpointFits` does not look at.
 fn isFree(search: *const Search, set: []const Circle, centre: Point) bool {
     const base = shape(search, centre);
@@ -826,7 +883,7 @@ fn attemptCost(search: *const Search, attempt: *const Attempt, count: usize) u32
             cost += limits.unit_model_count_max;
             continue;
         };
-        if (unlinked or !inRange(search, centre)) cost += 1;
+        if (unlinked or !setInRange(search, centre)) cost += 1;
     }
     return cost;
 }
@@ -844,7 +901,7 @@ fn placementOf(
         result.* = .{
             .model = follower.model,
             .at = spot,
-            .in_coherency = if (spot) |centre| linked and inRange(search, centre) else false,
+            .in_coherency = if (spot) |centre| linked and setInRange(search, centre) else false,
             .facing = facingOf(search, follower.model),
         };
     }
@@ -852,10 +909,13 @@ fn placementOf(
     return .{ .spots = out, .engagement_kept = attempt.disengaged_count == 0 };
 }
 
-/// The Leading Model's end facing; a pinned Model is not moved, so it keeps its own (R-192).
+/// The Leading Model's end facing; a pinned Model is not moved, so it keeps its own (R-192),
+/// and a held one faces as it was put.
 fn facingOf(search: *const Search, model: ids.ModelIndex) shapes.Facing {
-    if (!isPinned(search, model)) return search.ends.mover.facing;
-    return findModel(search.ends.board, search.ends.mover.unit, model).circle.facing;
+    for (search.pinned_models, search.pinned) |pinned, base| {
+        if (pinned == model) return base.facing;
+    }
+    return search.ends.mover.facing;
 }
 
 fn byModel(_: void, a: Spot, b: Spot) bool {

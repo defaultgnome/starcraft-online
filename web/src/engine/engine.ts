@@ -47,6 +47,15 @@ export interface MovePreviewCheck {
   followers_check: FollowersCheck | null;
   /** The most the move may go, 1/100 inch; null for an ability's path or a Unit with no Speed. */
   reach: number | null;
+  /** The legal end used in place of an illegal `move.to`; the rest is of the move there. */
+  snapped: Point | null;
+}
+
+/** `autoCoherency`'s answer (engine/src/query/preview.zig `AutoCoherency`). */
+export interface AutoCoherency {
+  spots: Spot[];
+  /** Every Follower has a spot In Coherency. */
+  in_coherency: boolean;
 }
 
 /** A Model the player put down by hand (R-001). */
@@ -119,6 +128,21 @@ export interface Engine {
    * whether that hand placement is legal (R-081).
    */
   previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
+  /**
+   * Where the Follower `model` may be set In Coherency range after a legal move, clear of the
+   * other Models of `placed`. Coherency Links are not judged.
+   */
+  followerReach(
+    view: GameView,
+    move: Move,
+    placed: HandPlaced[],
+    model: number,
+  ): EngineResult<Shading>;
+  /**
+   * Every Follower In Coherency after a legal move: each Model of `placed` (all of them, where
+   * they are now) that may stay does, and the others are set around those.
+   */
+  autoCoherency(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<AutoCoherency>;
   /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
   checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
   /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
@@ -178,6 +202,9 @@ export function engineFrom(exports: EngineExports): Engine {
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
+    followerReach: (view, move, placed, model) =>
+      ask("followerReach", view, { move, placed, model }),
+    autoCoherency: (view, move, placed) => ask("autoCoherency", view, { move, placed }),
     checkDeploy: (view, unit, to) => ask("checkDeploy", view, { unit, to }),
     tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),
