@@ -2,6 +2,7 @@
 import { Show } from "solid-js";
 import { Avatar } from "../ui/Avatar";
 import { IconButton } from "../ui/IconButton";
+import type { Seat } from "./board/board-palette";
 import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { Supply } from "./Supply";
 import type { UnitPicking } from "./UnitsView";
@@ -13,17 +14,24 @@ export function SidePanel(
     side: SideModel;
     tab: SideTab;
     onTab(tab: SideTab): void;
-    /** Seat 0 sits on the left and folds towards it. */
-    seat: 0 | 1;
+    /** Which side of the board: it folds towards it. */
+    at: "left" | "right";
+    /** The player's board colour, drawn as the outline. */
+    colour: Seat;
     collapsed: boolean;
     onCollapse(collapsed: boolean): void;
     class?: string;
   },
 ) {
-  const folds_left = () => props.seat === 0;
+  const folds_left = () => props.at === "left";
   return (
     <aside
-      class={["panel min-h-0 flex-none flex-col", props.collapsed ? "w-11" : "w-64", props.class]}
+      class={[
+        "panel min-h-0 flex-none flex-col",
+        `edge-${props.colour}`,
+        props.collapsed ? "w-11" : "w-64",
+        props.class,
+      ]}
       aria-label={props.player.name}
     >
       <Show

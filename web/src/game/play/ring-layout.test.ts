@@ -8,6 +8,7 @@ import {
   dockLayout,
   petal_px,
   petalsOf,
+  pill_clear_px,
   ringLayout,
 } from "./ring-layout";
 
@@ -24,6 +25,14 @@ const clearOf = (models: { position: { x: number; y: number }; radius: number }[
   );
 
 describe("ringLayout", () => {
+  it("keeps every petal below the turn pill at the top edge", () => {
+    for (const y of [20, 100, 160]) {
+      for (const petal of centres(ringLayout(at(500, y), camera, size, 5))) {
+        expect(petal.y).toBeGreaterThanOrEqual(pill_clear_px);
+      }
+    }
+  });
+
   it("puts the first petal at 12 o'clock and the rest clockwise", () => {
     const [top, right, bottom, left] = centres(ringLayout(at(500, 400), camera, size, 4));
     expect(top?.x).toBeCloseTo(500);

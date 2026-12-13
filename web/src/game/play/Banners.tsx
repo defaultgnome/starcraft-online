@@ -26,7 +26,7 @@ export function Banners(props: { feedback: Feedback }) {
           )}
         </For>
       </div>
-      <div class="banner absolute top-4 left-1/2 flex flex-col gap-1 text-center">
+      <div class="banner absolute top-32 left-1/2 flex flex-col gap-1 text-center">
         <For each={of("small")}>
           {(banner) => (
             <div class="panel px-4 py-1.5 text-sm whitespace-nowrap">{banner.title}</div>

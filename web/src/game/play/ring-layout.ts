@@ -15,8 +15,10 @@ const clear_px = 12;
 const radius_step_px = 8;
 const edge_px = 8;
 const petal_gap_px = 4;
-/** Clears the turn pill at the bottom edge. */
+/** Keeps the ring off the bottom edge, where the card floats; the dock row sits this high. */
 export const dock_bottom_px = 76;
+/** Clears the turn pill at the top edge. A narrow board, where the pill sits lower, is not. */
+export const pill_clear_px = 68;
 const card_room_min_px = 160;
 
 export interface Box {
@@ -86,7 +88,7 @@ function fits(spot: ScreenPoint, size: Size): boolean {
   return (
     spot.x >= margin &&
     spot.x <= size.width - margin &&
-    spot.y >= margin &&
+    spot.y >= pill_clear_px + petal_px / 2 &&
     spot.y <= size.height - dock_bottom_px
   );
 }

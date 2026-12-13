@@ -5,7 +5,6 @@ import type { ListInput } from "../gen/api";
 import type {
   AbilityText,
   ContentData,
-  DeploymentCard,
   MissionCard,
   Faction,
   FactionCard,
@@ -93,6 +92,11 @@ export function sidesOf(
     cards: cardModels(content, cards[seat], view.players?.[seat]?.cards ?? []),
   });
   return [side(0), side(1)];
+}
+
+/** The seats as the screen lays them out: your own on the right; a spectator keeps seat order. */
+export function seatsLeftToRight(you: number | null | undefined): [0 | 1, 0 | 1] {
+  return you === null || you === 1 ? [0, 1] : [1, 0];
 }
 
 /** Both players of a live game, in seat order. `names` come from the game, the rest is live. */
@@ -218,7 +222,7 @@ function unitModel(
 
 const nameOf = (each: { name: string }) => each.name;
 
-/** What a Mission or Deployment chip's ⓘ shows: the card's name and its text, a line each. */
+/** What the Mission chip's ⓘ shows: the card's name and its text, a line each. */
 export interface ChipInfo {
   name: string;
   lines: string[];
@@ -228,17 +232,6 @@ export function missionChip(card: MissionCard): ChipInfo {
   const { parameters_text, scoring_text, additional_text } = card;
   const lines = [parameters_text, scoring_text, additional_text];
   return { name: card.name, lines: lines.filter(Boolean) };
-}
-
-// A Deployment Card carries no prose, so its geometry is told in words.
-export function deploymentChip(card: DeploymentCard): ChipInfo {
-  const edges = card.entry_edges.map((edge) => `${edge.colour} ${edge.side}`).join(", ");
-  const size = `${card.battlefield_width_inches}" × ${card.battlefield_height_inches}"`;
-  const depth = `${card.zone_of_influence_depth_inches}"`;
-  return {
-    name: card.name,
-    lines: [`${size} battlefield, Zone of Influence ${depth} deep.`, `Entry Edges: ${edges}.`],
-  };
 }
 
 function cardModels(content: ContentData, cards: SideCards, held: CardState[]): CardModel[] {

@@ -157,5 +157,8 @@ a.tab{display:block;text-decoration:none}
 .side.on .vp b{font-size:30px;text-shadow:0 0 16px var(--glow),0 0 4px var(--glow)}
 .fr.is-act{border-color:color-mix(in srgb,var(--e3) 55%,var(--e2));box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 10%,transparent),inset 0 -22px 28px -18px var(--glow),0 0 6px var(--glow2)}
 
+/* A side panel's outline, in its player's colour whatever the theme. */
+.panel.edge-own{border:2px solid #2f86e0}.panel.edge-red{border:2px solid #e04a4a}
+
 .sc{--bad:#ff5a5a}
 .btn,.chip,.tile,.kbd,.tog,.cbx,.tab,.seg button,.abl{-webkit-user-select:none;user-select:none}

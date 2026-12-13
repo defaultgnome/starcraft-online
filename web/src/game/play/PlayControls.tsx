@@ -1,4 +1,4 @@
-// What floats over the board: the turn pill at the bottom centre, and above it the card that
+// What floats over the board: the turn pill at the top centre, and at the bottom the card that
 // holds the question or a pick that has no Unit. Nothing here takes board room.
 import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
@@ -43,7 +43,7 @@ export function PlayControls(props: Strip) {
         <Show when={props.view} keyed>
           {(view) => (
             <>
-              <div class="pointer-events-none absolute inset-0 z-10">
+              <div class="@container pointer-events-none absolute inset-0 z-10">
                 <Show when={props.play.yours() && showsCard(props, decision())}>
                   <Card {...props} view={view} decision={decision()} />
                 </Show>
@@ -82,8 +82,10 @@ function Pill(props: Strip & { decision: Decision }) {
   return (
     <div
       class={[
-        "panel pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2",
-        "flex max-w-[calc(100%-1rem)] items-center gap-2 px-3 py-1.5 text-sm whitespace-nowrap",
+        // Level with the tools, short of them on both sides; a narrow board puts it under them.
+        "panel pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 @max-[44rem]:top-18",
+        "flex w-max max-w-[calc(100%-31rem)] flex-wrap items-center justify-center gap-2",
+        "px-3 py-1.5 text-sm whitespace-nowrap @max-[44rem]:max-w-[calc(100%-1rem)]",
       ]}
     >
       <Show
