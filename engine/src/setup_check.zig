@@ -22,6 +22,8 @@ pub const SetupError = setup_build.BuildError || Battlefield.ValidateError || er
     /// The map is not the size a Deployment Card prints.
     MapSizeMismatch,
     MarkerOnImpassable,
+    /// At a Custom table, a Mission Card is not for the scale of the map.
+    MissionCardWrongScale,
     /// The armies have more Models than a battlefield holds.
     TooManyModels,
     /// `Setup.units` are not the ones `setup_build.fromLists` makes of the lists.
@@ -83,11 +85,22 @@ fn checkLists(arena: Allocator, setup: *const Setup, rules_version: RulesVersion
         .fixed => |fixed| fixed.deployment,
         .draft => |draft| draft.deployments[0][0],
     };
+    // R-011: at a Custom table the map, which `check` has matched to the Deployment Cards, sets
+    // the scale.
+    const scale = content.deploymentCard(rules_version, deployment).engagement_scale;
+    if (setup.minerals_max != null) {
+        switch (setup.cards) {
+            .fixed => |*fixed| try checkMissionScale(rules_version, scale, &.{fixed.mission}),
+            .draft => |*draft| for (draft.missions) |missions| {
+                try checkMissionScale(rules_version, scale, &missions);
+            },
+        }
+    }
     const settings: lists.TableSettings = if (setup.minerals_max) |minerals_max| .{ .custom = .{
         .minerals_max = minerals_max,
         .gas_max = setup.gas_max orelse
             @intCast(@as(u32, minerals_max) * data.engagement_scale.gas_percent / 100),
-    } } else .{ .scale = content.deploymentCard(rules_version, deployment).engagement_scale };
+    } } else .{ .scale = scale };
     for (setup.players, 0..) |player, seat| {
         const report = try lists.validate(arena, player.list, rules_version, settings);
         // The game's cards are `Setup.cards`, which `check` already checks.
@@ -95,6 +108,18 @@ fn checkLists(arena: Allocator, setup: *const Setup, rules_version: RulesVersion
             if (!violation.rule.isDraftCard()) return error.ListIllegal;
         }
         try checkDraftCards(setup, player.list, seat);
+    }
+}
+
+fn checkMissionScale(
+    rules_version: RulesVersion,
+    scale: data.EngagementScale,
+    missions: []const data.MissionCardId,
+) SetupError!void {
+    for (missions) |id| {
+        if (content.missionCard(rules_version, id).engagement_scale != scale) {
+            return error.MissionCardWrongScale;
+        }
     }
 }
 

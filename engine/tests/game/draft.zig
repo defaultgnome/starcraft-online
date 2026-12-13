@@ -235,6 +235,13 @@ test "newGame refuses a list, cards or a map the game cannot be played with" {
     small.map.width = 4400;
     try expectRefused(small, error.MapSizeMismatch);
 
+    // #43: at a Custom table the Mission Card is for the map's scale.
+    var custom = good;
+    custom.minerals_max = 2000;
+    _ = try engine.newGame(arena.allocator(), custom, .current, 42);
+    custom.cards.fixed.mission = .frontlines_skirmish;
+    try expectRefused(custom, error.MissionCardWrongScale);
+
     var no_such_seat = good;
     no_such_seat.cards.fixed.red = 2;
     try expectRefused(no_such_seat, error.PlayerOutOfRange);
