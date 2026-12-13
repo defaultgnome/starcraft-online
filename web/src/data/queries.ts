@@ -76,7 +76,8 @@ export function useGameInfo(game_id: () => number) {
 
 /**
  * A finished game's first view and every action's events. Not kept once left: a game may be
- * played on after a loss on time, and the screen takes what it opens with.
+ * played on after a loss on time, and the screen takes what it opens with. Never retried on its
+ * own: each request spends the export allowance.
  */
 export function useReplay(game_id: () => number) {
   return useQuery(() => {
@@ -84,6 +85,7 @@ export function useReplay(game_id: () => number) {
     return {
       queryKey: keys.replay(id),
       queryFn: () => api<Replay>("GET", `/api/games/${id}/replay`),
+      retry: false,
       gcTime: 0,
       refetchOnWindowFocus: false,
     };

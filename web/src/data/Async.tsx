@@ -15,6 +15,8 @@ export function Async<T>(props: {
   query: AsyncQuery<T>;
   empty?: (data: T) => boolean;
   emptyView?: JSX.Element;
+  /** A way out, shown under a failed load. */
+  errorAction?: JSX.Element;
   children: (data: () => T) => JSX.Element;
 }) {
   const data = () => props.query.data as T;
@@ -24,6 +26,7 @@ export function Async<T>(props: {
         <ErrorState
           message={props.query.error?.message ?? ""}
           onRetry={() => props.query.refetch()}
+          action={props.errorAction}
         />
       </Match>
       <Match when={props.query.isPending}>

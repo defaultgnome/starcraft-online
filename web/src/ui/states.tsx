@@ -24,7 +24,7 @@ export function EmptyState(props: { title: string; body?: string; action?: JSX.E
   );
 }
 
-export function ErrorState(props: { message: string; onRetry?: () => void }) {
+export function ErrorState(props: { message: string; onRetry?: () => void; action?: JSX.Element }) {
   return (
     <div class={BOX} role="alert">
       <p class="st-eq">{props.message}</p>
@@ -33,6 +33,7 @@ export function ErrorState(props: { message: string; onRetry?: () => void }) {
           Try again
         </Button>
       </Show>
+      {props.action}
     </div>
   );
 }

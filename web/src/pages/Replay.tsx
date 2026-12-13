@@ -28,9 +28,11 @@ function Found(props: { game_id: number }) {
   return (
     <Switch
       fallback={
-        <Async query={info}>
+        <Async query={info} errorAction={<BackToHistory />}>
           {(found) => (
-            <Async query={replay}>{(data) => <ReplayGame info={found()} replay={data()} />}</Async>
+            <Async query={replay} errorAction={<BackToHistory />}>
+              {(data) => <ReplayGame info={found()} replay={data()} />}
+            </Async>
           )}
         </Async>
       }
@@ -43,14 +45,13 @@ function Found(props: { game_id: number }) {
 }
 
 function NoReplay() {
+  return <EmptyState title="No replay for this game" action={<BackToHistory />} />;
+}
+
+function BackToHistory() {
   return (
-    <EmptyState
-      title="No replay for this game"
-      action={
-        <Button size="small" href={paths.history()}>
-          Back to History
-        </Button>
-      }
-    />
+    <Button size="small" href={paths.history()}>
+      Back to History
+    </Button>
   );
 }
