@@ -76,7 +76,7 @@ export interface BoardOptions {
   glide?: () => Glide | null;
   /** The Damage numbers in the air, and each Unit's last Leading Model. */
   marks?: () => Marks;
-  /** The Unit Card's Shield, for its wounded marker. */
+  /** The Unit Card's Shield, for its damage mark. */
   shield?: (unit: Unit) => number | null;
 }
 

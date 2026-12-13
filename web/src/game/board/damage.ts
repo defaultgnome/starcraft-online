@@ -81,7 +81,7 @@ export function leadersAfter(held: Leaders, events: readonly Event[]): Leaders {
   return leaders;
 }
 
-export interface Wound {
+export interface DamageMark {
   model: number;
   /** Hit Points lost, or what is left of a Shield that has taken all the Damage so far. */
   kind: "lost" | "shield";
@@ -89,11 +89,11 @@ export interface Wound {
 }
 
 /** `shield`: the Unit Card's. The first Model carries it, until that Model is removed. */
-export function woundOf(
+export function damageMarkOf(
   unit: Unit,
   shield: number | null,
   leader: number | undefined,
-): Wound | null {
+): DamageMark | null {
   if (unit.damage === 0) return null;
   const model = leader !== undefined && leader < unit.models.length ? leader : 0;
   const shielded = unit.first_model_removed ? 0 : (shield ?? 0);

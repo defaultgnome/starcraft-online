@@ -6,7 +6,7 @@ import { baseReach } from "./base-shape";
 import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
-import { floatRunning, woundOf } from "./damage";
+import { floatRunning, damageMarkOf } from "./damage";
 import { basePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
 import { isSpent } from "./highlight";
@@ -18,7 +18,7 @@ const dash_px = [4, 3];
 const float_lift_px = 26;
 const float_rise_px = 18;
 const float_font = "bold 18px sans-serif";
-const wound_radius_px = 8;
+const damage_mark_radius_px = 8;
 
 export function drawUnits(
   ctx: CanvasRenderingContext2D,
@@ -41,7 +41,7 @@ export function drawUnits(
   for (const unit of units) {
     ctx.globalAlpha = scene.dragging === unit.id || isSpent(unit, scene.view) ? 0.5 : 1;
     for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model, now_ms);
-    drawWound(ctx, camera, palette, scene, unit);
+    drawDamageMark(ctx, camera, palette, scene, unit);
     ctx.globalAlpha = 1;
   }
   // After every Base, so no neighbour covers a name.
@@ -109,24 +109,24 @@ function drawModel(
 }
 
 /** The marker a hurt Unit keeps on one Base: "-2" Hit Points lost, or "◇1" Shield left. */
-function drawWound(
+function drawDamageMark(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
   scene: BoardScene,
   unit: Unit,
 ): void {
-  const wound = woundOf(unit, scene.shield(unit), scene.marks.leaders.get(unit.id));
-  const model = wound === null ? undefined : unit.models[wound.model];
-  if (wound === null || model === undefined) return;
-  const lost = wound.kind === "lost";
+  const mark = damageMarkOf(unit, scene.shield(unit), scene.marks.leaders.get(unit.id));
+  const model = mark === null ? undefined : unit.models[mark.model];
+  if (mark === null || model === undefined) return;
+  const lost = mark.kind === "lost";
   const colour = lost ? palette.bad : palette.access;
   const screen = toScreen(camera, model.position);
   ctx.beginPath();
-  ctx.arc(screen.x, screen.y, wound_radius_px, 0, 2 * Math.PI);
+  ctx.arc(screen.x, screen.y, damage_mark_radius_px, 0, 2 * Math.PI);
   ctx.fillStyle = palette.field;
   ctx.fill();
-  const text = lost ? `-${wound.amount}` : `◇${wound.amount}`;
+  const text = lost ? `-${mark.amount}` : `◇${mark.amount}`;
   label(ctx, camera, model.position, text, colour, 0);
 }
 

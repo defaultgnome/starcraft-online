@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Event, GameView, Unit } from "../../gen/engine";
-import { floatRunning, floatsAfter, leadersAfter, woundOf } from "./damage";
+import { floatRunning, floatsAfter, leadersAfter, damageMarkOf } from "./damage";
 
 const model = (x: number) => ({
   position: { x, y: 0 },
@@ -60,29 +60,33 @@ describe("leadersAfter", () => {
   });
 });
 
-describe("woundOf", () => {
+describe("damageMarkOf", () => {
   const unit = (damage: number, first_model_removed = false) =>
     ({ damage, first_model_removed, models: [model(0), model(1)] }) as unknown as Unit;
 
   it("marks nothing on a Unit at full strength", () => {
-    expect(woundOf(unit(0), 2, undefined)).toBeNull();
+    expect(damageMarkOf(unit(0), 2, undefined)).toBeNull();
   });
 
   it("shows the Hit Points lost on the Leading Model, else the first", () => {
-    expect(woundOf(unit(3), null, 1)).toEqual({ model: 1, kind: "lost", amount: 3 });
-    expect(woundOf(unit(3), null, 7)).toEqual({ model: 0, kind: "lost", amount: 3 });
+    expect(damageMarkOf(unit(3), null, 1)).toEqual({ model: 1, kind: "lost", amount: 3 });
+    expect(damageMarkOf(unit(3), null, 7)).toEqual({ model: 0, kind: "lost", amount: 3 });
   });
 
   it("shows the Shield left while the Damage has not passed it", () => {
-    expect(woundOf(unit(1), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 2 });
-    expect(woundOf(unit(3), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 0 });
+    expect(damageMarkOf(unit(1), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 2 });
+    expect(damageMarkOf(unit(3), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 0 });
   });
 
   it("counts only what passed the Shield as Hit Points lost", () => {
-    expect(woundOf(unit(5), 3, undefined)).toEqual({ model: 0, kind: "lost", amount: 2 });
+    expect(damageMarkOf(unit(5), 3, undefined)).toEqual({ model: 0, kind: "lost", amount: 2 });
   });
 
   it("has no Shield once the first Model is gone", () => {
-    expect(woundOf(unit(1, true), 3, undefined)).toEqual({ model: 0, kind: "lost", amount: 1 });
+    expect(damageMarkOf(unit(1, true), 3, undefined)).toEqual({
+      model: 0,
+      kind: "lost",
+      amount: 1,
+    });
   });
 });
