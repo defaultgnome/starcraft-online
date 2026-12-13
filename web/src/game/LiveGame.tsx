@@ -239,8 +239,8 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     settings,
     now_ms: () => performance.now(),
     seat: () => props.info.seat,
-    // The score review's dialog.
-    held: () => props.held.room.review !== null,
+    // The score review's dialog; a spectator has none.
+    held: () => props.info.seat !== null && props.held.room.review !== null,
   });
 }
 
