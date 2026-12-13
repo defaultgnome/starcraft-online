@@ -168,11 +168,14 @@ test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
     const Mission = data.MissionCardId;
     const missions = [_]Mission{ .frontlines, .hold_position, .frontlines, .supply_drop };
     try game.expectOptions(winner, .remove_mission, &missions);
+    // Who brought each card travels with it, so two copies stay told apart.
+    try std.testing.expectEqualSlices(u16, &.{ 0, 0, 1, 1 }, game.top().draft_pick.owners);
     const refused = try game.send(.{ .draft_pick = .{ .option = 4 } });
     try expectEqual(.wrong_decision, refused.rejected);
     // FAQ: removing one of two identical cards leaves the other.
     try game.pick(0);
     try game.expectOptions(winner, .remove_mission, missions[1..]);
+    try std.testing.expectEqualSlices(u16, &.{ 0, 1, 1 }, game.top().draft_pick.owners);
     try game.pick(0);
     try game.expectOptions(other, .pick_mission, &[_]Mission{ .frontlines, .supply_drop });
     try game.pick(0);

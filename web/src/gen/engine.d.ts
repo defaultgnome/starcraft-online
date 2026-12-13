@@ -808,6 +808,7 @@ export interface DecisionDraftPick {
   option_count: number;
   kind: DraftKind;
   options: number[];
+  owners: number[];
 }
 
 export interface DecisionUnitTurn {
