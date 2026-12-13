@@ -124,6 +124,29 @@ test "a 404 spends none of the export allowance" {
     try std.testing.expectEqual(429, (try mira.get("/api/games/9/export.json")).status);
 }
 
+test "a flood of 404s from many addresses evicts no other window" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    // Quiet: filling the table is expected to warn once.
+    app.rate_limit.eviction_reported = true;
+    var buffer: [24]u8 = undefined;
+    // Every slot holds a live window; the first is used up.
+    for (0..10) |_| try std.testing.expect(app.rate_limit.allow(.login, "10.9.9.9", 1));
+    for (1..4096) |index| {
+        const name = try std.fmt.bufPrint(&buffer, "10.1.{d}.{d}", .{ index / 256, index % 256 });
+        try std.testing.expect(app.rate_limit.allow(.login, name, 1));
+    }
+    var client = Client.anonymous(app, arena);
+    for (0..50) |index| {
+        client.address = try std.fmt.bufPrint(&buffer, "10.2.0.{d}", .{index});
+        try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
+    }
+    try std.testing.expect(!app.rate_limit.allow(.login, "10.9.9.9", client.now_s));
+}
+
 test "a replay needs a sign-in and a finished game" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

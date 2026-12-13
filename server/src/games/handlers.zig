@@ -35,18 +35,20 @@ pub fn replay(app: *App, ex: *Exchange) anyerror!void {
     return limited(app, ex, replayFound);
 }
 
-/// Spends one of the address's exports on `read`. A 404 gives it back: finding nothing reads no
-/// command log, and the allowance is for those reads.
+/// Spends one of the address's exports on `read`, once it has read a game. A 404 spends none
+/// and takes no slot in the limiter: finding nothing reads no command log, and the allowance is
+/// for those reads.
+/// ponytail: counted after the read, so requests already in flight can pass the cap by the
+/// server's concurrency; a reserve-then-refund would cost a limiter slot per 404.
 fn limited(app: *App, ex: *Exchange, read: fn (*App, *Exchange) anyerror!void) anyerror!void {
-    if (!app.rate_limit.allow(.game_export, ex.clientAddress(), ex.now_s)) {
+    const address = ex.clientAddress();
+    if (app.rate_limit.spent(.game_export, address, ex.now_s)) {
         return ex.fail(.rate_limited, rate_limit.refusal, null);
     }
-    read(app, ex) catch |err| {
-        if (err == error.Handled and ex.response.status == 404) {
-            app.rate_limit.refund(.game_export, ex.clientAddress(), ex.now_s);
-        }
-        return err;
+    defer if (ex.response.status != 404) {
+        _ = app.rate_limit.allow(.game_export, address, ex.now_s);
     };
+    return read(app, ex);
 }
 
 fn exportFound(app: *App, ex: *Exchange) anyerror!void {
