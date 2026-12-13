@@ -12,6 +12,10 @@ export function writeFailureAction(
   return "report";
 }
 
+export function describeCause(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
 /** True when the text parses back to the same map: a save must never write a different map. */
 export function readsBack(text: string, map: MapFile): boolean {
   const again = parseMapZon(text);
