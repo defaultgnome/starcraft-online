@@ -51,7 +51,6 @@ export const ICONS = {
   sabotage: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/>',
   gather: '<path d="M12 3l8 9-8 9-8-9z"/>',
   ability: '<path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',
-  "end-turn": '<rect x="5" y="5" width="14" height="14"/>',
   lock: '<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   eye,
   reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>',

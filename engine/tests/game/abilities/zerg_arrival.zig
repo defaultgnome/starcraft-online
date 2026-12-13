@@ -215,6 +215,7 @@ test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of
     const roach = try s.unit(0, .roach, 1, &.{});
     const raven = try s.unit(0, .raven, 1, &.{});
     try sacsAsked(&s);
+    try expectEqual(0, s.view().decisionTop().?.ability_input.indicator.?);
     const beside = at(spot.x + token_radius + radiusOf(.roach), spot.y);
     const flying = try answer(&s, .{
         .targets = &.{.{ .unit = raven }},
@@ -280,4 +281,30 @@ test "Ventral Sacs sets its indicator more than 10 inches from every Enemy Model
     const clear = sacs(acting, at(spot.x - 1, spot.y));
     try expect((try s.command(0, clear)) == .accepted);
     try expectEqual(.faction_indicator, s.view().tokens[0].kind);
+}
+
+test "Ventral Sacs: an oval Base is drawn in until it touches the indicator, however it lies" {
+    for ([_]?engine.geometry.Facing{ null, 16 }) |facing| {
+        for ([_]Point{ at(spot.x + 900, spot.y), at(spot.x, spot.y + 900) }) |asked| {
+            var s = GameScenario.init(table);
+            defer s.deinit();
+            s.dataBaseSizes();
+            s.sizeTokens(token_radius);
+            const hydralisk = try s.unit(0, .hydralisk, 1, &.{});
+            try sacsAsked(&s);
+            const drawn = try engine.query.checkDeploy(
+                s.arena.allocator(),
+                s.view(),
+                hydralisk,
+                asked,
+                .{ .faction_indicator = .{ .token = 0 } },
+                facing,
+            );
+            const answered = try answer(&s, .{
+                .targets = &.{.{ .unit = hydralisk }},
+                .path = .{ .to = drawn.to, .facing = facing },
+            });
+            try expect(answered == .accepted);
+        }
+    }
 }

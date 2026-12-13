@@ -285,8 +285,8 @@ function noteOf(pick: Pick): string | null {
   return "No enemy Unit is Engaged with it.";
 }
 
-/** The Model of `unit` nearest `world`: where a Blast Template is centred. */
-function nearestModel(view: GameView, unit: number, world: Point): number | null {
+/** The Model of `unit` nearest `world`: the one a tap on the Unit means. */
+export function nearestModel(view: GameView, unit: number, world: Point): number | null {
   const models = view.units.find((other) => other.id === unit)?.models ?? [];
   let best: number | null = null;
   let best_distance = Number.POSITIVE_INFINITY;

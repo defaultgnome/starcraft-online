@@ -8,6 +8,7 @@ import {
   rejectionMessage,
   resultLine,
   resultScreenDue,
+  reviewLeftMs,
   saveAsk,
   saveOffer,
   takesCommands,
@@ -22,6 +23,7 @@ const room: RoomStatus = {
   save: [false, false],
   saved: false,
   save_offer: 0,
+  review: null,
 };
 const flagged: RoomStatus = { ...room, result: { winner: 0, reason: "time" } };
 const names: [string, string] = ["Mira", "Vex"];
@@ -44,6 +46,14 @@ test("a result stops the clock, and a game with no clock has none", () => {
     null,
     null,
   ]);
+});
+
+test("the score review counts down from the room's arrival, and stops at zero", () => {
+  const reviewing = { ...room, review: { ok: [false, false], remaining_ms: 30_000 } };
+  const held = { room: reviewing, received_at_ms: 1000 };
+  expect(reviewLeftMs(held, 3000)).toBe(28_000);
+  expect(reviewLeftMs(held, 60_000)).toBe(0);
+  expect(reviewLeftMs({ room, received_at_ms: 1000 }, 3000)).toBeNull();
 });
 
 test("play on is offered to a seat after a loss on time, until it has agreed", () => {

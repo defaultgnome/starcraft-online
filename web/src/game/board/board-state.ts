@@ -12,6 +12,7 @@ import type {
   Measure,
   Move,
   Point,
+  PointAim,
   Reach,
   Segment,
   Shading,
@@ -19,9 +20,13 @@ import type {
 } from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
-import { deployedUnits, selectableUnits } from "./battlefield";
+import { deployedUnits, selectableUnits, terrainAt } from "./battlefield";
+import { type Marks, no_marks } from "./damage";
 import type { Glide } from "./glide";
 import {
+  type FollowerAim,
+  followerShadingOf,
+  pointShadingOf,
   type HandPlaced,
   type MovePreview,
   measureOf,
@@ -57,8 +62,6 @@ export interface BoardOptions {
   name: (unit: Unit) => string;
   /** A tap on the board: the Unit under it, or null for empty board. Default: select it. */
   onTap?: (unit: number | null, world: Point) => void;
-  /** A second tap on the same place: true if it did something, else the tap goes to `onTap`. */
-  onDoubleTap?: (world: Point) => boolean;
   /** A drag that started on a Model of a Unit `draggable` allows. `to` is integer, clamped. */
   onLeadingModelDrag?: (drag: LeadingModelDrag) => void;
   /** Which Units a drag may move; others are panned over. Default: none. */
@@ -71,6 +74,10 @@ export interface BoardOptions {
   seat?: () => number | null;
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
+  /** The Damage numbers in the air, and each Unit's last Leading Model. */
+  marks?: () => Marks;
+  /** The Unit Card's Shield, for its damage mark. */
+  shield?: (unit: Unit) => number | null;
 }
 
 /** Where a pushed-aside token or Unit is to be set: its Base, as it would lie. */
@@ -78,6 +85,13 @@ export interface Spot {
   at: Point;
   base: Base;
   facing: number;
+}
+
+/** The Models of a Unit losing some: those that may be picked next, and those picked. */
+export interface CasualtyMarks {
+  unit: number;
+  legal: number[];
+  picked: number[];
 }
 
 /** The distance beside the ghost of a staged move: lines of text, red when it is refused. */
@@ -116,7 +130,9 @@ export function createBoard(options: BoardOptions) {
   const queries = createQueries(options, picks);
   const camera = createCamera(options);
   const onTap = options.onTap ?? ((unit: number | null) => picks.select(unit));
-  const input = createInput({ ...options, onTap }, camera);
+  // The staged move's ghosts may be grabbed where they are drawn.
+  const ghosts = () => ghostUnit(options.view(), picks.draft(), picks.placed());
+  const input = createInput({ ...options, onTap }, camera, ghosts);
   const ruler = createRuler(options, input.ruler_ends);
   const failure = () => {
     const answers = [queries.shading(), queries.preview(), queries.sight(), ruler.measured()];
@@ -140,6 +156,7 @@ export function createBoard(options: BoardOptions) {
   const [drafted, showDraft] = createSignal<DeploymentCardId | null>(null);
   const zones_preview = createMemo(() => zonesDrawn(cardOf(drafted()), options.view()));
   const scene = createMemo(() => ({
+    ...pickedMarks(picks),
     view: options.view(),
     name: options.name,
     tools: tools(),
@@ -147,10 +164,6 @@ export function createBoard(options: BoardOptions) {
     zones_preview: zones_preview(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
-    marked: picks.marked(),
-    blast: picks.blast(),
-    spot: picks.spot(),
-    ghosts: picks.ghosts(),
     hovered: picks.hovered(),
     able: picks.able(),
     glow: picks.glow(),
@@ -162,6 +175,8 @@ export function createBoard(options: BoardOptions) {
     ruler: ruler.reading(),
     dragging: input.dragging(),
     glide: options.glide?.() ?? null,
+    marks: options.marks?.() ?? no_marks,
+    shield: options.shield ?? (() => null),
   }));
   return {
     ...picks,
@@ -173,11 +188,24 @@ export function createBoard(options: BoardOptions) {
     hover: input.hover,
     /** The Unit a pointer at `screen` is over. */
     unitAt: input.unitAt,
+    /** The terrain a pointer at `screen` is over. */
+    terrainAt: input.terrainAt,
     /** A pan or a Leading Model drag is running. */
     gripping: () => input.panning() || input.dragging() !== null,
     failure,
     scene,
     spaceTap: () => options.onSpaceTap?.(),
+  };
+}
+
+/** What the picks ring or set down on the board. */
+function pickedMarks(picks: ReturnType<typeof createPicks>) {
+  return {
+    marked: picks.marked(),
+    casualties: picks.casualties(),
+    blast: picks.blast(),
+    spot: picks.spot(),
+    ghosts: picks.ghosts(),
   };
 }
 
@@ -189,7 +217,10 @@ function createOverlays() {
   const [readout, setReadout] = createSignal<Readout | null>(null);
   const [spot, setSpot] = createSignal<Spot | null>(null);
   const [ghosts, setGhosts] = createSignal<Spot[]>([]);
+  const [casualties, setCasualties] = createSignal<CasualtyMarks | null>(null);
   return {
+    casualties,
+    setCasualties: (next: CasualtyMarks | null) => void setCasualties(next),
     blast,
     setBlast: (cover: BlastCover | null) => void setBlast(cover),
     spot,
@@ -264,6 +295,7 @@ function createPicks(options: BoardOptions) {
     },
     reach: createMemo(() => ofUnit(reach_raw())),
     setReach: (reach: Reach | null) => void setReach(reach),
+    ...createAim(on_board),
     draft: createMemo(() => ofUnit(draft_raw())),
     setDraft: (draft: Move | null) => {
       setDraft(draft);
@@ -278,11 +310,31 @@ function createPicks(options: BoardOptions) {
   };
 }
 
+// The Follower being placed, or the ability point being picked. Set, its spots are shaded in
+// place of the reach.
+function createAim(on_board: () => Set<number>) {
+  const [aim_raw, setFollowerAim] = createSignal<FollowerAim | null>(null);
+  const [pointAim, setPointAim] = createSignal<PointAim | null>(null);
+  return {
+    pointAim,
+    setPointAim: (aim: PointAim | null) => void setPointAim(aim),
+    followerAim: createMemo(() => {
+      const aim = aim_raw();
+      return aim !== null && on_board().has(aim.move.unit) ? aim : null;
+    }),
+    setFollowerAim: (aim: FollowerAim | null) => void setFollowerAim(aim),
+  };
+}
+
 // The engine runs synchronously in these memos; the component limits drags to one per frame.
 function createQueries(options: BoardOptions, picks: ReturnType<typeof createPicks>) {
-  const shading = createMemo(
-    (): Answer<Shading> => shadingOf(options.engine(), options.view(), picks.reach()),
-  );
+  const shading = createMemo((): Answer<Shading> => {
+    const aim = picks.followerAim();
+    if (aim !== null) return followerShadingOf(options.engine(), options.view(), aim);
+    const point = picks.pointAim();
+    if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
+    return shadingOf(options.engine(), options.view(), picks.reach());
+  });
   const preview = createMemo(
     (): Answer<MovePreview> =>
       previewOf(options.engine(), options.view(), picks.draft(), picks.placed()),
@@ -325,7 +377,22 @@ function createCamera(options: BoardOptions) {
   return { camera, setCamera: moveCamera, fit: () => fitCamera(), resize, size: shown_size };
 }
 
-function createInput(options: BoardOptions, camera: ReturnType<typeof createCamera>) {
+/** The drafted Unit as its ghosts stand: the Leading Model at its end, the placed Followers. */
+function ghostUnit(view: GameView, draft: Move | null, placed: HandPlaced[]): Unit[] {
+  const unit = draft === null ? undefined : byId(view.units, draft.unit);
+  if (draft === null || unit === undefined) return [];
+  const models = unit.models.map((model, index) => {
+    const at = index === draft.leader ? draft.to : placed.find((p) => p.model === index)?.at;
+    return at === undefined ? model : { ...model, position: at };
+  });
+  return [{ ...unit, models }];
+}
+
+function createInput(
+  options: BoardOptions,
+  camera: ReturnType<typeof createCamera>,
+  ghosts: () => Unit[],
+) {
   // Plain state: events of one tick must see each other's result.
   let state = idle;
   const [ruler_ends, setRulerEnds] = createSignal<RulerEnds | null>(null);
@@ -335,7 +402,10 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
     get ruler_on() {
       return tools().ruler;
     },
-    hit: (world, slop_px) => modelAt(options.view().units, world, slop_px / camera.camera().scale),
+    hit: (world, slop_px) => {
+      const slop = slop_px / camera.camera().scale;
+      return modelAt(ghosts(), world, slop) ?? modelAt(options.view().units, world, slop);
+    },
     draggable: (id) => {
       const unit = byId(options.view().units, id);
       return unit !== undefined && (options.draggable?.(unit) ?? false);
@@ -349,7 +419,6 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   const act = (effect: Effect) => {
     switch (effect.kind) {
       case "tap":
-        if (effect.double && options.onDoubleTap?.(effect.world)) return;
         options.onTap?.(effect.unit, effect.world);
         return;
       case "pan":
@@ -389,7 +458,11 @@ function createInput(options: BoardOptions, camera: ReturnType<typeof createCame
   };
   const unitAt = (screen: ScreenPoint): number | null =>
     context.hit(context.world(screen), hover_slop_px)?.unit ?? null;
-  return { gesture, ruler_ends, dragging, panning, hover, unitAt };
+  const terrainUnder = (screen: ScreenPoint) => {
+    const view = options.view();
+    return terrainAt(view.map.terrain, view.removed_terrain ?? [], context.world(screen));
+  };
+  return { gesture, ruler_ends, dragging, panning, hover, unitAt, terrainAt: terrainUnder };
 }
 
 /** Between two Units the line joins the engine's closest Models and reads its distance. */

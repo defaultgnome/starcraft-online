@@ -11,6 +11,8 @@ export interface Banner {
   kind: "big" | "small";
   title: string;
   sub?: string;
+  /** Stale by the next news: it is not shown late. */
+  lapses?: true;
   /** How long it stays, already at the player's game speed. */
   ms: number;
 }
@@ -43,33 +45,36 @@ export function bannersOf(events: readonly Event[], told: Announcing): Banner[] 
 }
 
 function rawBanners(events: readonly Event[], told: Announcing): Raw[] {
-  const round = events.find((event) => "round_started" in event);
-  const round_number =
-    round !== undefined && "round_started" in round ? round.round_started.round : null;
+  // The Round names only what comes after its start: a batch may open with the last Round's end.
+  let round: number | null = null;
   const out: Raw[] = [];
-  for (const event of events) {
+  for (const [at, event] of events.entries()) {
+    if ("round_started" in event) {
+      round = event.round_started.round;
+      // A Round with no phase event of its own still starts.
+      if (!events.slice(at + 1).some((later) => "phase_started" in later)) {
+        out.push({ kind: "big", title: `Round ${round}` });
+      }
+      continue;
+    }
     if ("phase_started" in event) {
       const phase = `${capital(event.phase_started.phase)} Phase`;
       out.push(
-        round_number === null
+        round === null
           ? { kind: "big", title: phase }
-          : { kind: "big", title: `Round ${round_number}`, sub: phase },
+          : { kind: "big", title: `Round ${round}`, sub: phase },
       );
       continue;
     }
     const one = banner(event, told);
     if (one !== null) out.push(one);
   }
-  // A round with no phase event of its own still starts.
-  if (round_number !== null && out.every((one) => one.kind !== "big")) {
-    out.unshift({ kind: "big", title: `Round ${round_number}` });
-  }
   return out;
 }
 
 function banner(event: Event, { view, content, names, seat }: Announcing): Raw | null {
   if ("activation_started" in event && event.activation_started.player === seat) {
-    return { kind: "big", title: "Your activation" };
+    return { kind: "big", title: "Your activation", lapses: true };
   }
   if ("unit_activated" in event) {
     const owner = byId(view.units, event.unit_activated.unit)?.owner;

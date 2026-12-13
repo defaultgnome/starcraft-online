@@ -1,8 +1,9 @@
 // The words of the decisions answered without the board: the question and its options.
+import { seatOf } from "../board/board-palette";
 import { nameWithStatus, profileName, unitName } from "../unit-name";
 import { ownerName, textOf } from "./ability-info";
-import type { ContentData } from "../../gen/data";
-import { SCALE_NAMES } from "../../ui/values";
+import type { ContentData, MissionCard } from "../../gen/data";
+import { counted, SCALE_NAMES } from "../../ui/values";
 import type {
   Decision,
   DecisionChoice,
@@ -18,6 +19,10 @@ export const colour_options: readonly PlayerColour[] = ["red", "blue"];
 export interface PromptOption {
   label: string;
   detail: string | null;
+  /** The Colour of the player the option stands for, or who brought its card. */
+  colour: PlayerColour | null;
+  /** The Mission Card a Mission draft option stands for. */
+  mission: MissionCard | null;
 }
 
 const colour_labels: Record<PlayerColour, string> = { red: "Red", blue: "Blue" };
@@ -67,29 +72,41 @@ export function optionsOf(
     if (kind === "generic" && view.choice_options?.length === decision.choice.option_count) {
       return abilityOptions(content, view, player);
     }
-    return choiceOptions(decision.choice, names);
+    return choiceOptions(decision.choice, names, view);
   }
-  if ("draft_pick" in decision) return cardOptions(decision.draft_pick, content);
+  if ("draft_pick" in decision) return cardOptions(decision.draft_pick, content, view);
   return [];
 }
 
-function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptOption[] {
-  const worded = (labels: readonly string[]) => labels.map((label) => ({ label, detail: null }));
+function worded(label: string, colour: PlayerColour | null = null): PromptOption {
+  return { label, detail: null, colour, mission: null };
+}
+
+function colourOf(view: GameView, seat: number): PlayerColour {
+  return seatOf(view.players?.[seat]?.colour ?? null, seat);
+}
+
+function choiceOptions(
+  choice: DecisionChoice,
+  names: [string, string],
+  view: GameView,
+): PromptOption[] {
+  const plain = (labels: readonly string[]) => labels.map((label) => worded(label));
   switch (choice.kind) {
     case "colour":
-      return worded(colour_options.map((colour) => colour_labels[colour]));
+      return colour_options.map((colour) => worded(colour_labels[colour], colour));
     case "draft_control":
-      return worded(["Mission Draft", "Deployment Draft"]);
+      return plain(["Mission Draft", "Deployment Draft"]);
     case "first_player_marker":
     case "first_activation":
-      return worded(names);
+      return names.map((name, seat) => worded(name, colourOf(view, seat)));
     case "claim_marker":
-      return worded(["Claim", "Do not claim"]);
+      return plain(["Claim", "Do not claim"]);
     // `effect_order` is named from the view (`effectOptions`), and `generic` too
     // (`abilityOptions`) once the view names it: an unnamed one still has to be answerable.
     case "effect_order":
     case "generic":
-      return worded(Array.from({ length: choice.option_count }, (_, at) => `Option ${at + 1}`));
+      return plain(Array.from({ length: choice.option_count }, (_, at) => `Option ${at + 1}`));
   }
 }
 
@@ -101,7 +118,7 @@ function effectOptions(content: ContentData, view: GameView, seat: number): Prom
       "unit" in owner
         ? numberedName(content, view, owner.unit)
         : ownerName(content, view, seat, owner);
-    return { label: `${name} (${on})`, detail: null };
+    return worded(`${name} (${on})`);
   });
 }
 
@@ -126,24 +143,40 @@ function abilityOptions(content: ContentData, view: GameView, seat: number): Pro
         : "stay" in option
           ? `Keep ${unitName(content, view, option.stay)} on the battlefield`
           : `Return ${unitName(content, view, option.return_to_reserves)} to Reserves`;
-    return { label, detail: null };
+    return worded(label);
   });
 }
 
 /** An option is a card id's backing int: the card's index in its table. */
-function cardOptions(pick: DecisionDraftPick, content: ContentData): PromptOption[] {
+function cardOptions(
+  pick: DecisionDraftPick,
+  content: ContentData,
+  view: GameView,
+): PromptOption[] {
   const missions = pick.kind === "remove_mission" || pick.kind === "pick_mission";
-  return pick.options.map((card) => {
+  return pick.options.map((card, at) => {
+    const owner = pick.owners[at];
+    if (owner === undefined) throw new Error(`No owner of draft option ${at}.`);
+    const colour = colourOf(view, owner);
     if (missions) {
       const mission = content.mission_cards[card];
       if (mission === undefined) throw new Error(`No Mission Card ${card}.`);
-      const detail = `${SCALE_NAMES[mission.engagement_scale]}. ${mission.parameters_text}`;
-      return { label: mission.name, detail };
+      return { label: mission.name, detail: missionNumbers(mission), colour, mission };
     }
     const deployment = content.deployment_cards[card];
     if (deployment === undefined) throw new Error(`No Deployment Card ${card}.`);
-    return { label: deployment.name, detail: SCALE_NAMES[deployment.engagement_scale] };
+    const detail = SCALE_NAMES[deployment.engagement_scale];
+    return { label: deployment.name, detail, colour, mission: null };
   });
+}
+
+function missionNumbers(card: MissionCard): string {
+  const { game_length_rounds, starting_supply, supply_escalation } = card;
+  return [
+    counted(game_length_rounds, "round"),
+    `Starting supply ${starting_supply}`,
+    `+${supply_escalation} supply per round`,
+  ].join("\n");
 }
 
 /** The Deployment Card a draft option stands for; Mission drafts and other decisions have none. */

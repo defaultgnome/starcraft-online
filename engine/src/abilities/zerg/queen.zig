@@ -32,6 +32,7 @@ pub const creep_speed: Ability = .{ .kind = .passive, .answer = creepSpeedAnswer
 pub const domineering_presence: Ability = .{
     .kind = .active,
     .check = domineeringCheck,
+    .target_kind = .unit,
     .resolve = markResolve,
     .answer = domineeringAnswer,
 };
@@ -39,6 +40,7 @@ pub const psionic_link: Ability = .{ .kind = .passive, .answer = psionicLinkAnsw
 pub const spawn_creep_tumor_written: Ability = .{
     .kind = .active,
     .check = spawnCheck,
+    .target_kind = .point,
     .resolve = spawnResolve,
     .open_aim = true,
 };

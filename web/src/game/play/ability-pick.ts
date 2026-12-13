@@ -8,17 +8,22 @@ import type {
   Base,
   BlastCover,
   DecisionAbilityInput,
+  FreeEdge,
   DecisionReactionWindow,
   GameView,
   Move,
   Point,
-  Target,
+  PointAim,
+  TargetKind,
   TokenKind,
   Unit,
 } from "../../gen/engine";
-import type { BoardModel, LeadingModelDrag } from "../board/board-state";
+import { judgedEnd } from "../board/board-queries";
+import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
+import { nearestEdge } from "./ability-aim";
 import {
+  type Aim,
   type Draft,
   draftOf,
   type Edit,
@@ -31,6 +36,7 @@ import { ownDeployed, ownerName, textOf } from "./ability-info";
 import { abilityMenu } from "./ability-menu";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
+import { nearestOpen } from "./path-place";
 import { onMap } from "./path-shape";
 import { mayUse, type Staged } from "./staged";
 import { turnable, turned } from "./turn";
@@ -87,6 +93,80 @@ function moveOf(view: GameView, draft: Draft): Move | null {
   return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
 }
 
+/** The Unit in Reserves an input Deploys at its Faction Indicator, once it is named. */
+function arrivingAt(view: GameView, draft: Draft) {
+  const unit = draft.indicator == null ? null : moverOf(view, draft);
+  return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
+}
+
+/** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
+function snapped(options: AbilityPickOptions, draft: Draft): Draft {
+  const arriving = arrivingAt(options.view(), draft);
+  if (arriving !== null && draft.path !== null) {
+    const via = { faction_indicator: { token: arriving.token } };
+    const { to, facing = null } = draft.path;
+    const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
+    if (found === undefined || !("ok" in found)) return draft;
+    return { ...draft, path: { ...draft.path, to: found.ok.to } };
+  }
+  const move = moveOf(options.view(), draft);
+  if (move === null || draft.path === null) return draft;
+  const { to } = judgedEnd(options.engine(), options.view(), move);
+  return { ...draft, path: { ...draft.path, to } };
+}
+
+/** What the board shades while the draft's next point is picked. */
+function pointAimOf(options: AbilityPickOptions, draft: Draft): PointAim | null {
+  const { aim, mode, unit, owner, ability, option, targets, facings } = draft;
+  if (aim !== "point" || mode !== "use" || unit === null) return null;
+  const turns = [...facings.slice(0, targets.length), startFacing(options, draft)];
+  const next = { unit, owner, ability, option, targets, facings: turns };
+  if (targets.length === 0 || opens(options, next)) return next;
+  // Full: the next tap moves the last point, so shade as if it were not named. An ability that
+  // wants an exact count of points opens neither way until it has them all but one.
+  // ponytail: the whole battlefield asked again; keep the answer if it shows in a profile.
+  const last = {
+    ...next,
+    targets: targets.slice(0, -1),
+    facings: facings.slice(0, targets.length),
+  };
+  return opens(options, last) ? last : next;
+}
+
+/** Whether the ability accepts any point at all as its next. */
+function opens(options: AbilityPickOptions, aim: PointAim): boolean {
+  const found = options.engine()?.pointTargets(options.view(), aim);
+  return found !== undefined && "ok" in found && found.ok.cells.includes("#");
+}
+
+/** The stretches the table edge being picked may be on. */
+// ponytail: ComSat, the only ability aimed at an edge, denies the opponent.
+function edgesOf(options: AbilityPickOptions): FreeEdge[] {
+  const seat = options.seat();
+  if (seat === null) return [];
+  const found = options.engine()?.freeEdges(options.view(), 1 - seat);
+  return found !== undefined && "ok" in found ? found.ok : [];
+}
+
+function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null {
+  if (draft.target_kind !== "edge") return null;
+  const named = draft.targets.find((target) => "edge" in target);
+  const free = edgesOf(options);
+  const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
+  const shown = chosen.length > 0 ? chosen : free;
+  return { edges: shown.map(({ line }) => line), reach: null, ghost: null };
+}
+
+/** The edges are the Deploy picker's too: only what an ability drew is taken off again. */
+function createEdgeOverlay(board: BoardModel) {
+  let drawn = false;
+  return (pick: DeployPick | null) => {
+    if (pick === null && !drawn) return;
+    drawn = pick !== null;
+    board.setDeployPick(pick);
+  };
+}
+
 export function createAbilityPick(options: AbilityPickOptions) {
   const held = createHeld<Held>();
   const draft = (): Draft | null => {
@@ -97,10 +177,14 @@ export function createAbilityPick(options: AbilityPickOptions) {
     const now = held.read();
     return now !== null && "draft" in now ? now.draft : null;
   };
-  const put = (next: Draft) => {
+  const showEdges = createEdgeOverlay(options.board);
+  const put = (asked: Draft) => {
+    const next = snapped(options, asked);
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
+    options.board.setPointAim(pointAimOf(options, next));
+    showEdges(edgePick(options, next));
     options.stage(stagedOf(next));
   };
   const change = (part: Edit) => {
@@ -121,6 +205,8 @@ export function createAbilityPick(options: AbilityPickOptions) {
       held.set(null);
       options.board.setDraft(null);
       options.board.setGhosts([]);
+      options.board.setPointAim(null);
+      showEdges(null);
     },
     ...turns(options, draft, change),
     /** The name and words of the ability being aimed. */
@@ -265,6 +351,11 @@ function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
     if (path === null || ravager === undefined) return [];
     return [{ at: path.to, base: baseOfProfile(ravager), facing: path.facing ?? 0 }];
   }
+  if (arrivingAt(options.view(), draft) !== null) {
+    const arriving = leaderOf(options, draft);
+    if (path === null || arriving === null) return [];
+    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0 }];
+  }
   const kind = emerge_tokens[ability];
   if (mode !== "input" || kind === undefined) return [];
   const token = options.view().tokens.find((t) => t.kind === kind && t.from_unit === unit);
@@ -272,6 +363,47 @@ function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
   if (token === undefined || leader === null) return [];
   const facing = path?.facing ?? leader.facing;
   return [{ at: path?.to ?? token.circle.centre, base: leader.base, facing }];
+}
+
+const pointsOf = ({ targets }: Draft) =>
+  targets.flatMap((target) => ("point" in target ? [target.point] : []));
+
+/** The named point a tap at `to` is on. */
+const namedNear = (draft: Draft, to: Point) =>
+  pointsOf(draft).find((at) => Math.hypot(at.x - to.x, at.y - to.y) <= tap_slop_world);
+
+/**
+ * The point a tap names: one already named, to take it back; else the nearest the ability
+ * accepts, as the board shades them.
+ */
+function pointAt(options: AbilityPickOptions, draft: Draft, world: Point): Point {
+  const to = onMap(options.view(), world);
+  const near = namedNear(draft, to);
+  if (near !== undefined) return near;
+  const shading = options.board.shading();
+  return shading.kind === "ok" ? (nearestOpen(shading.value, to) ?? to) : to;
+}
+
+/**
+ * A tap on a named point takes it back; where the ability is full any other tap moves the last.
+ * A tap elsewhere that snaps onto a named point changes nothing.
+ */
+function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
+  const point = pointAt(options, draft, world);
+  const target = { point };
+  if (namedNear(draft, onMap(options.view(), world)) !== undefined) return { target };
+  const shaded = pointAimOf(options, draft)?.targets.length ?? draft.targets.length;
+  if (shaded < draft.targets.length) return { target, replaces: true };
+  const taken = pointsOf(draft).some((at) => at.x === point.x && at.y === point.y);
+  return taken ? null : { target };
+}
+
+/** What a tap names when a Unit under it makes no difference; null when the aim is on Units. */
+function spotted(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
+  if (draft.aim === "point") return pointed(options, draft, world);
+  if (draft.aim !== "edge") return null;
+  const found = nearestEdge(edgesOf(options), world);
+  return found === null ? null : { target: { edge: found.edge } };
 }
 
 /** While an ability is aimed, the board names its targets and path, and selects nothing. */
@@ -284,7 +416,7 @@ function boardPicks(
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      const part = tapped(options.view(), now, unit, world);
+      const part = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
       if (part !== null) change(part);
       return true;
     },
@@ -292,8 +424,9 @@ function boardPicks(
       const now = draft();
       if (now === null) return false;
       const to = onMap(options.view(), world);
-      if (now.aim === "path") change({ path: { leader: now.path?.leader ?? 0, to } });
-      if (now.aim === "point") change({ target: { point: to } });
+      const path = now.aim === "path" ? { leader: now.path?.leader ?? 0, to } : null;
+      const part = path === null ? spotted(options, now, world) : { path };
+      if (part !== null) change(part);
       return true;
     },
     /** A Unit picked off a side panel, as a Unit in Reserves must be. */
@@ -320,17 +453,27 @@ function boardPicks(
 function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit | null {
   const hit = modelAt(view.units, world, tap_slop_world);
   const model = hit !== null && hit.unit === unit ? hit.model : 0;
-  const to = onMap(view, world);
   if (draft.aim === "path") {
+    const to = onMap(view, world);
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
     return { path: { leader: model, to: draft.path?.to ?? to } };
   }
-  if (draft.aim === "marker" || draft.aim === "card" || draft.aim === "edge") return null;
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
-  const target: Target = draft.aim === "point" ? { point: to } : { unit };
-  return { target };
+  return draft.aim === "unit" ? { target: { unit } } : null;
+}
+
+/** Where an ability comes from: the Unit's own, or one of the player's cards. */
+export type AbilitySource = "unit" | "card";
+
+export const sourceOf = ({ owner }: AbilityOption): AbilitySource =>
+  "card" in owner ? "card" : "unit";
+
+/** The sources of the abilities listed, the Unit's own first. */
+export function sourcesOf(found: AbilityOption[]): AbilitySource[] {
+  const has = new Set(found.map(sourceOf));
+  return (["unit", "card"] as const).filter((source) => has.has(source));
 }
 
 /** The abilities the engine would take from this Unit under the decision on top. */
@@ -345,9 +488,27 @@ export function usableOf(options: AbilityPickOptions, unit: number): AbilityOpti
   return found !== undefined && "ok" in found ? found.ok : [];
 }
 
-export function inputOpening({ owner, ability, kind }: DecisionAbilityInput): Opening {
+/** Markers and tokens are no ability's target. */
+const aimOf = (kind: TargetKind | null): Aim | null =>
+  kind === "marker" || kind === "token" ? null : kind;
+
+/**
+ * The engine sets the Leading Model on the token and nowhere else: a Psionic Transfer always, a
+ * Deep Tunnel while the Followers are left to it (`setAtTokenAs`, `setNearToken`).
+ */
+function heldAtToken(view: GameView, ability: AbilityId, unit: number | null): boolean {
+  if (ability === "psionic_transfer") return true;
+  const models = view.units.find((other) => other.id === unit)?.models.length ?? 0;
+  return ability === "deep_tunnel" && models > 1;
+}
+
+/** An input names where Models are set, or a Unit in Reserves and where it arrives. */
+export function inputOpening(asked: DecisionAbilityInput, view: GameView): Opening {
+  const { owner, ability, indicator } = asked;
   const unit = "unit" in owner ? owner.unit : null;
-  return { mode: "input", unit, owner, ability, wants: kind };
+  const opening = { mode: "input" as const, unit, owner, ability };
+  if (indicator != null) return { ...opening, target_kind: "unit", takes_path: true, indicator };
+  return { ...opening, takes_path: !heldAtToken(view, ability, unit) };
 }
 
 /** Decline, and the Reactions that may answer; choosing one aims it. */
@@ -375,7 +536,10 @@ export function reactionRow(
     return {
       label: `${text?.name ?? ability} (${from})`,
       selected: staged?.kind === "react" && staged.ability === ability,
-      choose: () => open({ mode: "react", unit, owner, ability, listed }),
+      choose: () => {
+        const target_kind = aimOf(listed.target_kind);
+        open({ mode: "react", unit, owner, ability, listed, target_kind });
+      },
       fires: false as const,
     };
   });
@@ -396,7 +560,11 @@ function listMenu(
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => open({ mode: "use", unit, owner, ability, listed }),
+      choose: () => {
+        const { target_kind, takes_path } = listed;
+        const aimed = { target_kind: aimOf(target_kind), takes_path };
+        open({ mode: "use", unit, owner, ability, listed, ...aimed });
+      },
       fires: false as const,
     };
   });

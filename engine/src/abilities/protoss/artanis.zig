@@ -33,6 +33,7 @@ pub const lightning_dash: Ability = .{
     .triggers = &.{.charge_succeeded},
     .eligible = ownChargeSucceeded,
     .check = lightningDashCheck,
+    .target_kind = .unit,
     .resolve = lightningDashResolve,
 };
 pub const phase_prism: Ability = .{ .kind = .passive, .arrive = phasePrismArrive };

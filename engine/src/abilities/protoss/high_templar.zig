@@ -54,12 +54,14 @@ pub const bound_by_the_khala_reaction: Ability = .{
 pub const farsight: Ability = .{
     .kind = .active,
     .check = farsightCheck,
+    .target_kind = .unit,
     .resolve = farsightResolve,
     .answer = farsightAnswer,
 };
 pub const feedback: Ability = .{
     .kind = .active,
     .check = feedbackCheck,
+    .target_kind = .unit,
     .resolve = feedbackResolve,
     .triggers = &.{.ability_resolved},
     .on = feedbackOn,
@@ -196,6 +198,7 @@ fn stormWritten(comptime which: data.AbilityId) Ability {
         .open_aim = true,
         .gate = aim.oneToken,
         .check = stormCheck,
+        .target_kind = .point,
         .resolve = stormResolve,
         .triggers = &.{.phase_ending},
         .listens_from_token = true,

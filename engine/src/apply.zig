@@ -131,7 +131,7 @@ pub fn apply(arena: Allocator, game: *GameView, event: Event) ApplyError!void {
         .phase_cleaned_up => try cleanUpPhase(arena, game),
         .game_ended => |result| try endGame(game, result),
         // For the log and the animation only; `wound_applied` is never emitted.
-        .dice_rolled, .wound_applied, .card_drafted, .charge_declared => {},
+        .dice_rolled, .wound_applied, .card_drafted, .charge_declared, .damage_dealt => {},
         .charge_failed, .attack_pools => {},
         .attack_declared => |declared| try recordWeapon(arena, game, declared),
     }

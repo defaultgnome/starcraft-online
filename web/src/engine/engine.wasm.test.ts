@@ -181,6 +181,13 @@ test("the board's queries answer on the fixture", () => {
   expect(preview.spots.every((spot) => spot.at !== null)).toBe(true);
   // No Model is lost, so a hand placement is not checked.
   expect(preview.followers_check).toBeNull();
+  expect(preview.snapped).toBeNull();
+  const follower = preview.spots[0]?.model ?? 0;
+  const around = okOf(engine.followerReach(view, move, [], follower));
+  expect(around.cells).toHaveLength(around.columns * around.rows);
+  expect(around.cells).toContain("#");
+  const tidied = okOf(engine.autoCoherency(view, move, []));
+  expect(tidied).toEqual({ spots: preview.spots, in_coherency: true });
   expect(okOf(engine.measure(view, 1, 2)).engaged).toBe(false);
   const sight = okOf(engine.visibleModelsAll(view, 1));
   expect(sight.map((target) => target.unit)).toEqual([2]);
@@ -247,6 +254,11 @@ test("unitWeapons on the fixture: the Marines' slots, by index", () => {
 });
 
 test("the ability queries answer on the fixture", () => {
+  const aim = { unit: 1, owner: { unit: 1 }, ability: "orders" as const, option: 0 };
+  const shading = okOf(engine.pointTargets(view, { ...aim, targets: [], facings: [] }));
+  expect(shading.cells).toHaveLength(shading.columns * shading.rows);
+  expect(engine.freeEdges(view, 1)).toHaveProperty("ok");
+  expect(engine.casualtyChoices(view, [])).toHaveProperty("failure");
   expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
   expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
 });

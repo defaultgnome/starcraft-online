@@ -27,6 +27,7 @@ import { Tooltip } from "./board/Tooltip";
 import { GameScreen } from "./GameScreen";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
+import { diceShown } from "./play/dice-timing";
 import { createFeedback, type Feedback } from "./play/feedback";
 import { ReplayControls } from "./ReplayControls";
 import { createReplay, roundStarts } from "./replay";
@@ -117,6 +118,8 @@ function Table(
     deployments: () => props.content.deployment_cards,
     seat: () => null,
     glide: () => feedback.glide(),
+    marks: () => feedback.marks(),
+    shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
   });
   const playback = createPlayback(props, feedback);
   const rounds = createMemo(() => roundStarts(props.replay.steps));
@@ -132,7 +135,7 @@ function Table(
       overlay={
         <>
           <Banners feedback={feedback} />
-          <Show when={settings().gameplay.show_dice_rolls}>
+          <Show when={diceShown(settings().gameplay)}>
             <DiceTray feedback={feedback} names={names()} />
           </Show>
         </>
@@ -188,7 +191,11 @@ function createPlayback(
     () => [playing(), speed()] as const,
     ([on, per_second]) => {
       if (!on) return;
-      const timer = setInterval(forward, 1000 / Number(per_second));
+      // A step waits for the banners: they would fall behind, and play on after Pause.
+      const step = () => {
+        if (!feedback.announcing()) forward();
+      };
+      const timer = setInterval(step, 1000 / Number(per_second));
       return () => clearInterval(timer);
     },
   );

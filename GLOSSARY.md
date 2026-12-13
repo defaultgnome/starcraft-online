@@ -117,7 +117,8 @@ _Avoid_: barrier
 
 **Damage**:
 What removes Models. A Unit carries it as one pool, its Total Damage (the Damage Marker). Zig:
-`Unit.damage`, events `damage_added` and `damage_removed`.
+`Unit.damage`, events `damage_added` and `damage_removed`. `damage_dealt` says what a Unit just
+received, after every modifier, whether or not it stays on the marker.
 _Avoid_: wound (only in the unused `wound_applied` event), harm
 
 **Weapon**:
@@ -322,6 +323,12 @@ _Avoid_: score, points
 The objective ruleset and the starting-zone layout players agree in the Draft. Zig:
 `MissionCard`, `DeploymentCard`.
 _Avoid_: scenario, map (the map is the Battlefield)
+
+**Control area**:
+The ring 3" out from a Mission Marker's base: a Unit with a base inside it may Contest the Marker
+(rules 8.9.1). The board draws it with the Zones of Influence. Zig:
+`marker_control.contest_distance_hundredths`.
+_Avoid_: capture zone, objective radius
 
 **Mission Marker**:
 An objective on the Battlefield whose control scores VP. It is Activated or Deactivated (two
@@ -720,8 +727,13 @@ _Avoid_: timer
 Both players agree to continue untimed after a loss on time; the result stays.
 _Avoid_: overtime, resume (that is a saved game)
 
+**Score review**:
+Between Rounds, both players see the scoring; the game goes on when both press OK or after 30 s.
+No Clock runs.
+_Avoid_: pause (that is the clock pause at a server stop, or Save)
+
 **Room entry**:
-A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, clock pause or resume.
+A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, score review OK or end, clock pause or resume.
 Zig: `RoomEntry`.
 _Avoid_: system command
 

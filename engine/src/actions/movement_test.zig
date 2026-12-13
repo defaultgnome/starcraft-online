@@ -347,6 +347,38 @@ test "R-081 Followers placed by hand must be legal and Wholly Within 3 inches" {
     try std.testing.expectEqual(at(700, 850), game.unit(marines).models[2].position);
 }
 
+test "R-201 a move may go ahead by losing the Models out of Coherency" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.place(0, .marine, &column(3, 1000, 1000));
+    var path: Command.UnitPath = .{
+        .unit = marines,
+        .to = at(700, 1000),
+        .followers = &.{ at(700, 1150), at(700, 1160) },
+        .remove_out_of_coherency = true,
+    };
+    // A Model that stays must still end legally.
+    try expectRefused(&game, .end_illegal, try movement.move(&game.exec, marines, path));
+    path.followers = &.{ at(700, 1150), at(700, 1400) };
+    try expectAccepted(try movement.move(&game.exec, marines, path));
+    try std.testing.expectEqual(2, game.unit(marines).models.len);
+    try std.testing.expectEqual(at(700, 1150), game.unit(marines).models[1].position);
+    try std.testing.expect(game.unit(marines).in_coherency);
+}
+
+test "R-201 a Deploy still sets every Model" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 3);
+    var path = deployment(marines, 900);
+    path.followers = &.{ at(750, 337), at(900, 1500) };
+    try expectRefused(&game, .not_in_coherency, try movement.deploy(&game.exec, marines, path));
+    path.remove_out_of_coherency = true;
+    try expectRefused(&game, .end_illegal, try movement.deploy(&game.exec, marines, path));
+}
+
 test "Move and Run need an Unengaged Unit, Disengage an Engaged one" {
     var game: Game = undefined;
     try game.init(.acropolis);
@@ -477,7 +509,7 @@ test "a Deploy is within reach by the floored length, as Confirm measures it" {
     const view = &game.state.public;
     const arena = game.arena.allocator();
     // 400.14 at a Speed of 4": floored to 400, so legal.
-    const near = try query.checkDeploy(arena, view, marines, at(1850, 334));
+    const near = try query.checkDeploy(arena, view, marines, at(1850, 334), .entry_edge, null);
     try std.testing.expectEqual(@as(?Point, at(1800, -63)), near.from);
     try std.testing.expectEqual(400, near.length);
     try std.testing.expect(near.within);
@@ -494,7 +526,8 @@ test "a Deploy beyond its Speed is not within reach" {
     defer game.deinit();
     const marines = try game.reserve(0, .marine, 6);
     const arena = game.arena.allocator();
-    const far = try query.checkDeploy(arena, &game.state.public, marines, at(1850, 335));
+    const far =
+        try query.checkDeploy(arena, &game.state.public, marines, at(1850, 335), .entry_edge, null);
     try std.testing.expect(!far.within);
 }
 
@@ -505,7 +538,15 @@ test "a Deploy starts from the nearest of several Entry Edge stretches" {
     const marines = try game.reserve(0, .marine, 6);
     // Red's top stretch is listed first; the bottom one is the near one.
     const arena = game.arena.allocator();
-    const check = try query.checkDeploy(arena, &game.state.public, marines, at(3700, 3300));
+    const check =
+        try query.checkDeploy(
+            arena,
+            &game.state.public,
+            marines,
+            at(3700, 3300),
+            .entry_edge,
+            null,
+        );
     try std.testing.expectEqual(@as(?Point, at(3700, 3663)), check.from);
     try std.testing.expectEqual(363, check.length);
     try std.testing.expect(check.within);

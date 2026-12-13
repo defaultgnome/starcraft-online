@@ -5,12 +5,14 @@ import type {
   Battlefield,
   BattlefieldCheck,
   BlastCover,
+  CasualtyChoices,
   ClearanceObstacles,
   CommandAttack,
   EngineExports,
   Base,
   Event,
   FollowersCheck,
+  FreeEdge,
   GameView,
   LineOfSight,
   LineOfSightInput,
@@ -18,9 +20,12 @@ import type {
   ListTotalsInput,
   Measure,
   DeployCheck,
+  DeployVia,
+  DeployWay,
   Move,
   MoveCheck,
   Point,
+  PointAim,
   Reach,
   Shading,
   Spot,
@@ -47,6 +52,15 @@ export interface MovePreviewCheck {
   followers_check: FollowersCheck | null;
   /** The most the move may go, 1/100 inch; null for an ability's path or a Unit with no Speed. */
   reach: number | null;
+  /** The legal end used in place of an illegal `move.to`; the rest is of the move there. */
+  snapped: Point | null;
+}
+
+/** `autoCoherency`'s answer (engine/src/query/preview.zig `AutoCoherency`). */
+export interface AutoCoherency {
+  spots: Spot[];
+  /** Every Follower has a spot In Coherency. */
+  in_coherency: boolean;
 }
 
 /** A Model the player put down by hand (R-001). */
@@ -119,8 +133,43 @@ export interface Engine {
    * whether that hand placement is legal (R-081).
    */
   previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
-  /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
-  checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
+  /**
+   * Where the Follower `model` may be set In Coherency range after a legal move, clear of the
+   * other Models of `placed`. Coherency Links are not judged.
+   */
+  followerReach(
+    view: GameView,
+    move: Move,
+    placed: HandPlaced[],
+    model: number,
+  ): EngineResult<Shading>;
+  /**
+   * Every Follower In Coherency after a legal move: each Model of `placed` (all of them, where
+   * they are now) that may stay does, and the others are set around those.
+   */
+  autoCoherency(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<AutoCoherency>;
+  /**
+   * Where a Unit in Reserves starts a Deploy to a spot by a way, and whether the spot is in
+   * reach. `facing` turns the Leading Model at a Faction Indicator.
+   */
+  checkDeploy(
+    view: GameView,
+    unit: number,
+    to: Point,
+    via: DeployVia,
+    facing?: number | null,
+  ): EngineResult<DeployCheck>;
+  /**
+   * Where an ability aimed at a point may be aimed next: '#' over the whole battlefield where it
+   * accepts `aim.targets` and that point.
+   */
+  pointTargets(view: GameView, aim: PointAim): EngineResult<Shading>;
+  /** The stretches of table edge that are no Entry Edge and not denied to `player`. */
+  freeEdges(view: GameView, player: number): EngineResult<FreeEdge[]>;
+  /** Under a casualties Decision: `picked` with what it forces, and what may be picked next. */
+  casualtyChoices(view: GameView, picked: number[]): EngineResult<CasualtyChoices>;
+  /** Every way a Unit in Reserves may Deploy now, its own Entry Edge first. */
+  deployWays(view: GameView, unit: number): EngineResult<DeployWay[]>;
   /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
   tokenBase(kind: TokenKind): EngineResult<Base | null>;
   /** What `observer` sees of every other Unit on the battlefield, in view order. */
@@ -178,7 +227,15 @@ export function engineFrom(exports: EngineExports): Engine {
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
-    checkDeploy: (view, unit, to) => ask("checkDeploy", view, { unit, to }),
+    followerReach: (view, move, placed, model) =>
+      ask("followerReach", view, { move, placed, model }),
+    autoCoherency: (view, move, placed) => ask("autoCoherency", view, { move, placed }),
+    checkDeploy: (view, unit, to, via, facing = null) =>
+      ask("checkDeploy", view, { unit, to, via, facing }),
+    pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
+    freeEdges: (view, player) => ask("freeEdges", view, { player }),
+    casualtyChoices: (view, picked) => ask("casualtyChoices", view, { picked }),
+    deployWays: (view, unit) => ask("deployWays", view, { unit }),
     tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),
     measure: (view, a, b) => ask("measure", view, { a, b }),

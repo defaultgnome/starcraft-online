@@ -5,7 +5,7 @@ import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { empty_tray } from "./dice-timing";
-import { createFeedback } from "./feedback";
+import { big_queued_max, createFeedback } from "./feedback";
 
 const viewOf = () => ({ units: [] }) as unknown as GameView;
 const events: Event[] = [
@@ -36,8 +36,8 @@ function setup(settings: Settings = settings_default, seat: number | null = 0) {
   });
   flush();
   /** As the channel does it: the view first, then its events. */
-  const update = (told: Event[] | null) => {
-    made.setView(viewOf());
+  const update = (told: Event[] | null, view: GameView = viewOf()) => {
+    made.setView(view);
     if (told !== null) made.feedback.received(told);
     flush();
   };
@@ -52,6 +52,36 @@ describe("createFeedback", () => {
     expect(feed(feedback)).toBe("Vex passed.");
     expect(feedback.glide()).toEqual({ from: first, started_ms: 1000, duration_ms: 300 });
     dispose();
+  });
+
+  it("holds rolls, lines and banners while something covers the board", () => {
+    const made = createRoot((dispose) => {
+      const [view, setView] = createSignal(viewOf());
+      const [held, setHeld] = createSignal(true);
+      const feedback = createFeedback({
+        view,
+        content: () => ({ units: [] }) as unknown as ContentData,
+        names: () => ["Mira", "Vex"],
+        settings: () => settings_default,
+        now_ms: () => 1000,
+        seat: () => 0,
+        held,
+      });
+      return { feedback, setView, setHeld, dispose };
+    });
+    flush();
+    made.setView(viewOf());
+    made.feedback.received([...events, { round_started: { round: 2 } } as Event]);
+    flush();
+    expect(made.feedback.tray()).toEqual(empty_tray);
+    expect(made.feedback.feed()).toEqual([]);
+    expect(made.feedback.banners()).toEqual([]);
+    made.setHeld(false);
+    flush();
+    expect(made.feedback.tray().queue).toHaveLength(1);
+    expect(made.feedback.feed()).not.toEqual([]);
+    expect(made.feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
+    made.dispose();
   });
 
   it("forgets the rolls, lines and banners when cleared", () => {
@@ -133,6 +163,31 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("treats a dice time of 0 as dice rolls off", () => {
+    const gameplay = { ...settings_default.gameplay, dice_hold_ms: 0 };
+    const { feedback, update, dispose } = setup({ ...settings_default, gameplay });
+    update(events.slice(0, 1));
+    expect(feedback.tray()).toEqual(empty_tray);
+    expect(feed(feedback)).toBe("Mira, Hit Roll: 6 (4+, 1 success).");
+    dispose();
+  });
+
+  it("holds the faces for the player's dice time", () => {
+    vi.useFakeTimers();
+    const gameplay = { ...settings_default.gameplay, instant_dice: true, dice_hold_ms: 500 };
+    const { feedback, update, dispose } = setup({ ...settings_default, gameplay });
+    update(events);
+    now_ms += 499;
+    vi.advanceTimersByTime(80);
+    flush();
+    expect(feedback.tray().settled).toHaveLength(1);
+    now_ms += 1;
+    vi.advanceTimersByTime(80);
+    flush();
+    expect(feedback.tray()).toEqual(empty_tray);
+    dispose();
+  });
+
   it("keeps the last 3 lines in the feed", () => {
     const { feedback, update, dispose } = setup();
     update([1, 2, 3, 4].map((player) => ({ player_passed: { player: player % 2 } })));
@@ -140,17 +195,19 @@ describe("createFeedback", () => {
     dispose();
   });
 
-  it("announces a round and your activation", () => {
+  it("announces a round, then your activation", () => {
+    vi.useFakeTimers();
     const { feedback, update, dispose } = setup();
     update([
       { round_started: { round: 2 } } as Event,
       { phase_started: { round: 2, phase: "movement" } },
       { activation_started: { player: 0 } },
     ]);
-    expect(feedback.banners().map((banner) => banner.title)).toEqual([
-      "Round 2",
-      "Your activation",
-    ]);
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    expect(titles()).toEqual(["Round 2"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Your activation"]);
     dispose();
   });
 
@@ -181,6 +238,102 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("shows one big banner at a time, the next once the one before has gone", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "combat" } },
+      { phase_started: { round: 2, phase: "scoring" } },
+    ]);
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    expect(titles()).toEqual(["Combat Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Scoring Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual([]);
+    dispose();
+  });
+
+  it("drops the oldest waiting big banner past the limit", () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { feedback, dispose } = setup();
+    const titles = Array.from({ length: big_queued_max + 3 }, (_, at) => `${at}`);
+    feedback.announce(titles.map((title) => ({ kind: "big", title, ms: 100 })));
+    const seen: string[] = [];
+    for (let turn = 0; turn < titles.length; turn++) {
+      flush();
+      seen.push(...feedback.banners().map((banner) => banner.title));
+      vi.advanceTimersByTime(100);
+    }
+    expect(seen).toEqual(["0", ...titles.slice(-big_queued_max)]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    dispose();
+  });
+
+  it("forgets the banners still waiting when cleared", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    feedback.announce([
+      { kind: "big", title: "one", ms: 100 },
+      { kind: "big", title: "two", ms: 100 },
+    ]);
+    feedback.clear();
+    feedback.announce([{ kind: "big", title: "after", ms: 100 }]);
+    flush();
+    expect(feedback.banners().map((banner) => banner.title)).toEqual(["after"]);
+    vi.advanceTimersByTime(100);
+    flush();
+    expect(feedback.banners()).toEqual([]);
+    dispose();
+  });
+
+  it("drops a waiting Your activation once something else has happened", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "movement" } },
+      { activation_started: { player: 0 } },
+    ]);
+    update([{ player_passed: { player: 0 } }]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(feedback.banners()).toEqual([]);
+    dispose();
+  });
+
+  it("drops a waiting Your activation that a later big banner overtakes", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "movement" } },
+      { activation_started: { player: 0 } },
+      { phase_started: { round: 2, phase: "assault" } },
+    ]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(feedback.banners().map((banner) => banner.title)).toEqual(["Assault Phase"]);
+    dispose();
+  });
+
+  it("is announcing until the last big banner has gone", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    expect(feedback.announcing()).toBe(false);
+    feedback.announce([
+      { kind: "big", title: "one", ms: 100 },
+      { kind: "big", title: "two", ms: 100 },
+    ]);
+    vi.advanceTimersByTime(199);
+    expect(feedback.announcing()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(feedback.announcing()).toBe(false);
+    dispose();
+  });
+
   it("tells a spectator the round but not an activation", () => {
     const { feedback, update, dispose } = setup(settings_default, null);
     update([
@@ -189,6 +342,27 @@ describe("createFeedback", () => {
       { activation_started: { player: 0 } },
     ]);
     expect(feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
+    dispose();
+  });
+
+  it("floats the Damage dealt for a second at normal speed, and marks the Leading Model", () => {
+    const video = { ...settings_default.video, game_speed_percent: 200 };
+    const { feedback, update, dispose } = setup({ ...settings_default, video });
+    const at = { x: 1, y: 2 };
+    const units = [{ id: 1, models: [{ position: at, base: { circle: { radius: 63 } } }] }];
+    update(null);
+    update(
+      [
+        { leading_model_moved: { unit: 1, model: 0, path: [at], facing: 0 } },
+        { damage_dealt: { unit: 1, amount: 4 } },
+      ],
+      { units } as unknown as GameView,
+    );
+    expect(feedback.marks().floats).toMatchObject([{ amount: 4, at, duration_ms: 500 }]);
+    expect(feedback.marks().leaders.get(1)).toBe(0);
+    feedback.clear();
+    flush();
+    expect(feedback.marks()).toEqual({ floats: [], leaders: new Map() });
     dispose();
   });
 });

@@ -354,6 +354,8 @@ test "FAQ Warp Conduit: at the End of the Round a Ground Unit Deploys touching t
     defer s.deinit();
     s.sizeTokens(token_radius);
     const zealots = try conduitAtRoundEnd(&s);
+    const asked = s.view().decisionTop().?.ability_input;
+    try expectEqual(s.view().tokens[0].id, asked.indicator.?);
     const touching = at(2000 + token_radius + radius, 1500);
     const apart = try conduitAnswer(&s, zealots, at(2000 + token_radius + radius + 3, 1500));
     try expectEqual(.end_illegal, (try s.command(0, apart)).rejected);

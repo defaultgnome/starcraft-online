@@ -108,7 +108,8 @@ export type Event =
   | { edge_denied: EventEdgeDenied }
   | { next_activation_set: EventNextActivation }
   | { activations_owed_set: EventActivationsOwed }
-  | { weapons_fired_cut: EventWeaponsFiredCut };
+  | { weapons_fired_cut: EventWeaponsFiredCut }
+  | { damage_dealt: EventDamageDealt };
 
 export type Decision =
   | { activation: DecisionActivation }
@@ -140,7 +141,8 @@ export type ClientEnvelope =
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
   | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn }
-  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave };
+  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave }
+  | { channel: string; seq: number; type: "review_ok"; payload: ClientMessageReviewOk };
 
 export type ServerEnvelope =
   | { channel: string; seq: number; type: "view"; payload: ServerMessageView }
@@ -222,6 +224,9 @@ export interface MoveCheck {
 }
 
 export interface DeployCheck {
+  via: DeployVia;
+  to: Point;
+  placed: boolean;
   from: Point | null;
   length: number;
   reach: number;
@@ -247,6 +252,7 @@ export interface FollowersInput {
 
 export interface FollowersCheck {
   problem: FollowersCheckProblem | null;
+  out_of_coherency: number[];
 }
 
 export interface MoveReachInput {
@@ -260,6 +266,30 @@ export interface Shading {
   columns: number;
   rows: number;
   cells: string;
+}
+
+export interface PointAim {
+  unit: number;
+  owner: AbilityOwner;
+  ability: AbilityId;
+  option: number;
+  targets: Target[];
+  facings: number[];
+}
+
+export interface PointTargetsInput {
+  view: GameView;
+  aim: PointAim;
+}
+
+export interface FreeEdge {
+  edge: EdgeRef;
+  line: Segment;
+}
+
+export interface CasualtyChoices {
+  order: number[];
+  next: number[];
 }
 
 export interface UnitPairInput {
@@ -334,6 +364,13 @@ export interface AbilityOption {
   option_count: number;
   payers: number[];
   named: number[];
+  target_kind: TargetKind | null;
+  takes_path: boolean;
+}
+
+export interface DeployWay {
+  via: DeployVia;
+  ability: AbilityId | null;
 }
 
 export interface MarkerControlInput {
@@ -501,6 +538,7 @@ export interface CommandUnitPath {
   via: DeployVia;
   facing: number | null;
   follower_facings: number[];
+  remove_out_of_coherency: boolean;
 }
 
 export interface CommandUnitOnly {
@@ -791,6 +829,11 @@ export interface EventWeaponsFiredCut {
   count: number;
 }
 
+export interface EventDamageDealt {
+  unit: number;
+  amount: number;
+}
+
 export interface DecisionActivation {
   player: number;
 }
@@ -814,6 +857,7 @@ export interface DecisionDraftPick {
   option_count: number;
   kind: DraftKind;
   options: number[];
+  owners: number[];
 }
 
 export interface DecisionUnitTurn {
@@ -833,6 +877,7 @@ export interface DecisionCasualties {
   unit: number;
   removable_max: number;
   default: number[];
+  eligible: number;
 }
 
 export interface DecisionAbilityInput {
@@ -840,6 +885,7 @@ export interface DecisionAbilityInput {
   owner: AbilityOwner;
   ability: AbilityId;
   kind: DecisionInputKind;
+  indicator: number | null;
 }
 
 export interface DecisionDisplacement {
@@ -867,6 +913,9 @@ export interface ClientMessagePlayOn {
 export interface ClientMessageSave {
   action: ClientMessageSaveAction;
   offer: number;
+}
+
+export interface ClientMessageReviewOk {
 }
 
 export interface ServerMessageView {
@@ -959,6 +1008,14 @@ export interface Point {
   y: number;
 }
 
+export type DeployVia =
+  | { entry_edge: Record<string, never> }
+  | { table_edge: DeployViaTableEdge }
+  | { place_from: DeployViaFromUnit }
+  | { place_from_entry_edge: DeployViaEnabled }
+  | { entry_unit: DeployViaFromUnit }
+  | { faction_indicator: DeployViaIndicator };
+
 export interface Segment {
   a: Point;
   b: Point;
@@ -968,14 +1025,33 @@ export type FollowersCheckProblem = "end_illegal" | "not_in_coherency";
 
 export interface Reach {
   unit: number;
-  leader: number;
+  leader: number | null;
   distance: number | null;
   facing: number | null;
 }
 
-export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
+export type AbilityOwner =
+  | { unit: number }
+  | { card: number };
 
 export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "black_party" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "decoy" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "gliding" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "have_a_nice_day" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalai_ingenuity" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lethal_hologram" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "omega_worm_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "overwatch" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "point_defense_laser" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "power_of_the_horde" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_conduit" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "ride_the_lightning" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stage_dive" | "stimpack" | "strap_in" | "strategic_recall" | "structure" | "super_stimpack" | "suppression_shells" | "surprise" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timed_life" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "underdeveloped_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
+
+export type Target =
+  | { unit: number }
+  | { model: EventModelRef }
+  | { point: Point }
+  | { marker: number }
+  | { card: number }
+  | { token: number }
+  | { edge: EdgeRef };
+
+export interface EdgeRef {
+  side: DeploymentCardSide;
+  from: number;
+  to: number;
+}
+
+export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
 
 export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
 
@@ -1010,9 +1086,7 @@ export type Trigger =
   | { move_ended: TriggerAction }
   | { ability_cost: TriggerAbility };
 
-export type AbilityOwner =
-  | { unit: number }
-  | { card: number };
+export type TargetKind = "unit" | "model" | "point" | "marker" | "card" | "token" | "edge";
 
 export interface SupplyReportPlayerSupply {
   fielded: number;
@@ -1093,12 +1167,6 @@ export interface ScoreEntry {
   marker: number | null;
 }
 
-export interface EdgeRef {
-  side: DeploymentCardSide;
-  from: number;
-  to: number;
-}
-
 export interface Circle {
   centre: Point;
   radius: number;
@@ -1109,14 +1177,6 @@ export interface Circle {
 
 export type EndReason = "concede" | "instant_win" | "final_score";
 
-export type DeployVia =
-  | { entry_edge: Record<string, never> }
-  | { table_edge: DeployViaTableEdge }
-  | { place_from: DeployViaFromUnit }
-  | { place_from_entry_edge: DeployViaEnabled }
-  | { entry_unit: DeployViaFromUnit }
-  | { faction_indicator: DeployViaIndicator };
-
 export interface LeaderPath {
   leader: number;
   to: Point;
@@ -1125,15 +1185,6 @@ export interface LeaderPath {
   facing: number | null;
   follower_facings: number[];
 }
-
-export type Target =
-  | { unit: number }
-  | { model: EventModelRef }
-  | { point: Point }
-  | { marker: number }
-  | { card: number }
-  | { token: number }
-  | { edge: EdgeRef };
 
 export type Discount =
   | { card: number }
@@ -1172,6 +1223,7 @@ export interface RoomStatus {
   save: boolean[];
   saved: boolean;
   save_offer: number;
+  review: Review | null;
 }
 
 export type ServerMessageRejectReason =
@@ -1194,6 +1246,24 @@ export type ListLocation =
   | { slot: ArmySlot };
 
 export type MoveKind = "move" | "run" | "disengage" | "charge";
+
+export interface DeployViaTableEdge {
+  edge: EdgeRef;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaFromUnit {
+  unit: number;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaEnabled {
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaIndicator {
+  token: number;
+}
 
 export interface TriggerAttack {
   unit: number;
@@ -1300,24 +1370,6 @@ export type CardRef =
   | { tactical: TacticalCardId }
   | { creep: CreepCardId };
 
-export interface DeployViaTableEdge {
-  edge: EdgeRef;
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaFromUnit {
-  unit: number;
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaEnabled {
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaIndicator {
-  token: number;
-}
-
 export interface Clock {
   remaining_ms: number[];
   running: number | null;
@@ -1328,7 +1380,12 @@ export interface Result {
   reason: ResultReason;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "game_too_long" | "unavailable";
+export interface Review {
+  ok: boolean[];
+  remaining_ms: number;
+}
+
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "score_review" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;
@@ -1453,13 +1510,20 @@ export interface EngineExports {
    */
   checkMove(ptr: number, len: number): number;
   /**
-   * Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
-   * out.
-   * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
-   * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
-   * `edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
+   * Is this spot within a Deploy's reach, or range. JSON `DeployInput` in,
+   * `WasmResult<DeployCheck>` out.
+   * `from` is the best start over the way's edges or Unit, `length` the way from it (1/100
+   * inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
+   * and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
+   * way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
+   * `to` are what the command sends.
    */
   checkDeploy(ptr: number, len: number): number;
+  /**
+   * Every way a Unit in Reserves may Deploy now: JSON `UnitInput` in,
+   * `WasmResult<DeployWay[]>` out. `ability` is null for the player's own Entry Edge.
+   */
+  deployWays(ptr: number, len: number): number;
   /**
    * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
    * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).
@@ -1473,18 +1537,51 @@ export interface EngineExports {
   /**
    * `checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
    * `{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-   * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+   * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
+   * snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
+   * (not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
    * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
    * empty and covers every Spot with no place; `reach` is the most the move may go.
    */
   previewMove(ptr: number, len: number): number;
   /**
+   * Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
+   * `WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
+   * that may stand there and is In Coherency stays; the others are set around those.
+   * `in_coherency` is false when some Follower has no spot, or none In Coherency.
+   */
+  autoCoherency(ptr: number, len: number): number;
+  /**
    * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
    * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
    * the Leading Model's centre may end; cell (column, row) is centred on
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+   * `reach.leader` null marks where any Model of the Unit, leading, may end.
    */
   moveReach(ptr: number, len: number): number;
+  /**
+   * Where a Follower may be set In Coherency range after a legal move: JSON
+   * `FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
+   * clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
+   * judged (`previewMove`'s `followers_check` reports them).
+   */
+  followerReach(ptr: number, len: number): number;
+  /**
+   * Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
+   * `WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
+   * `aim.targets` and that point; an ability that takes several shades only the last.
+   */
+  pointTargets(ptr: number, len: number): number;
+  /**
+   * JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
+   * edge that are no Entry Edge and not denied to `player`.
+   */
+  freeEdges(ptr: number, len: number): number;
+  /**
+   * JSON `CasualtyChoicesInput` in, `WasmResult<CasualtyChoices>` out, under a casualties
+   * Decision: `picked` with every forced pick after it, and what may be picked next.
+   */
+  casualtyChoices(ptr: number, len: number): number;
   /**
    * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
    * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.

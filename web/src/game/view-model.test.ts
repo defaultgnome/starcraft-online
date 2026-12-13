@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { ContentData, DeploymentCard, MissionCard, UnitProfile } from "../gen/data";
+import type { ContentData, MissionCard, UnitProfile } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import type { GameView, SupplyReport, Unit } from "../gen/engine";
 import {
   allCardModels,
   allUnitModels,
-  deploymentChip,
   formatClock,
   missionChip,
   playersOf,
   reactionNamed,
   type SideCards,
   sidesOf,
+  seatsLeftToRight,
 } from "./view-model";
 
 const marine = {
@@ -211,13 +211,13 @@ describe("sidesOf", () => {
     expect(own.groups.deployed[0]).toMatchObject({ name: "Marine", faction: "terran" });
   });
 
-  it("carries the profile, damage and upgrade names the info popover shows", () => {
+  it("carries the profile, damage and taken Upgrades the info popover shows", () => {
     const hurt = { ...unit(1, 0, 3), damage: 4, upgrades: ["combat_shield"] } as unknown as Unit;
     const [own] = sides(view([hurt]), null);
     expect(own.groups.deployed[0]).toMatchObject({
       profile: marine,
       damage: 4,
-      upgrades: ["Combat Shield"],
+      upgrades: [marine.upgrades[0]],
     });
   });
 
@@ -238,10 +238,12 @@ describe("sidesOf", () => {
     expect(own.fielded_supply).toBe(0);
   });
 
-  it("shows a Unit in Reserves at its starting Models", () => {
-    const starting = { ...unit(5, 0, 0, false), model_count_starting: 4 };
-    const [own] = sides(view([starting]), null);
-    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 4, models_max: 9 });
+  it("counts a Unit's Models out of those its List fields, not the card's largest", () => {
+    const waiting = { ...unit(5, 0, 0, false), model_count_starting: 6 };
+    const hurt = { ...unit(6, 0, 4), model_count_starting: 6 };
+    const [own] = sides(view([waiting, hurt]), null);
+    expect(own.groups.reserved[0]).toMatchObject({ models_alive: 6, models_max: 6 });
+    expect(own.groups.deployed[0]).toMatchObject({ models_alive: 4, models_max: 6 });
   });
 
   it("leaves available supply unknown when the Pool is unlimited", () => {
@@ -344,7 +346,7 @@ describe("card status", () => {
   });
 });
 
-describe("the Mission and Deployment chips", () => {
+describe("the Mission chip", () => {
   it("gives the Mission Card's text under its name", () => {
     const mission = {
       name: "Hold",
@@ -354,21 +356,15 @@ describe("the Mission and Deployment chips", () => {
     } as unknown as MissionCard;
     expect(missionChip(mission)).toEqual({ name: "Hold", lines: ["P", "S"] });
   });
+});
 
-  it("describes a Deployment Card by its size, Zone of Influence and Entry Edges", () => {
-    const deployment = {
-      name: "Breach",
-      battlefield_width_inches: 44,
-      battlefield_height_inches: 30,
-      zone_of_influence_depth_inches: 12,
-      entry_edges: [
-        { colour: "red", side: "left", from_inches: 0, to_inches: 30 },
-        { colour: "blue", side: "right", from_inches: 0, to_inches: 30 },
-      ],
-    } as unknown as DeploymentCard;
-    expect(deploymentChip(deployment).lines).toEqual([
-      '44" × 30" battlefield, Zone of Influence 12" deep.',
-      "Entry Edges: red left, blue right.",
+describe("seatsLeftToRight", () => {
+  it("puts your own seat on the right, and keeps seat order for a spectator", () => {
+    expect([0, 1, null, undefined].map(seatsLeftToRight)).toEqual([
+      [1, 0],
+      [0, 1],
+      [0, 1],
+      [1, 0],
     ]);
   });
 });

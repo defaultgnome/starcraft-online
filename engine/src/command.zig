@@ -8,8 +8,11 @@ const Event = @import("event.zig").Event;
 const CardIndex = @import("player.zig").CardIndex;
 const EdgeRef = @import("player.zig").EdgeRef;
 
+/// Which of `Target` a command names.
+pub const TargetKind = enum { unit, model, point, marker, card, token, edge };
+
 /// What an ability is aimed at.
-pub const Target = union(enum) {
+pub const Target = union(TargetKind) {
     unit: ids.UnitId,
     model: Event.ModelRef,
     point: geometry.Point,
@@ -147,6 +150,9 @@ pub const Command = union(enum) {
         facing: ?geometry.Facing = null,
         /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
         follower_facings: []const geometry.Facing = &.{},
+        /// Move, Run and Disengage with `followers`: each Model not In Coherency is removed as
+        /// a casualty instead of the move being refused (R-201). A Deploy is refused.
+        remove_out_of_coherency: bool = false,
     };
 
     pub const Attack = struct {

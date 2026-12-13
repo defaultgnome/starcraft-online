@@ -39,6 +39,10 @@ pub const AbilityOption = struct {
     payers: []const CardIndex = &.{},
     /// For a card's Reaction: the Units the Trigger names, among them the one it is for (R-131).
     named: []const ids.UnitId = &.{},
+    /// What its targets are (`Ability.target_kind`); null: it names none.
+    target_kind: ?command.TargetKind = null,
+    /// It moves or sets Models: the command's `path`.
+    takes_path: bool = false,
 };
 
 pub const Error = scene.Error ||
@@ -64,8 +68,32 @@ pub fn usableAbilities(
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const found = try usableAbilitiesOf(&reader, unit);
+    const offered = try withoutFutile(&reader, unit, found);
     try scratch.check();
-    return found;
+    return offered;
+}
+
+/// What a player is shown of `usableAbilitiesOf` (`Ability.futile`).
+fn withoutFutile(
+    reader: *const Reader,
+    unit: ids.UnitId,
+    found: []const AbilityOption,
+) Allocator.Error![]const AbilityOption {
+    var kept: std.ArrayList(AbilityOption) = .empty;
+    for (found) |option| {
+        if (reader.lookup(option.ability).futile) |futile| {
+            const use: abilities.Use = .{
+                .player = reader.view.findUnit(unit).?.owner,
+                .owner = option.owner,
+                .ability = option.ability,
+                .acting_unit = unit,
+                .targets = &.{},
+            };
+            if (futile(reader, use) != null) continue;
+        }
+        try kept.append(reader.arena, option);
+    }
+    return kept.items;
 }
 
 /// `usableAbilities` over a Reader, whose `lookup` is the abilities' code (tests supply their
@@ -133,22 +161,28 @@ fn offer(
             .discounts = discounts,
             .option_count = written.option_count,
             .payers = try payersOf(reader, player, owner),
+            .target_kind = written.target_kind,
+            .takes_path = written.takes_path,
         });
     }
 }
 
-/// Whether the ability's `check` accepts no target, or one Unit, Marker or card.
+/// Whether the ability's `check` accepts no target, or one of its `target_kind`.
 fn accepts(written: abilities.Ability, reader: *const Reader, use: abilities.Use) bool {
     if (written.check.?(reader, use) == null) return true;
     const view = reader.view;
-    for (view.units) |unit| {
-        if (acceptsOne(written, reader, use, .{ .unit = unit.id })) return true;
-    }
-    for (0..view.markers.len) |marker| {
-        if (acceptsOne(written, reader, use, .{ .marker = @intCast(marker) })) return true;
-    }
-    for (0..view.players[use.player].cards.len) |card| {
-        if (acceptsOne(written, reader, use, .{ .card = @intCast(card) })) return true;
+    switch (written.target_kind orelse return false) {
+        .unit => for (view.units) |unit| {
+            if (acceptsOne(written, reader, use, .{ .unit = unit.id })) return true;
+        },
+        .marker => for (0..view.markers.len) |marker| {
+            if (acceptsOne(written, reader, use, .{ .marker = @intCast(marker) })) return true;
+        },
+        .card => for (0..view.players[use.player].cards.len) |card| {
+            if (acceptsOne(written, reader, use, .{ .card = @intCast(card) })) return true;
+        },
+        // `open_aim`, which is not asked (`flaw`).
+        .model, .point, .token, .edge => {},
     }
     return false;
 }
@@ -274,6 +308,7 @@ fn offerReaction(
         .ability = ability,
         .option_count = written.option_count,
         .payers = try payersOf(reader, asked.player, owner),
+        .target_kind = written.target_kind,
         .named = if (owner == .card) try namedOf(reader.arena, asked.trigger) else &.{},
     });
 }

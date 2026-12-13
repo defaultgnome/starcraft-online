@@ -43,6 +43,7 @@ pub const griffin_support: Ability = .{
 pub const mark_for_death: Ability = .{
     .kind = .active,
     .check = markCheck,
+    .target_kind = .unit,
     .resolve = markResolve,
     .answer = markAnswer,
 };

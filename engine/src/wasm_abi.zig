@@ -36,7 +36,7 @@ pub const ViewStore = @import("query/ViewStore.zig");
 pub const input_len_max = 1 << 20;
 
 const RunError = game.ApplyError || query.Error || map_preview.Error ||
-    error{ UnknownWeapon, UnknownView };
+    error{ UnknownWeapon, UnknownView, NoCasualtiesAsked, IllegalPick };
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
@@ -102,16 +102,33 @@ pub const PreviewMoveInput = struct {
     placed: []const preview.HandPlaced,
 };
 
-/// `checkDeploy`: a Unit in Reserves and the spot its Leading Model would end on.
+/// `checkDeploy`: a Unit in Reserves, the spot its Leading Model would end on, and the way.
 pub const DeployInput = struct {
     view: GameView,
     unit: ids.UnitId,
     to: geometry.Point,
+    via: @import("command.zig").DeployVia = .entry_edge,
+    /// The Leading Model's facing, for a Faction Indicator spot; null: as it stands.
+    facing: ?geometry.Facing = null,
 };
 
 pub const MoveReachInput = struct {
     view: GameView,
     reach: query.Reach,
+};
+
+/// `followerReach`: a move, the Models put down, and the Follower asked about.
+pub const FollowerReachInput = struct {
+    view: GameView,
+    move: query.Move,
+    placed: []const preview.HandPlaced,
+    model: ids.ModelIndex,
+};
+
+/// `pointTargets`: an ability aimed at a point.
+pub const PointTargetsInput = struct {
+    view: GameView,
+    aim: query.PointAim,
 };
 
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
@@ -121,7 +138,8 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities` and `visibleModelsAll`.
+/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities`, `deployWays` and
+/// `visibleModelsAll`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
@@ -162,6 +180,11 @@ pub const MarkerControlInput = struct {
 pub const AvailableSupplyInput = struct {
     view: GameView,
     player: ids.PlayerId,
+};
+
+pub const CasualtyChoicesInput = struct {
+    view: GameView,
+    picked: []const ids.ModelIndex,
 };
 
 pub const HashViewInput = struct {
@@ -217,11 +240,17 @@ pub const queries = .{
     \\`move.kind` the Action judged (a Disengage that stays may fail). Not for a Deploy.
     },
     .{ .name = "checkDeploy", .Input = DeployInput, .run = query.checkDeploy, .doc =
-    \\Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
-    \\out.
-    \\`from` is the best start over the player's Entry Edges, `length` the way from it (1/100
-    \\inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
-    \\`edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
+    \\Is this spot within a Deploy's reach, or range. JSON `DeployInput` in,
+    \\`WasmResult<DeployCheck>` out.
+    \\`from` is the best start over the way's edges or Unit, `length` the way from it (1/100
+    \\inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
+    \\and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
+    \\way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
+    \\`to` are what the command sends.
+    },
+    .{ .name = "deployWays", .Input = UnitInput, .run = query.deployWays, .doc =
+    \\Every way a Unit in Reserves may Deploy now: JSON `UnitInput` in,
+    \\`WasmResult<DeployWay[]>` out. `ability` is null for the player's own Entry Edge.
     },
     .{ .name = "placeFollowers", .Input = MoveInput, .run = query.placeFollowers, .doc =
     \\Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
@@ -234,15 +263,48 @@ pub const queries = .{
     .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
     \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
+    \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
+    \\(not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
+    },
+    .{ .name = "autoCoherency", .Input = PreviewMoveInput, .run = preview.autoCoherency, .doc =
+    \\Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
+    \\`WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
+    \\that may stand there and is In Coherency stays; the others are set around those.
+    \\`in_coherency` is false when some Follower has no spot, or none In Coherency.
     },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
     \\`WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+    \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    },
+    .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
+    \\Where a Follower may be set In Coherency range after a legal move: JSON
+    \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
+    \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
+    \\judged (`previewMove`'s `followers_check` reports them).
+    },
+    .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
+    \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
+    \\`WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
+    \\`aim.targets` and that point; an ability that takes several shades only the last.
+    },
+    .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
+    \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
+    \\edge that are no Entry Edge and not denied to `player`.
+    },
+    .{
+        .name = "casualtyChoices",
+        .Input = CasualtyChoicesInput,
+        .run = query.casualtyChoices,
+        .doc =
+        \\JSON `CasualtyChoicesInput` in, `WasmResult<CasualtyChoices>` out, under a casualties
+        \\Decision: `picked` with every forced pick after it, and what may be picked next.
+        ,
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
@@ -458,6 +520,8 @@ fn message(err: RunError) []const u8 {
         error.EdgesFull => "No more table edge can be denied.",
         error.UnitIdReused => "That Unit id has been used.",
         error.TokenIdReused => "That token id has been used.",
+        error.NoCasualtiesAsked => "No casualties are being picked.",
+        error.IllegalPick => "That Model cannot be removed now.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }
@@ -750,7 +814,9 @@ test "previewMove answers as checkMove, placeFollowers and checkFollowers do" {
     try std.testing.expect(std.mem.startsWith(u8, previewed, expected));
     try std.testing.expect(!std.mem.endsWith(u8, previewed, "\"reach\":null}}"));
 
-    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}";
+    // A drawn way is not snapped.
+    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}," ++
+        "\"waypoints\":[]}";
     const refused = try resultOf(queryJson("previewMove"), view ++ illegal ++ ",\"placed\":[]}");
     defer gpa.free(refused);
     const no_spots = "\"spots\":[],\"followers_check\":null";

@@ -115,6 +115,7 @@ pub const surveillance_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = indicatorCheck,
+    .target_kind = .point,
     .resolve = indicatorResolve,
     .aura = true,
     .answer = surveillanceAnswer,
@@ -133,6 +134,7 @@ pub const warp_conduit_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = warpConduitCheck,
+    .target_kind = .point,
     .resolve = warpConduitResolve,
     .triggers = &.{.round_ending},
     .eligible = hasConduit,
@@ -265,7 +267,11 @@ fn hasConduit(reader: *const Reader, occasion: abilities.Occasion) bool {
 /// "May": the answer names the Unit and where its Leading Model goes, or declines.
 fn warpConduitAsk(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!hasConduit(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .targets }, warpConduitDeploy);
+    try ctx.askInput(.{
+        .player = occasion.player,
+        .kind = .targets,
+        .indicator = conduitOf(&ctx.reader, occasion.player),
+    }, warpConduitDeploy);
 }
 
 /// One Ground Unit of the player's own in Reserves. A refused Deploy refuses the answer, and the

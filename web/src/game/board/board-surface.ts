@@ -1,16 +1,15 @@
 // The canvas as a surface: its size, its redraws, and the pointer moves waiting for a frame.
 import { createEffect } from "solid-js";
 import { sizeBackingStore, watchRatio, watchSize } from "../../canvas-element";
-import { faction } from "../../theme";
 import { type BoardPalette, readBoardPalette } from "./board-palette";
 import type { BoardModel } from "./board-state";
+import { floatRunning } from "./damage";
 import { drawBoard } from "./draw-board";
 import type { Pointer } from "./gestures";
 import { glideRunning } from "./glide";
 
 export function createBoardSurface(board: () => BoardModel) {
   let canvas: HTMLCanvasElement | undefined;
-  let probe: HTMLSpanElement | undefined;
   const size = { width: 0, height: 0 };
   /** The newest move of each pointer, handed on once per frame: each may ask the engine. */
   const moves = new Map<number, Pointer>();
@@ -21,17 +20,12 @@ export function createBoardSurface(board: () => BoardModel) {
   };
   const painter = createPainter(board, {
     canvas: () => canvas,
-    probe: () => probe,
     size,
     flushMoves,
   });
   createEffect(
     () => [board().scene(), board().camera()],
     () => painter.redraw(),
-  );
-  createEffect(
-    () => faction(), // the theme class changes with the faction: read the tokens again
-    () => painter.restyle(),
   );
   const resize = (width: number, height: number) => {
     if (canvas === undefined) return;
@@ -45,9 +39,6 @@ export function createBoardSurface(board: () => BoardModel) {
   return {
     canvasRef: (element: HTMLCanvasElement) => {
       canvas = element;
-    },
-    probeRef: (element: HTMLSpanElement) => {
-      probe = element;
     },
     element: () => canvas,
     /** Follows the element's size and the pixel ratio until the returned function is called. */
@@ -73,7 +64,6 @@ export function createBoardSurface(board: () => BoardModel) {
 
 interface Surface {
   canvas: () => HTMLCanvasElement | undefined;
-  probe: () => HTMLSpanElement | undefined;
   size: { width: number; height: number };
   flushMoves: () => void;
 }
@@ -82,24 +72,23 @@ interface Surface {
 function createPainter(board: () => BoardModel, surface: Surface) {
   let palette: BoardPalette | null = null;
   let frame = 0;
-  /** The scene, camera, size or palette changed since the last paint. */
+  /** The scene, camera, or size changed since the last paint. */
   let dirty = true;
 
   const paint = () => {
     const context = surface.canvas()?.getContext("2d");
-    const probe = surface.probe();
-    if (!context || probe === undefined) return;
+    if (!context) return;
     dirty = false;
-    palette ??= readBoardPalette(document.documentElement, probe);
+    palette ??= readBoardPalette(document.documentElement);
     const ratio = window.devicePixelRatio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const scene = board().scene();
     const now_ms = performance.now();
     drawBoard(context, board().camera(), palette, scene, surface.size, now_ms);
     // ponytail: a frame loop while Units glow; throttle it if a profile shows the cost
-    if (glideRunning(scene.glide, now_ms) || (scene.glow === "pulse" && scene.able.length > 0)) {
-      redraw();
-    }
+    const glowing = scene.glow === "pulse" && scene.able.length > 0;
+    const floating = scene.marks.floats.some((float) => floatRunning(float, now_ms));
+    if (glideRunning(scene.glide, now_ms) || floating || glowing) redraw();
   };
   // A declaration: `paint` asks for the next frame of a glide.
   function redraw() {
@@ -120,10 +109,6 @@ function createPainter(board: () => BoardModel, surface: Surface) {
   return {
     redraw,
     requestFrame,
-    restyle() {
-      palette = null;
-      redraw();
-    },
     cancel: () => cancelAnimationFrame(frame),
   };
 }

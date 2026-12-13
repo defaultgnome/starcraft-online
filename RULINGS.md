@@ -125,7 +125,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-052: How is a Move or Run of 0" resolved? → A Move or Run whose Leading Model ends where it
   started is a Hold. (since v2026_12)
 - R-053: When does an Activation end? → When the player ends it, or at once after the Action when no
-  Active Ability of the Unit or of the player's cards is usable and affordable. (since v2026_12)
+  Active Ability of the Unit or of the player's cards is usable and affordable. Where every one
+  left could not be made legal (Pylon Warp-In or Omega Network with that Unit already on the
+  battlefield, a Move ability of an Engaged Unit), the browser ends it with End activation.
+  (since v2026_12)
 - R-054: When are the targets of an ability with several chosen? → All are named and checked before
   anything resolves, unless a die roll comes between. (since v2026_12)
 - R-055: What do "counts as activated" and "remove its Activation Marker" do? → They set and clear
@@ -568,6 +571,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Network's return? → Yes. It is a Move action, so a Unit whose Leading Model ends it in Base
   contact with the Worm may return, as after an ordinary Move. A Charge ending in contact is not
   offered; a Disengage is. (since v2026_12)
+
+- R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
+  Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
 
 ## Numbers not in use
 

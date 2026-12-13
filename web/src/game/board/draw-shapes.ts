@@ -75,10 +75,11 @@ export function label(
   text: string,
   colour: string,
   lift_px: number,
+  font = "11px sans-serif",
 ): void {
   const screen = toScreen(camera, at);
   ctx.fillStyle = colour;
-  ctx.font = "11px sans-serif";
+  ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, screen.x, screen.y - lift_px);

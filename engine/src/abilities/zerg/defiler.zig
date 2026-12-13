@@ -44,6 +44,7 @@ pub const gestate_dark_swarm_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = gestateCheck,
+    .target_kind = .point,
     .resolve = gestateResolve,
 };
 pub const gestate_dark_swarm = Ability.sizedBy(&.{.dark_swarm}, gestate_dark_swarm_written);
@@ -51,6 +52,7 @@ pub const plague: Ability = .{
     .kind = .active,
     .open_aim = true,
     .check = plagueCheck,
+    .target_kind = .point,
     .resolve = plagueResolve,
 };
 

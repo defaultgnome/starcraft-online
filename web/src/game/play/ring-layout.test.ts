@@ -4,12 +4,14 @@ import { ring_gap_px } from "../board/draw-units";
 import { tap_slop_world } from "../board/hit";
 import {
   cardSpot,
+  deployAnchor,
   dock_bottom_px,
   dockLayout,
   petal_px,
   petalsOf,
-  pillBottomPx,
+  pill_clear_px,
   ringLayout,
+  ringedModels,
 } from "./ring-layout";
 
 const size = { width: 1000, height: 800 };
@@ -25,6 +27,26 @@ const clearOf = (models: { position: { x: number; y: number }; radius: number }[
   );
 
 describe("ringLayout", () => {
+  // The pill's bottom edge with a two-line instruction: level with the tools, or under them.
+  it.each([
+    { width: 742, pill_bottom_px: 108 },
+    { width: 700, pill_bottom_px: 168 },
+  ])("keeps clear of the pill on a $width px board", ({ width, pill_bottom_px }) => {
+    for (const y of [60, 100, 140, 180, 220]) {
+      for (const petal of centres(ringLayout(at(350, y), camera, { width, height: 800 }, 5))) {
+        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(pill_bottom_px);
+      }
+    }
+  });
+
+  it("keeps every petal below the turn pill at the top edge", () => {
+    for (const y of [20, 100, 160]) {
+      for (const petal of centres(ringLayout(at(500, y), camera, size, 5))) {
+        expect(petal.y).toBeGreaterThanOrEqual(pill_clear_px);
+      }
+    }
+  });
+
   it("puts the first petal at 12 o'clock and the rest clockwise", () => {
     const [top, right, bottom, left] = centres(ringLayout(at(500, 400), camera, size, 4));
     expect(top?.x).toBeCloseTo(500);
@@ -76,21 +98,6 @@ describe("ringLayout", () => {
     }
   });
 
-  it("keeps every petal below the turn pill at the top edge, wide and narrow", () => {
-    const narrow = { width: 390, height: 700 };
-    for (const [board, x] of [
-      [size, 500],
-      [narrow, 195],
-    ] as const) {
-      const ring = centres(ringLayout(at(x, 150), camera, board, 4));
-      expect(ring).toHaveLength(4);
-      for (const petal of ring) {
-        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(pillBottomPx(board.width));
-      }
-    }
-    expect(pillBottomPx(narrow.width)).toBeGreaterThan(pillBottomPx(size.width));
-  });
-
   it("keeps the ring round about the Unit near an edge, on the arc that fits", () => {
     const ring = centres(ringLayout(at(55, 400), camera, size, 4));
     expect(ring).toHaveLength(4);
@@ -128,7 +135,26 @@ describe("cardSpot", () => {
 });
 
 describe("petalsOf", () => {
-  const base = { actions: ["move", "hold", "close_ranks"] as const, ending: true, info: true };
+  const base = {
+    actions: ["move", "hold", "close_ranks"] as const,
+    sources: [],
+    ending: true,
+    info: true,
+  };
+
+  it("splits Ability into a petal for each place one comes from", () => {
+    const petals = petalsOf({
+      ...base,
+      actions: ["hold", "ability"],
+      sources: ["unit", "card"],
+      acting: true,
+      picking: null,
+    });
+    expect(petals.slice(1, 3)).toEqual([
+      { kind: "ability", source: "unit" },
+      { kind: "ability", source: "card" },
+    ]);
+  });
 
   it("lists built Actions, then End activation, then info", () => {
     const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking: null });
@@ -144,5 +170,35 @@ describe("petalsOf", () => {
     const picking = [entry("Stim"), entry("Cloak")];
     const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking });
     expect(petals.map((petal) => petal.kind)).toEqual(["entry", "entry"]);
+  });
+});
+
+describe("ringedModels", () => {
+  const model = { position: { x: 1, y: 2 }, base: { circle: { radius: 40 } } };
+  const ghost = { at: { x: 30, y: 40 }, base: { circle: { radius: 40 } } };
+
+  it("rings the staged Deploy where it would be set, not the Unit in Reserves", () => {
+    expect(ringedModels([], ghost)).toEqual([{ position: ghost.at, radius: 40 }]);
+  });
+
+  it("rings the Models on the board, and nothing for a Unit in Reserves", () => {
+    expect(ringedModels([model], null)).toEqual([{ position: model.position, radius: 40 }]);
+    expect(ringedModels([], null)).toBeNull();
+  });
+});
+
+describe("deployAnchor", () => {
+  const ghost = { at: { x: 30, y: 40 }, base: { circle: { radius: 40 } } };
+  const held = deployAnchor(null, { unit: 3, ghost, passing: false });
+
+  it("keeps the ring at the spot while End activation is armed, which drops the Deploy", () => {
+    expect(held).toEqual({ unit: 3, ...ghost });
+    expect(deployAnchor(held, { unit: 3, ghost: null, passing: true })).toEqual(held);
+  });
+
+  it("lets the spot go when the Deploy is dropped or another Unit is selected", () => {
+    expect(deployAnchor(held, { unit: 3, ghost: null, passing: false })).toBeNull();
+    expect(deployAnchor(held, { unit: 4, ghost: null, passing: true })).toBeNull();
+    expect(deployAnchor(held, { unit: null, ghost: null, passing: true })).toBeNull();
   });
 });

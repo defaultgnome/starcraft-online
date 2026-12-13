@@ -5,12 +5,12 @@ import type { ListInput } from "../gen/api";
 import type {
   AbilityText,
   ContentData,
-  DeploymentCard,
   MissionCard,
   Faction,
   FactionCard,
   TacticalCard,
   UnitProfile,
+  Upgrade,
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
@@ -47,8 +47,8 @@ export interface UnitModel {
   models_max: number;
   /** The Current Supply Value, from the engine; null until it has answered. */
   supply: number | null;
-  /** Names of the Upgrades the Unit carries. */
-  upgrades: string[];
+  /** The Upgrades the Unit carries. */
+  upgrades: Upgrade[];
   damage: number;
   /** The whole profile, for the info popover's Unit sheet. */
   profile: UnitProfile;
@@ -93,6 +93,11 @@ export function sidesOf(
     cards: cardModels(content, cards[seat], view.players?.[seat]?.cards ?? []),
   });
   return [side(0), side(1)];
+}
+
+/** The seats as the screen lays them out: your own on the right; a spectator keeps seat order. */
+export function seatsLeftToRight(you: number | null | undefined): [0 | 1, 0 | 1] {
+  return you === null || you === 1 ? [0, 1] : [1, 0];
 }
 
 /** Both players of a live game, in seat order. `names` come from the game, the rest is live. */
@@ -184,9 +189,9 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
   return profile;
 }
 
-// A Unit in Reserves lists no Models: it shows at its starting Models, or at full strength when
-// the view has none. A deployed Unit with none is destroyed. The view does not carry the List's
-// upgrades: full strength is the profile's largest Composition Option.
+// A Unit in Reserves lists no Models: it shows at its starting Models. A deployed Unit with none
+// is destroyed. Full strength is what the List fields; a view without that count (the preview
+// catalogue) stands at the profile's largest Composition Option.
 function unitModel(
   unit: Pick<Unit, "id" | "deployed" | "models"> &
     Partial<Pick<Unit, "statuses" | "effects">> & {
@@ -199,16 +204,16 @@ function unitModel(
   supply: number | null,
 ): UnitModel {
   const in_reserves = !unit.deployed && unit.models.length === 0;
-  const starting = unit.model_count_starting || largest(profile).models;
-  const alive = in_reserves ? starting : unit.models.length;
+  const full = unit.model_count_starting || largest(profile).models;
+  const alive = in_reserves ? full : unit.models.length;
   return {
     id: unit.id,
     name: nameWithStatus(profile.name, unit),
     faction: profile.faction,
     models_alive: alive,
-    models_max: largest(profile).models,
+    models_max: full,
     supply,
-    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)).map(nameOf),
+    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)),
     damage: unit.damage ?? 0,
     profile,
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
@@ -216,9 +221,7 @@ function unitModel(
   };
 }
 
-const nameOf = (each: { name: string }) => each.name;
-
-/** What a Mission or Deployment chip's ⓘ shows: the card's name and its text, a line each. */
+/** What the Mission chip's ⓘ shows: the card's name and its text, a line each. */
 export interface ChipInfo {
   name: string;
   lines: string[];
@@ -228,17 +231,6 @@ export function missionChip(card: MissionCard): ChipInfo {
   const { parameters_text, scoring_text, additional_text } = card;
   const lines = [parameters_text, scoring_text, additional_text];
   return { name: card.name, lines: lines.filter(Boolean) };
-}
-
-// A Deployment Card carries no prose, so its geometry is told in words.
-export function deploymentChip(card: DeploymentCard): ChipInfo {
-  const edges = card.entry_edges.map((edge) => `${edge.colour} ${edge.side}`).join(", ");
-  const size = `${card.battlefield_width_inches}" × ${card.battlefield_height_inches}"`;
-  const depth = `${card.zone_of_influence_depth_inches}"`;
-  return {
-    name: card.name,
-    lines: [`${size} battlefield, Zone of Influence ${depth} deep.`, `Entry Edges: ${edges}.`],
-  };
 }
 
 function cardModels(content: ContentData, cards: SideCards, held: CardState[]): CardModel[] {
@@ -309,7 +301,6 @@ export function allUnitModels(content: ContentData, engine: Engine | null): Unit
   });
 }
 
-// Gap: the view does not carry the List's Composition Option, so the largest stands in.
 function largest(profile: UnitProfile) {
   const option = profile.composition.at(-1);
   if (!option) throw new Error(`${profile.name} has no Composition Option.`);

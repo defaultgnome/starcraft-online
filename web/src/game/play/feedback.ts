@@ -1,13 +1,25 @@
-// What the screen shows of what just happened: the dice tray, the event line and the glide.
+// What the screen shows of what just happened: the dice tray, the event line, the glide and the
+// Damage on the board.
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
+import { floatsAfter, leadersAfter, type Marks, no_marks } from "../board/damage";
 import { type Glide, glideMs } from "../board/glide";
 import { atGameSpeed } from "../game-speed";
 import { type Banner, bannersOf } from "./banner";
-import { addRolls, advance, empty_tray, rollMs, rolling, settle, type Tray } from "./dice-timing";
+import {
+  addRolls,
+  advance,
+  diceShown,
+  empty_tray,
+  rollMs,
+  rolling,
+  settle,
+  type Tray,
+} from "./dice-timing";
 import { linesWith, type Telling } from "./event-line";
+import { reportOnce } from "./report-once";
 import { rollsOf } from "./rolls";
 
 /** How often the tray's faces change and its time is checked. */
@@ -18,6 +30,14 @@ const feed_lines = 3;
 /** A line fades out over this long before it goes. */
 const feed_fade_ms = 400;
 const feed_tick_ms = 100;
+/** A Damage number floats this long at 100% game speed. */
+const float_ms = 1000;
+/** Soft limit on big banners waiting their turn: the oldest give way. */
+export const big_queued_max = 8;
+
+const reportBannersFull = reportOnce(
+  `Banners: over ${big_queued_max} waiting, the oldest give way.`,
+);
 
 export interface FeedbackOptions {
   view: () => GameView;
@@ -28,6 +48,8 @@ export interface FeedbackOptions {
   now_ms: () => number;
   /** Whose activation is "Your activation"; `null` for a spectator. */
   seat: () => number | null;
+  /** Something covers the board: what happens meanwhile is told once it has gone. */
+  held?: () => boolean;
 }
 
 export interface FeedLine {
@@ -46,6 +68,7 @@ export function createFeedback(options: FeedbackOptions) {
   const dice = createDice(options);
   const feed = createFeed(options);
   const banners = createBanners();
+  const marks = createMarks(options);
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
   // A `room` message publishes the same view again: that must not cut a running glide.
@@ -57,18 +80,16 @@ export function createFeedback(options: FeedbackOptions) {
     waiting = [];
     return untrack(() => arrivalOf(options, view, events, previous?.view));
   });
-  createEffect(
-    () => arrival(),
-    ({ events, telling, settings }) => {
-      if (events.length === 0) return;
-      dice.add(events, settings);
-      feed.add(linesWith([], events, telling));
-      const seat = options.seat();
-      const { view, content, names } = telling;
-      const { effects, game_speed_percent } = settings.video;
-      banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
-    },
-  );
+  const forgetUntold = tellWhenUncovered(options, arrival, (one) => {
+    const { events, telling, settings } = one;
+    marks.add(one);
+    dice.add(events, settings);
+    feed.add(linesWith([], events, telling));
+    const seat = options.seat();
+    const { view, content, names } = telling;
+    const { effects, game_speed_percent } = settings.video;
+    banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
+  });
   return {
     received(events: Event[]) {
       waiting = [...waiting, ...events];
@@ -76,48 +97,105 @@ export function createFeedback(options: FeedbackOptions) {
     /** Forgets what was told: a replay that steps back or jumps. */
     clear() {
       waiting = [];
+      forgetUntold();
       dice.clear();
       feed.clear();
       banners.clear();
+      marks.clear();
     },
     tray: dice.tray,
     tick: dice.tick,
     tumbling: dice.tumbling,
     settle: dice.settle,
     banners: banners.shown,
+    announcing: banners.announcing,
     /** Shows banners made elsewhere: the fixture page's sample. */
     announce: banners.show,
     feed: feed.lines,
     fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
+    marks: marks.shown,
   };
 }
 
-/** The banners on show, each taken down after its own time. */
+/** Tells each arrival, or keeps it while `held`. Returns a function that forgets the kept. */
+function tellWhenUncovered(
+  options: FeedbackOptions,
+  arrival: () => Arrival,
+  tell: (one: Arrival) => void,
+): () => void {
+  // Bounded by the score review: the room takes no further command while it is open.
+  let kept: Arrival[] = [];
+  let seen: Arrival | undefined;
+  createEffect(
+    () => [arrival(), options.held?.() === true] as const,
+    ([next, held]) => {
+      if (next !== seen && next.events.length > 0) kept.push(next);
+      seen = next;
+      if (held) return;
+      for (const one of kept) tell(one);
+      kept = [];
+    },
+  );
+  return () => {
+    kept = [];
+  };
+}
+
+/** The banners on show, each taken down after its own time. Big ones take turns. */
 function createBanners() {
   const [shown, setShown] = createSignal<ShownBanner[]>([]);
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let next = 0;
+  // The big banners share the board's middle: the next waits until the one there has gone.
+  let big_showing = false;
+  let waiting: ShownBanner[] = [];
+  const put = (one: ShownBanner) => {
+    setShown((held) => [...held, one]);
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      setShown((held) => held.filter((other) => other.id !== one.id));
+      if (one.kind !== "big") return;
+      const after = waiting.shift();
+      big_showing = after !== undefined;
+      if (after) put(after);
+    }, one.ms);
+    timers.add(timer);
+  };
   const stop = () => {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
+    waiting = [];
+    big_showing = false;
+  };
+  const dropLapsed = () => {
+    waiting = waiting.filter((one) => !one.lapses);
   };
   onCleanup(stop);
   return {
     shown,
+    /** A big banner is up, or waits its turn. */
+    announcing: () => big_showing,
     clear() {
       stop();
       setShown([]);
     },
+    /** Each call is news: what waits and is stale by now goes. */
     show(made: Banner[]) {
+      dropLapsed();
       for (const banner of made) {
         const one = { ...banner, id: next++ };
-        setShown((held) => [...held, one]);
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          setShown((held) => held.filter((other) => other.id !== one.id));
-        }, banner.ms);
-        timers.add(timer);
+        if (one.kind === "big" && big_showing) {
+          dropLapsed();
+          waiting.push(one);
+          if (waiting.length > big_queued_max) {
+            waiting.shift();
+            reportBannersFull();
+          }
+          continue;
+        }
+        if (one.kind === "big") big_showing = true;
+        put(one);
       }
     },
   };
@@ -160,9 +238,31 @@ function createFeed(options: FeedbackOptions) {
   };
 }
 
+/** The Damage numbers in the air, and whose Model stands for each Unit's Damage. */
+function createMarks(options: FeedbackOptions) {
+  const [shown, setShown] = createSignal<Marks>(no_marks);
+  return {
+    shown,
+    clear: () => void setShown(no_marks),
+    add({ events, telling: { view }, from, settings }: Arrival) {
+      // A view with no events before it is a new subscription: nothing to float.
+      if (from === undefined) return;
+      const duration_ms = atGameSpeed(float_ms, settings.video.game_speed_percent);
+      const now_ms = options.now_ms();
+      setShown((held) => {
+        const leaders = leadersAfter(held.leaders, events);
+        const told = { view, from, leaders, now_ms, duration_ms };
+        return { leaders, floats: floatsAfter(held.floats, events, told) };
+      });
+    },
+  };
+}
+
 /** A view as it arrived, with what came with it. */
 interface Arrival {
   view: GameView;
+  /** The view before; undefined for the first one. */
+  from: GameView | undefined;
   events: Event[];
   telling: Telling;
   settings: Settings;
@@ -177,11 +277,11 @@ function arrivalOf(
 ): Arrival {
   const settings = options.settings();
   const { gameplay } = settings;
-  const faces_hidden = gameplay.show_dice_rolls && !instantDice(settings);
+  const faces_hidden = diceShown(gameplay) && !instantDice(settings);
   const telling = { view, content: options.content(), names: options.names(), faces_hidden };
   // A view with no events is a new subscription: nothing happened that could be shown.
   const glide = from === undefined ? null : glideFor(options, from, events);
-  return { view, events, telling, settings, glide };
+  return { view, from, events, telling, settings, glide };
 }
 
 function glideFor(options: FeedbackOptions, from: GameView, events: Event[]): Glide | null {
@@ -206,7 +306,8 @@ function createDice(options: FeedbackOptions) {
       if (!on) return;
       const timer = setInterval(() => {
         setTick((count) => count + 1);
-        setTray((held) => advance(held, options.now_ms(), roll_ms()));
+        const { dice_hold_ms } = options.settings().gameplay;
+        setTray((held) => advance(held, options.now_ms(), roll_ms(), dice_hold_ms));
       }, tray_tick_ms);
       return () => clearInterval(timer);
     },
@@ -220,7 +321,7 @@ function createDice(options: FeedbackOptions) {
       return rolling(tray(), options.now_ms(), roll_ms());
     },
     add(events: Event[], settings: Settings) {
-      if (!settings.gameplay.show_dice_rolls) return;
+      if (!diceShown(settings.gameplay)) return;
       const instant = instantDice(settings);
       const now_ms = options.now_ms();
       setTray((held) => addRolls(held, rollsOf(events), now_ms, instant));

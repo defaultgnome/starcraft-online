@@ -34,10 +34,16 @@ pub const life_support: Ability = .{
     .eligible = lifeSupportEligible,
     .resolve = lifeSupportResolve,
 };
-pub const medpack: Ability = .{ .kind = .active, .check = medpackCheck, .resolve = medpackResolve };
+pub const medpack: Ability = .{
+    .kind = .active,
+    .check = medpackCheck,
+    .target_kind = .unit,
+    .resolve = medpackResolve,
+};
 pub const optical_flare: Ability = .{
     .kind = .active,
     .check = opticalFlareCheck,
+    .target_kind = .unit,
     .resolve = opticalFlareResolve,
     .answer = opticalFlareAnswer,
 };

@@ -84,7 +84,6 @@ function Table(props: { content: ContentData }) {
     deployments: () => props.content.deployment_cards,
     seat: () => 0,
     onTap: (unit, world) => play.tap(unit, world),
-    onDoubleTap: (world) => play.doubleTap(world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.fire({ kind: "pass" }),
@@ -162,7 +161,7 @@ function SampleBanners(props: { feedback: Feedback; content: ContentData }) {
       }),
     );
   return (
-    <div class="!absolute top-16 left-4 z-20 flex gap-1">
+    <div class="!absolute top-32 left-4 z-20 flex gap-1">
       <button type="button" class="btn" onClick={() => fire(sample.slice(0, 2))}>
         Big banner
       </button>

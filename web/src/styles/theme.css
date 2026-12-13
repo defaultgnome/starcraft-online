@@ -21,6 +21,8 @@ body{margin:0;background:#020914}
 .fr{position:relative;box-sizing:border-box;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 60%,transparent),color-mix(in srgb,var(--bg0) 90%,transparent));border:1px solid var(--e1);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px color-mix(in srgb,var(--e0) 70%,transparent),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 -22px 30px -18px var(--glow2);transition:border-color .15s,box-shadow .15s}
 .fr:hover,.fr.is-hover{border-color:var(--e2);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 0 2px var(--e0),inset 0 0 0 1px color-mix(in srgb,var(--e3) 18%,transparent),inset 0 -30px 36px -16px var(--glow),0 0 12px var(--glow2)}
 .fr.is-sel{border-color:var(--e3);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px var(--e1),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 35%,transparent),inset 0 -40px 44px -14px var(--glow),inset 0 0 22px var(--glow2),0 0 16px var(--glow),0 0 36px var(--glow2)}
+.fr.by-seat{border:2px solid var(--seat);box-shadow:0 0 0 1px rgba(0,0,0,.65),0 0 10px color-mix(in srgb,var(--seat) 45%,transparent),inset 0 -22px 30px -18px color-mix(in srgb,var(--seat) 55%,transparent)}
+.fr.by-seat:hover,.fr.by-seat.is-sel{box-shadow:0 0 0 1px var(--seat),0 0 18px var(--seat),inset 0 -40px 44px -14px color-mix(in srgb,var(--seat) 70%,transparent)}
 .fr.is-off{border-color:var(--e0);box-shadow:0 0 0 1px rgba(0,0,0,.6);filter:saturate(.35) brightness(.7)}
 .tile{width:112px;height:128px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding:0 0 12px;cursor:pointer;color:var(--t1);background:radial-gradient(circle at 50% 38%,var(--glow2),transparent 62%),linear-gradient(180deg,var(--bg2),var(--bg0))}
 .tile svg{width:56px;height:56px;filter:drop-shadow(0 0 6px var(--glow))}
@@ -157,5 +159,10 @@ a.tab{display:block;text-decoration:none}
 .side.on .vp b{font-size:30px;text-shadow:0 0 16px var(--glow),0 0 4px var(--glow)}
 .fr.is-act{border-color:color-mix(in srgb,var(--e3) 55%,var(--e2));box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 2px color-mix(in srgb,var(--e0) 80%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--ehi) 10%,transparent),inset 0 -22px 28px -18px var(--glow),0 0 6px var(--glow2)}
 
+/* A side panel's outline, in its player's colour whatever the theme. */
+.panel.edge-blue{border:2px solid var(--seat-blue-fill)}.panel.edge-red{border:2px solid var(--seat-red-fill)}
+
 .sc{--bad:#ff5a5a}
 .btn,.chip,.tile,.kbd,.tog,.cbx,.tab,.seg button,.abl{-webkit-user-select:none;user-select:none}
+/* The board and maps: outside the faction blocks, so a theme never recolours them. */
+:root{--map-bg:#020914;--map-field:#061633;--map-edge:#000;--map-grid:#132f52;--map-grid-inch:#1d548f;--map-text:#cce7ff;--map-selection:#d4ecff;--map-access:#e98a26;--map-ok:#3dd447;--map-bad:#ff5a5a;--map-hint:#ffce71;--map-wall:#8dbfea;--map-platform:#6cbcff;--seat-blue-fill:#2f86e0;--seat-blue-edge:#6cbcff;--seat-red-fill:#e04a4a;--seat-red-edge:#ff8f86}

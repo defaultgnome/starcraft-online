@@ -15,8 +15,12 @@ export const choice = (kind: ChoiceKind, option_default = 0, player = 0): Decisi
   choice: { player, option_count: 2, option_default, kind, unit: null, marker: null },
 });
 
-export const draftPick = (kind: DraftKind, options: number[], player = 0): Decision => ({
-  draft_pick: { player, option_count: options.length, kind, options },
+export const draftPick = (
+  kind: DraftKind,
+  options: number[],
+  owners: number[] = options.map(() => 0),
+): Decision => ({
+  draft_pick: { player: 0, option_count: options.length, kind, options, owners },
 });
 
 export const casualties = (
@@ -24,7 +28,9 @@ export const casualties = (
   unit: number,
   models_default: number[],
   removable_max: number,
-): Decision => ({ casualties: { player, unit, removable_max, default: models_default } });
+): Decision => ({
+  casualties: { player, unit, removable_max, default: models_default, eligible: 2 ** 32 - 1 },
+});
 
 export const abilityInput = (player = 0): Decision =>
   ({ ability_input: { player, kind: "generic" } }) as Decision;

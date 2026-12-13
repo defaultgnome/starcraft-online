@@ -1,10 +1,12 @@
 // Where the action ring's petals sit: pure screen maths, so it can be tested without a board.
-import type { ActionKind } from "../../gen/engine";
+import type { ActionKind, Base, Point } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
+import { baseReach } from "../board/base-shape";
 import { ring_gap_px } from "../board/draw-units";
 import { radiusPx } from "../board/draw-shapes";
 import type { ScreenPoint } from "../board/gestures";
 import { tap_slop_world } from "../board/hit";
+import type { AbilitySource } from "./ability-pick";
 import { isBuilt } from "./action-words";
 import type { MenuEntry } from "./menu";
 
@@ -15,13 +17,13 @@ const clear_px = 12;
 const radius_step_px = 8;
 const edge_px = 8;
 const petal_gap_px = 4;
-/** Clears the question card and the feed at the bottom edge. */
+/** Keeps the ring off the bottom edge, where the card floats; the dock row sits this high. */
 export const dock_bottom_px = 76;
-/**
- * The board width from which the turn pill sits level with the tools; on a narrower board it sits
- * under them. PlayControls' `@min-[55rem]` says the same in CSS.
- */
-export const pill_level_min_px = 55 * 16;
+/** Clears the turn pill at the top edge: two lines of text over its buttons (`PlayControls`). */
+export const pill_clear_px = 112;
+/** A board too narrow for the pill beside the tools (44rem) puts it under them. */
+const pill_beside_tools_board_px = 704;
+const pill_clear_under_tools_px = 172;
 const card_room_min_px = 160;
 
 export interface Box {
@@ -85,18 +87,14 @@ export function ringLayout(
   return "dock";
 }
 
-/** Where the turn pill at the top edge ends, in the board's px (PlayControls' `top-*` + height). */
-export function pillBottomPx(board_width_px: number): number {
-  return board_width_px >= pill_level_min_px ? 64 : 132;
-}
-
 /** Whether a petal centred here sits inside the board, clear of the turn pill and the card. */
 function fits(spot: ScreenPoint, size: Size): boolean {
   const margin = petal_px / 2 + edge_px;
+  const top = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
   return (
     spot.x >= margin &&
     spot.x <= size.width - margin &&
-    spot.y >= Math.max(margin, pillBottomPx(size.width) + petal_px / 2) &&
+    spot.y >= top + petal_px / 2 &&
     spot.y <= size.height - dock_bottom_px
   );
 }
@@ -127,6 +125,42 @@ function boxOf(petals: ScreenPoint[]): Box {
     right: Math.max(...petals.map((petal) => petal.x)) + half,
     bottom: Math.max(...petals.map((petal) => petal.y)) + half,
   };
+}
+
+/**
+ * What the ring goes round: the spot a staged Deploy sets the Unit at, else its Models on the
+ * board. `null`: a Unit in Reserves with no spot yet.
+ */
+export function ringedModels(
+  models: { position: Point; base: Base }[],
+  ghost: Ghost | null,
+): { position: Point; radius: number }[] | null {
+  if (ghost !== null) {
+    return [{ position: ghost.at, radius: baseReach(ghost.base) + (ghost.clear ?? 0) }];
+  }
+  if (models.length === 0) return null;
+  return models.map(({ position, base }) => ({ position, radius: baseReach(base) }));
+}
+
+interface Ghost {
+  at: Point;
+  base: Base;
+  /** World units to stay clear of beyond the Base. */
+  clear?: number;
+}
+
+/** The spot the ring goes round for a staged Deploy, and whose it is. */
+export type Anchor = Ghost & { unit: number };
+
+/** Held while End activation is armed: arming it drops the Deploy, and its ghost with it. */
+export function deployAnchor(
+  last: Anchor | null,
+  now: { unit: number | null; ghost: Ghost | null; passing: boolean },
+): Anchor | null {
+  const { unit, ghost, passing } = now;
+  if (unit === null) return null;
+  if (ghost !== null) return { ...ghost, unit };
+  return passing && last?.unit === unit ? last : null;
 }
 
 /** A Unit in Reserves has no place on the board: its petals sit in a row at the bottom. */
@@ -168,6 +202,7 @@ export function cardSpot(box: Box, size: Size) {
 
 export type Petal =
   | { kind: "action"; action: ActionKind }
+  | { kind: "ability"; source: AbilitySource }
   | { kind: "pass" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
@@ -175,6 +210,8 @@ export type Petal =
 /** What the ring shows. `picking`: the usable abilities, while one is being chosen. */
 export function petalsOf(from: {
   actions: ActionKind[];
+  /** Where the usable abilities come from: a petal each, in place of Ability. */
+  sources: AbilitySource[];
   /** An Action is asked of you. */
   acting: boolean;
   /** A `unit_turn` is on top: End activation is there. */
@@ -186,7 +223,11 @@ export function petalsOf(from: {
   if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
   const petals: Petal[] = [];
   if (from.acting) {
-    for (const action of from.actions) if (isBuilt(action)) petals.push({ kind: "action", action });
+    for (const action of from.actions) {
+      if (action === "ability") {
+        petals.push(...from.sources.map((source) => ({ kind: "ability" as const, source })));
+      } else if (isBuilt(action)) petals.push({ kind: "action", action });
+    }
     if (from.ending) petals.push({ kind: "pass" });
   }
   if (from.info) petals.push({ kind: "info" });

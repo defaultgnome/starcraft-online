@@ -5,6 +5,7 @@ import type {
   Command,
   CommandMissionActionKind,
   Decision,
+  DeployVia,
   Discount,
   EventModelRef,
   LeaderPath,
@@ -20,6 +21,8 @@ interface Turned {
   followers?: Point[];
   facing?: number;
   follower_facings?: number[];
+  /** Move, Run, Disengage: the player accepts losing the Models out of Coherency (#79). */
+  remove_out_of_coherency?: boolean;
 }
 
 export type AttackKind = "ranged_attack" | "close_combat_attack";
@@ -51,6 +54,18 @@ interface StagedUse {
   facings?: number[];
 }
 
+interface StagedDeploy {
+  kind: "deploy";
+  unit: number;
+  leader: number;
+  /** Null for a Unit set down (PLACE), and where there is no Entry Edge to come over. */
+  from: Point | null;
+  to: Point;
+  facing?: number;
+  /** The way, where it is not the player's own Entry Edge. */
+  via?: DeployVia;
+}
+
 export type Staged =
   // `pass`: pass, end the Activation, or decline a reaction or input, by the decision.
   | { kind: "pass" }
@@ -61,13 +76,13 @@ export type Staged =
   // `facing`: the way the Leading Model ends; absent keeps its facing. `follower_facings` goes
   // with `followers` (R-192).
   | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
-  // `from` is null where the player has no Entry Edge to come over.
-  | { kind: "deploy"; unit: number; leader: number; from: Point | null; to: Point; facing?: number }
+  | StagedDeploy
   | StagedAttack
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
-  | { kind: "remove_casualties"; models: number[] }
+  // `next`: the Models that may go after `models`; while there is one, one more is owed.
+  | { kind: "remove_casualties"; models: number[]; next?: number[] }
   | StagedUse
   | {
       kind: "react";
@@ -108,7 +123,7 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       };
     }
     case "remove_casualties":
-      if (!("casualties" in decision)) return null;
+      if (!("casualties" in decision) || staged.next?.length) return null;
       if (staged.models.length > decision.casualties.removable_max) return null;
       return { remove_casualties: { models: staged.models } };
     case "use_ability":
@@ -137,10 +152,9 @@ export function defaultStaged(decision: Decision): Staged | null {
   return null;
 }
 
-/** Whether `staged` is what the decision starts with, so nothing of the player's own is staged. */
-export function isDefault(staged: Staged | null, decision: Decision | null): boolean {
+/** Whether `staged` is what the decision started with, so nothing of the player's own is staged. */
+export function isDefault(staged: Staged | null, start: Staged | null): boolean {
   // ponytail: JSON compare; Staged is plain data.
-  const start = decision === null ? null : defaultStaged(decision);
   return JSON.stringify(staged) === JSON.stringify(start);
 }
 
@@ -160,7 +174,8 @@ function actionOf(staged: UnitAction, decision: Decision): Command | null {
     case "disengage":
       return pathOf(staged.kind, staged);
     case "deploy":
-      return staged.from === null ? null : pathOf(staged.kind, staged);
+      // Without a start, only another way than the Entry Edge can bring a Unit in.
+      return staged.from === null && !staged.via ? null : pathOf(staged.kind, staged);
     case "ranged_attack":
     case "close_combat_attack":
       return attackOf(staged);
@@ -236,6 +251,8 @@ function pathOf(
     followers?: Point[];
     facing?: number;
     follower_facings?: number[];
+    remove_out_of_coherency?: boolean;
+    via?: DeployVia;
   },
 ): Command {
   const body = {
@@ -245,9 +262,10 @@ function pathOf(
     leader: path.leader,
     from: path.from ?? null,
     followers: path.followers ?? [],
-    via: { entry_edge: {} },
+    via: path.via ?? { entry_edge: {} },
     facing: path.facing ?? null,
     follower_facings: path.follower_facings ?? [],
+    remove_out_of_coherency: path.remove_out_of_coherency ?? false,
   };
   if (kind === "deploy") return { deploy: body };
   if (kind === "move") return { move: body };

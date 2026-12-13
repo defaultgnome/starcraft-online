@@ -17,6 +17,10 @@ pub const RoomEntry = union(enum) {
     save: Seat,
     /// This player takes back their offer to save.
     save_withdraw: Seat,
+    /// This player has seen the scoring: with both, the next Round goes on.
+    review_ok: Seat,
+    /// The score review's time ran out.
+    review_end,
 
     pub const Seat = struct { player: engine.PlayerId };
 };
@@ -34,6 +38,8 @@ test "each entry round-trips through its JSON" {
             .entry = .{ .save_withdraw = .{ .player = 0 } },
             .text = "{\"save_withdraw\":{\"player\":0}}",
         },
+        .{ .entry = .{ .review_ok = .{ .player = 0 } }, .text = "{\"review_ok\":{\"player\":0}}" },
+        .{ .entry = .review_end, .text = "{\"review_end\":{}}" },
     };
     for (cases) |case| {
         const text = try std.json.Stringify.valueAlloc(arena.allocator(), case.entry, .{});

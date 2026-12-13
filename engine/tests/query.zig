@@ -112,10 +112,11 @@ test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
 test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
     const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
-    try expectContains(abi.checkFollowersJson, view_json, legal, "{\"ok\":{\"problem\":null}}");
+    const kept = "{\"ok\":{\"problem\":null,\"out_of_coherency\":[]}}";
+    try expectContains(abi.checkFollowersJson, view_json, legal, kept);
     // A facing for each Follower is judged with them (R-192); a round Base takes any.
     const turned = legal ++ ",\"follower_facings\":[8]";
-    try expectContains(abi.checkFollowersJson, view_json, turned, "{\"ok\":{\"problem\":null}}");
+    try expectContains(abi.checkFollowersJson, view_json, turned, kept);
     const surplus = legal ++ ",\"follower_facings\":[8,8]";
     try expectContains(abi.checkFollowersJson, view_json, surplus, "\"problem\":\"end_illegal\"");
     // On the Leading Model: not a legal end.
@@ -123,7 +124,8 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     try expectContains(abi.checkFollowersJson, view_json, on_leader, "\"problem\":\"end_illegal\"");
     // A legal end, but too far from the Leading Model to link.
     const apart = move ++ ",\"followers\":[{\"x\":2000,\"y\":1400}]";
-    const lonely = "\"problem\":\"not_in_coherency\"";
+    // It is the Model a Confirm that goes ahead anyway would remove (R-201).
+    const lonely = "\"problem\":\"not_in_coherency\",\"out_of_coherency\":[1]";
     try expectContains(abi.checkFollowersJson, view_json, apart, lonely);
     // One Follower to place, none given.
     const none = move ++ ",\"followers\":[]";
@@ -132,6 +134,102 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const bad = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}" ++
         ",\"followers\":[{\"x\":560,\"y\":1400}]";
     try expectContains(abi.checkFollowersJson, view_json, bad, "{\"failure\":");
+}
+
+test "autoCoherency keeps a Model put In Coherency and moves one that is not" {
+    const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}},";
+    const call = abi.queryJson("autoCoherency");
+    const near = move ++ "\"placed\":[{\"model\":1,\"at\":{\"x\":700,\"y\":1550}}]";
+    try expectContains(call, view_json, near, "{\"ok\":{\"spots\":[{\"model\":1," ++
+        "\"at\":{\"x\":700,\"y\":1550},\"in_coherency\":true,\"facing\":0}]," ++
+        "\"in_coherency\":true}}");
+    const far = move ++ "\"placed\":[{\"model\":1,\"at\":{\"x\":2000,\"y\":1400}}]";
+    try expectContains(call, view_json, far, "{\"ok\":{\"spots\":[{\"model\":1," ++
+        "\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true,\"facing\":0}]," ++
+        "\"in_coherency\":true}}");
+    const bad = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}},\"placed\":[]";
+    try expectContains(call, view_json, bad, "{\"failure\":\"That move is not legal.\"}");
+}
+
+test "previewMove snaps an illegal end to the nearest legal one" {
+    const call = abi.queryJson("previewMove");
+    // Past the Speed of 4 inches.
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}},\"placed\":[]";
+    try expectContains(call, view_json, far, "\"snapped\":{\"x\":700,\"y\":1400}");
+    try expectContains(call, view_json, far, "\"check\":{\"problem\":null,");
+    // On the wall: back off it.
+    const wall = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":1050,\"y\":1000}},\"placed\":[]";
+    try expectContains(call, view_json, wall, "\"snapped\":{\"x\":925,\"y\":1000}");
+    const legal = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}},\"placed\":[]";
+    try expectContains(call, view_json, legal, "\"snapped\":null");
+    // A drawn way is judged as drawn.
+    const drawn = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1200}," ++
+        "\"waypoints\":[],\"distance\":199},\"placed\":[]";
+    try expectContains(call, view_json, drawn, "\"snapped\":null");
+    // A Charge ends Engaged with its target.
+    const charge = "\"move\":{\"kind\":\"charge\",\"unit\":1,\"leader\":0," ++
+        "\"to\":{\"x\":1400,\"y\":1300},\"distance\":1200,\"charge_targets\":[2]},\"placed\":[]";
+    try expectContains(call, view_json, charge, "\"check\":{\"problem\":null,");
+    try expectContains(call, view_json, charge, "\"snapped\":{");
+}
+
+test "moveReach with no Leading Model named shades where any Model could lead to" {
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":null,"distance":50}
+    , "{\"ok\":{\"first\":{\"x\":525,\"y\":950},\"step\":25,\"columns\":10,\"rows\":5," ++
+        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\"}}");
+}
+
+test "followerReach shades where a Follower may be set In Coherency" {
+    const input = "{\"view\":" ++ view_json ++
+        ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}," ++
+        "\"placed\":[],\"model\":1}";
+    const buffer = try abi.queryJson("followerReach")(gpa, input);
+    defer gpa.free(buffer);
+    const Result = struct { ok: engine.query.Shading };
+    const json = buffer[abi.result_header_len..];
+    const parsed = try std.json.parseFromSlice(Result, gpa, json, .{});
+    defer parsed.deinit();
+    const shading = parsed.value.ok;
+    // Beside the Leading Model's end; on it; and 4 inches off, past the Coherency distance.
+    try std.testing.expectEqual('#', cellAt(shading, 550, 1400));
+    try std.testing.expectEqual('.', cellAt(shading, 700, 1400));
+    try std.testing.expectEqual(null, cellAt(shading, 1100, 1400));
+}
+
+fn cellAt(shading: engine.query.Shading, x: i32, y: i32) ?u8 {
+    const step: i32 = @intCast(shading.step);
+    const column = @divExact(x - shading.first.x, step);
+    const row = @divExact(y - shading.first.y, step);
+    if (column < 0 or column >= shading.columns or row < 0 or row >= shading.rows) return null;
+    return shading.cells[@intCast(row * @as(i32, @intCast(shading.columns)) + column)];
+}
+
+/// A lone Marine and an enemy one 8 inches away, on an open board.
+const open_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"assault",
+    \\"map":{"width":4400,"height":3000,"terrain":[]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+test "a Charge aimed well short of its target snaps into Engagement" {
+    const short = "\"move\":{\"kind\":\"charge\",\"unit\":1,\"leader\":0," ++
+        "\"to\":{\"x\":900,\"y\":1000},\"distance\":1200,\"charge_targets\":[2]},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    try expectContains(call, open_json, short, "\"snapped\":{\"x\":1275,\"y\":1000}");
+}
+
+test "a move is snapped no farther than 30 inches, however far it may go" {
+    // Off the board's edge, 37 inches away, with a distance of 81.
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":4400,\"y\":1000}," ++
+        "\"distance\":8192},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    // The enemy stands on the straight line: the way round it ends at x 3675, short of 3700.
+    try expectContains(call, open_json, far, "\"snapped\":{\"x\":3675,\"y\":1000}");
 }
 
 test "visibleModels lists what each observer sees" {
@@ -438,6 +536,14 @@ test "checkMove judges an ability's path by the ability's own rule" {
     // A path the ability does not read, and a MORPH only its use can judge.
     try expectAbility("scanner_sweep", "{\"x\":700,\"y\":1100}", "\"problem\":\"end_illegal\"");
     try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
+}
+
+test "previewMove snaps a Blink past its 6 inches to the nearest spot within them" {
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1900}," ++
+        "\"ability\":\"blink\"},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    try expectContains(call, view_json, far, "\"snapped\":{\"x\":700,\"y\":1600}");
+    try expectContains(call, view_json, far, "\"check\":{\"problem\":null,");
 }
 
 test "previewMove says the reach: the Speed, or the distance of an ability's move" {

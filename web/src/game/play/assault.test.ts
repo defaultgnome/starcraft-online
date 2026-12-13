@@ -69,11 +69,20 @@ interface Broken {
   blast?: boolean;
   /** The game takes no commands, so nothing staged is sendable. */
   closed?: boolean;
+  /** The rules leave Model 0 no way out of the casualties. */
+  forced?: boolean;
 }
 
 function setup(actions: ActionKind[], first: Decision = activation(), broken: Broken = {}) {
   const sent: Command[] = [];
   const engine = {
+    // One of two Models dies; forced, Model 0 first and then Model 1 is offered.
+    casualtyChoices: (_: GameView, picked: number[]) => {
+      if (broken.forced) return { ok: { order: [0, ...picked.slice(1)], next: [1] } };
+      return { ok: { order: picked, next: picked.length > 0 ? [] : [0, 1] } };
+    },
+    previewMove: () => ({ ok: { check: { problem: null }, snapped: null } }),
+    followerReach: () => ({ failure: "no shading" }),
     legalActions: (_: GameView, unit: number) => ({ ok: unit === 1 ? actions : [] }),
     unitWeapons: () => ({ ok: [slot("rifle"), slot("bayonet"), slot("nades", 0)] }),
     validTargets: (_: GameView, _unit: number, weapon: number) =>
@@ -114,9 +123,12 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
+      setPointAim: vi.fn(),
       setAble: vi.fn(),
+      setCasualties: vi.fn(),
       setReadout: vi.fn(),
       setPlaced: vi.fn(),
+      setFollowerAim: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
@@ -401,17 +413,49 @@ describe("mission actions", () => {
 });
 
 describe("casualties", () => {
-  it("starts from the default and toggles up to the most that may be removed", () => {
-    const { play, labels, choose, dispose } = setup([], {
-      casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
-    });
-    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
-    expect(labels()).toEqual(["Model 1", "Model 2 (1st)"]);
-    choose("Model 1");
-    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1] });
-    choose("Model 2 (1st)");
-    choose("Model 1");
-    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [0] });
+  const asked: Decision = {
+    casualties: { player: 0, unit: 1, removable_max: 1, default: [1], eligible: 3 },
+  };
+
+  it("offers the legal Models on the board and sends what is tapped", () => {
+    const { play, board, sent, tap, labels, act, dispose } = setup([], asked);
+    expect(board.setCasualties).toHaveBeenLastCalledWith({ unit: 1, legal: [0, 1], picked: [] });
+    expect(play.confirmable()).toBe(false);
+    tap(1, 700, 500);
+    expect(play.staged()).toEqual({ kind: "remove_casualties", models: [1], next: [] });
+    expect(board.setCasualties).toHaveBeenLastCalledWith({ unit: 1, legal: [], picked: [1] });
+    expect(labels()).toEqual(["Model 2 (1st)"]);
+    act(() => play.confirm());
+    expect(sent).toEqual([{ remove_casualties: { models: [1] } }]);
+    dispose();
+  });
+
+  it("leaves a tap on the losing Unit alone when the casualties are not yours", () => {
+    const theirs: Decision = {
+      casualties: { player: 1, unit: 1, removable_max: 1, default: [1], eligible: 3 },
+    };
+    const { board, tap, dispose } = setup([], theirs);
+    tap(1, 700, 500);
+    expect(board.select).toHaveBeenLastCalledWith(1);
+    dispose();
+  });
+
+  it("takes a pick back on a second tap, and on Esc", () => {
+    const { play, tap, act, dispose } = setup([], asked);
+    tap(1, 700, 500);
+    tap(1, 700, 500);
+    expect(play.staged()).toMatchObject({ models: [] });
+    tap(1, 500, 500);
+    act(() => play.back());
+    expect(play.staged()).toMatchObject({ models: [] });
+    dispose();
+  });
+
+  it("picks what the rules force without being asked, and keeps it picked", () => {
+    const { play, tap, dispose } = setup([], asked, { forced: true });
+    expect(play.staged()).toMatchObject({ models: [0], next: [1] });
+    tap(1, 500, 500);
+    expect(play.staged()).toMatchObject({ models: [0], next: [1] });
     dispose();
   });
 });
@@ -425,7 +469,7 @@ describe("arm then fire", () => {
 
   it("never lets a casualty entry fire", () => {
     const { play, labels, dispose } = setup([], {
-      casualties: { player: 0, unit: 1, removable_max: 1, default: [1] },
+      casualties: { player: 0, unit: 1, removable_max: 1, default: [1], eligible: 3 },
     });
     expect(fires(play)).toEqual([false, false]);
     expect(labels()).toHaveLength(2);

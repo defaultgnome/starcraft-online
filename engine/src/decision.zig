@@ -58,6 +58,9 @@ pub const Decision = union(enum) {
         owner: AbilityOwner,
         ability: data.AbilityId,
         kind: InputKind,
+        /// Set: the answer Deploys a Unit from Reserves at this Faction Indicator, naming the
+        /// Unit and the Leading Model's spot.
+        indicator: ?u16 = null,
     };
 
     pub const InputKind = enum {
@@ -94,6 +97,8 @@ pub const Decision = union(enum) {
         kind: DraftKind = .generic,
         /// Card ids of `kind`, as integers. Not `u8`: std.json writes a `[]const u8` as a string.
         options: []const u16 = &.{},
+        /// The seat that brought each option, parallel to `options`.
+        owners: []const u16 = &.{},
     };
 
     pub const UnitTurn = struct {
@@ -116,6 +121,9 @@ pub const Decision = union(enum) {
         unit: ids.UnitId,
         removable_max: u8,
         default: []const ids.ModelIndex,
+        /// Bit i: Model i may die, by the attacker's Line of Sight (every Model, when
+        /// Engaged or without that rule).
+        eligible: u32,
     };
 
     pub fn player(decision: Decision) ids.PlayerId {

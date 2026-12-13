@@ -49,6 +49,7 @@ pub const mass_recall_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = indicatorCheck,
+    .target_kind = .point,
     .resolve = massRecallResolve,
 };
 pub const mass_recall = Ability.sizedBy(&.{.faction_indicator}, mass_recall_written);
@@ -62,6 +63,7 @@ pub const might_of_the_nerazim: Ability = .{
 pub const our_duty_is_unending: Ability = .{
     .kind = .active,
     .check = ourDutyCheck,
+    .target_kind = .card,
     .resolve = ourDutyResolve,
 };
 pub const pylon_warp_in: Ability = .{
@@ -70,12 +72,17 @@ pub const pylon_warp_in: Ability = .{
     .takes_path = true,
     // Judged only when used: the Pylon is a new Unit.
     .path_rule = .morph,
+    .futile = pylonStanding,
     .check = pylonCheck,
     .resolve = pylonResolve,
 };
 
 fn pylonCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return set_structure.check(reader, use, .pylon);
+}
+
+fn pylonStanding(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.standing(reader, use, .pylon);
 }
 
 fn pylonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {

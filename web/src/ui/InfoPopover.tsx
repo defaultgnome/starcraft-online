@@ -47,8 +47,13 @@ export function onInfoToggle(event: ToggleEvent, anchor: () => Element | undefin
   if (active === document.body || popover.contains(active)) (from as HTMLElement)?.focus();
 }
 
-/** An ⓘ button and the popover it opens. The popover's content is `children`. */
-export function InfoPopover(props: { label: string; children: JSX.Element; class?: string }) {
+/** An ⓘ button, or one worded `text`, and the popover it opens with `children` in it. */
+export function InfoPopover(props: {
+  label: string;
+  text?: string;
+  children: JSX.Element;
+  class?: string;
+}) {
   const id = `info-${createUniqueId()}`;
   let button: HTMLButtonElement | undefined;
   const [open, setOpen] = createSignal(false);
@@ -64,9 +69,14 @@ export function InfoPopover(props: { label: string; children: JSX.Element; class
         aria-haspopup="dialog"
         aria-expanded={open() ? "true" : "false"}
         title={props.label}
-        class={["fr ib relative z-10 flex-none max-md:!size-11", props.class]}
+        class={[
+          "fr ib relative z-10 flex-none",
+          props.text ? "!w-auto gap-1.5 px-3 text-sm max-md:!h-11" : "max-md:!size-11",
+          props.class,
+        ]}
       >
         <Icon name="info" size={14} />
+        {props.text}
       </button>
       <div
         id={id}

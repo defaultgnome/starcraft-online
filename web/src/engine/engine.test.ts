@@ -60,7 +60,13 @@ function fakeExports(
     clearanceObstacles: answer,
     moveReach: answer,
     previewMove: answer,
+    followerReach: answer,
+    autoCoherency: answer,
     checkDeploy: answer,
+    deployWays: answer,
+    pointTargets: answer,
+    freeEdges: answer,
+    casualtyChoices: answer,
     visibleModelsAll: answer,
     tokenBase: answer,
     measure: answer,
@@ -219,15 +225,19 @@ test("the board's queries send the view's handle with their argument", () => {
   const results = [
     engine.moveReach(view, reach),
     engine.previewMove(view, move, placed),
+    engine.followerReach(view, move, placed, 2),
+    engine.autoCoherency(view, move, placed),
     engine.visibleModelsAll(view, 1),
     engine.measure(view, 2, 1),
     engine.applyEvents(view, []),
     engine.tokenBase("force_wall"),
   ];
-  expect(results).toEqual(Array(6).fill({ ok: 7 }));
+  expect(results).toEqual(Array(8).fill({ ok: 7 }));
   expect(fake.set).toEqual(['{"round":1}']);
   expect(inputs).toEqual([
     { view: 1, reach },
+    { view: 1, move, placed },
+    { view: 1, move, placed, model: 2 },
     { view: 1, move, placed },
     { view: 1, unit: 1 },
     { view: 1, a: 2, b: 1 },

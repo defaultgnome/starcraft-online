@@ -165,6 +165,7 @@ pub const Ctx = struct {
     /// Removes no Model; it can end SHIELDED (R-078).
     pub fn nonLethalDamage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
         if (amount == 0) return;
+        try ctx.exec.emit(.{ .damage_dealt = .{ .unit = unit, .amount = amount } });
         try ctx.exec.emit(.{ .damage_added = .{
             .unit = unit,
             .amount = amount,

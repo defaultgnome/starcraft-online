@@ -142,6 +142,7 @@ test "a stored game goes through a room, and its rebuild agrees" {
     defer room.destroy();
     for (fixture.replay.events, 0..) |events, index| {
         const outcome = try fixture.play(room, 101 + @as(u32, @intCast(index)), index);
+        try endReview(room, 101 + @as(u32, @intCast(index)));
         try std.testing.expectEqualStrings(
             try std.json.Stringify.valueAlloc(arena, events, .{}),
             try std.json.Stringify.valueAlloc(arena, outcome.accepted, .{}),
@@ -489,6 +490,132 @@ test "a save ends a casual game with no result, and it takes nothing more" {
     defer rebuilt.destroy();
     try expect(rebuilt.status(0).saved);
     try expect(rebuilt.isOver());
+}
+
+/// Both players press OK, if the score review is open.
+fn endReview(room: *Room, now_s: u32) !void {
+    if (room.status(0).review == null) return;
+    try expectEqual(null, try room.reviewOk(now_s, 1));
+    try expectEqual(null, try room.reviewOk(now_s, 2));
+}
+
+/// The stored game up to the command that ends Round 1: when it was sent, and the next one's
+/// index.
+fn playToReview(fixture: *Fixture, room: *Room) !struct { at_s: u32, next: usize } {
+    for (0..fixture.replay.commands.len) |index| {
+        const at_s = 101 + @as(u32, @intCast(index));
+        try expect(try fixture.play(room, at_s, index) == .accepted);
+        if (room.status(0).review != null) return .{ .at_s = at_s, .next = index + 1 };
+    }
+    return error.NoRoundEnded;
+}
+
+test "the score review waits for both OKs and charges no clock" {
+    var fixture: Fixture = undefined;
+    try fixture.init(10);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const reached = try playToReview(&fixture, room);
+    const at_s = reached.at_s;
+    const before = room.status(seconds(at_s)).clock.?;
+    try expectEqual(null, before.running);
+    const early = try fixture.play(room, at_s + 5, reached.next);
+    try expectEqual(.score_review, early.rejected.room);
+    try expectEqual(.not_seated, (try room.reviewOk(at_s + 6, 3)).?.room);
+    try expectEqual(null, try room.reviewOk(at_s + 6, 1));
+    const rows = room.next_seq;
+    try expectEqual(null, try room.reviewOk(at_s + 7, 1));
+    try expectEqual(rows, room.next_seq);
+    try expectEqual([2]bool{ true, false }, room.status(seconds(at_s + 7)).review.?.ok);
+
+    const half = try fixture.load(at_s + 7);
+    defer half.destroy();
+    try expectEqual(room.status(seconds(at_s + 7)).review, half.status(seconds(at_s + 7)).review);
+
+    try expectEqual(null, try room.reviewOk(at_s + 20, 2));
+    const after = room.status(seconds(at_s + 20));
+    try expectEqual(null, after.review);
+    try expect(after.clock.?.running != null);
+    try expectEqual(before.remaining_ms, after.clock.?.remaining_ms);
+    const rebuilt = try fixture.load(at_s + 20);
+    defer rebuilt.destroy();
+    try expectEqual(null, rebuilt.status(0).review);
+    try expectEqualStrings(try room.hashFor(arena, 0), try rebuilt.hashFor(arena, 0));
+}
+
+test "the score review ends by itself after 30 s" {
+    var fixture: Fixture = undefined;
+    try fixture.init(10);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const reached = try playToReview(&fixture, room);
+    const at_s = reached.at_s;
+    try expectEqual(29_000, room.status(seconds(at_s + 1)).review.?.remaining_ms);
+    try expect(!try room.tick(seconds(at_s + 29), at_s + 29));
+    try expect(try room.tick(seconds(at_s + 31), at_s + 31));
+    try expectEqual(null, room.status(seconds(at_s + 31)).review);
+    const log = try game_log.load(&fixture.store, fixture.arena.allocator(), 1);
+    try expectEqualStrings("{\"review_end\":{}}", log[log.len - 1].command_json);
+    try expectEqual(at_s + 30, log[log.len - 1].ts_s);
+    try expect(try fixture.play(room, at_s + 31, reached.next) == .accepted);
+}
+
+test "a server stopped during the score review charges no one" {
+    var fixture: Fixture = undefined;
+    try fixture.init(10);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const at_s = (try playToReview(&fixture, room)).at_s;
+    const before = room.status(seconds(at_s)).clock.?.remaining_ms;
+    try room.pause(at_s + 5);
+    const rebuilt = try fixture.load(at_s + 500);
+    defer rebuilt.destroy();
+    const after = rebuilt.status(seconds(at_s + 500));
+    try expectEqual(null, after.review);
+    try expectEqual(before, after.clock.?.remaining_ms);
+}
+
+test "a concede or a save during the score review closes it" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const at_s = (try playToReview(&fixture, room)).at_s;
+    try expect(try fixture.send(room, at_s + 1, 1, .concede) == .accepted);
+    try expectEqual(null, room.status(0).review);
+
+    try fixture.store.db.exec("DELETE FROM game_commands");
+    try fixture.store.db.exec("UPDATE games SET status = 'live'");
+    const again = try fixture.load(100);
+    defer again.destroy();
+    const later_s = (try playToReview(&fixture, again)).at_s;
+    try expectEqual(null, try again.save(later_s + 1, 1, propose));
+    try expectEqual(null, again.status(0).review);
+    const rows = again.next_seq;
+    try expectEqual(null, try again.reviewOk(later_s + 2, 2));
+    try expectEqual(rows, again.next_seq);
+}
+
+test "a game saved during the score review is not paused by a server stop" {
+    var fixture: Fixture = undefined;
+    try fixture.init(10);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const at_s = (try playToReview(&fixture, room)).at_s;
+    try expectEqual(null, try room.save(at_s + 1, 1, propose));
+    const rows = room.next_seq;
+    try room.pause(at_s + 2);
+    try expectEqual(rows, room.next_seq);
+}
+
+fn seconds(at_s: u32) i64 {
+    return @as(i64, at_s) * std.time.ms_per_s;
 }
 
 const propose: envelope.ClientMessage.Save = .{ .action = .propose, .offer = 0 };

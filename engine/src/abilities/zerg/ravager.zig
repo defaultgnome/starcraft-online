@@ -36,6 +36,7 @@ pub const corrosive_bile_written: Ability = .{
     .open_aim = true,
     .gate = corrosiveBileGate,
     .check = corrosiveBileCheck,
+    .target_kind = .point,
     .resolve = corrosiveBileResolve,
     // The tokens outlast their Ravager, so they are what listens.
     .triggers = &.{.phase_ending},
@@ -49,6 +50,7 @@ pub const deep_tunnel: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = deepTunnelCheck,
+    .target_kind = .point,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},
     .eligible = deepTunnelDue,

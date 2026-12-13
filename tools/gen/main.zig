@@ -40,6 +40,10 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "FollowersCheck", .type = engine.query.FollowersCheck },
     .{ .name = "MoveReachInput", .type = engine.wasm_abi.MoveReachInput },
     .{ .name = "Shading", .type = engine.query.Shading },
+    .{ .name = "PointAim", .type = engine.query.PointAim },
+    .{ .name = "PointTargetsInput", .type = engine.wasm_abi.PointTargetsInput },
+    .{ .name = "FreeEdge", .type = engine.query.FreeEdge },
+    .{ .name = "CasualtyChoices", .type = engine.query.CasualtyChoices },
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
     .{ .name = "Measure", .type = engine.query.Measure },
     .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },
@@ -52,6 +56,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "UnitWeapon", .type = engine.query.UnitWeapon },
     .{ .name = "EligibleReactionsInput", .type = engine.wasm_abi.EligibleReactionsInput },
     .{ .name = "AbilityOption", .type = engine.query.AbilityOption },
+    .{ .name = "DeployWay", .type = engine.query.DeployWay },
     .{ .name = "MarkerControlInput", .type = engine.wasm_abi.MarkerControlInput },
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },
@@ -128,6 +133,7 @@ const limits_typescript = header ++ limits: {
         "settings_game_speed_percent_min",
         "settings_game_speed_percent_max",
         "settings_hover_delay_ms_max",
+        "settings_dice_hold_ms_max",
         "settings_key_code_bytes_max",
     }) ++ constants(geometry, &.{
         "units_per_inch",
@@ -139,7 +145,9 @@ const limits_typescript = header ++ limits: {
         "terrain_stack_depth_max",
         "effective_size_max",
         "grass_size",
-    }) ++ constants(engine.lists, &.{"draft_cards_per_kind"}) ++
+        "marker_radius",
+    }) ++ constants(engine.rules.marker_control, &.{"contest_distance_hundredths"}) ++
+        constants(engine.lists, &.{"draft_cards_per_kind"}) ++
         constants(data.engagement_scale, &.{"gas_percent"}) ++
         constants(data, &.{"blast_template_inches"});
 };

@@ -15,13 +15,14 @@ import type {
 } from "../../gen/engine";
 import { byId } from "../../data/ids";
 import { toast } from "../../ui/toast";
-import { inputOpening, reactionRow } from "./ability-pick";
+import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
-import { ability_problem_words, problem_words } from "./action-words";
+import { ability_problem_words, problem_words, isPath } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
-import { casualtyMenu } from "./casualties";
+import { casualtiesStaged, casualtyMenu, casualtyTapped } from "./casualties";
+import { nearestModel } from "./attack-pick";
 import { createChargeMemory, type Declared } from "./charge-memory";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu, MenuEntry } from "./menu";
@@ -30,6 +31,9 @@ import { onMap } from "./path-shape";
 import { previewedCard } from "./prompt";
 import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
+
+/** World units: the widest Coherency a Unit has (Squadron), for the ring to clear. */
+const coherency_clear_world = 400;
 
 export interface PlayOptions {
   view: () => GameView;
@@ -52,6 +56,8 @@ export interface Warning {
   count: number;
   /** The Models go because a Disengage fails (R-063), not for Coherency. */
   failed: boolean;
+  /** A move the player may send anyway, losing them, or mend with Auto coherency (#79). */
+  choice: boolean;
 }
 
 /** What a click can arm and then fire: the Pass, an option, an Action, a pick's entry. */
@@ -59,6 +65,7 @@ export type FireTarget =
   | { kind: "pass" }
   | { kind: "option"; option: number }
   | { kind: "action"; action: ActionKind }
+  | { kind: "ability"; source: AbilitySource }
   | { kind: "entry"; entry: MenuEntry };
 
 export type Play = ReturnType<typeof createPlay>;
@@ -76,24 +83,27 @@ export function createPlay(options: PlayOptions) {
     stage,
     leave,
   });
-  glowAble(options.board, decision, yours, activation);
-  const sender = createSender(options, memory.declare, () => {
+  const casualty = createBoardMarks(options, { decision, yours, staged, stage, activation });
+  const sender = createSender(options, memory.declare, (remove) => {
     const top = decision();
     const picked = staged();
     if (top === null || picked === null || !yours()) return null;
-    return commandOf(activation.sent(picked), top);
+    return commandOf(activation.sent(picked, remove), top);
   });
   // `preview`: a memo, as each read of a staged Deploy's preview would ask the engine again.
   const preview = createMemo(
     (): Preview => previewOf(staged(), activation, options.board, sender.command() !== null),
   );
   const confirmable = () => preview().ready && !sender.pending() && options.open();
-  const restage = createRestaging(options, { activation, sender, memory, setStaged, setWarning });
-  const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
+  const restaging = createRestaging(options, { activation, sender, memory, setStaged, setWarning });
+  const asked = { staged, warning, preview, confirmable, sender, setWarning };
+  const confirmation = createConfirmation(options, { ...asked, activation });
   const pass = createPass(decision, () => warning() === null, activation, stage);
   const menu = createMemo(() =>
-    yours() ? menuOf(options, decision(), { activation, staged: staged(), stage, pass }) : null,
+    yours() ? menuOf(options, decision(), { activation, staged: staged(), pass, casualty }) : null,
   );
+  // After `createRestaging`, whose effect lands the Command in flight.
+  createAutoEnd(options, decision, yours, sender);
   const firing = createFiring({
     decision,
     yours,
@@ -102,7 +112,7 @@ export function createPlay(options: PlayOptions) {
     pass,
     activation,
     board: options.board,
-    restage,
+    ...restaging,
     confirmable,
     pending: sender.pending,
     confirm: confirmation.confirm,
@@ -118,10 +128,7 @@ export function createPlay(options: PlayOptions) {
     preview,
     confirmable,
     pending: sender.pending,
-    action: activation.action,
-    actions: activation.actions,
-    chooseAction: activation.chooseAction,
-    cycle: activation.cycle,
+    ...actionControlsOf(activation),
     select: selectFrom(options.board, activation),
     ability: activation.aimed,
     draggable: activation.draggable,
@@ -130,7 +137,7 @@ export function createPlay(options: PlayOptions) {
     ...createTurning({ decision, yours, staged, activation, sender }),
     ...confirmation,
     ...firing,
-    tap: displacingOr(options, yoursAnd, stage, firing.tap),
+    tap: casualtyOr(options, casualty, displacingOr(options, yoursAnd, stage, firing.tap)),
     pass,
     menu,
     received: receiverOf(memory, sender),
@@ -151,6 +158,58 @@ function yoursWhen(decision: () => Decision | null, yours: () => boolean): Yours
 /** A move is owed: no other Unit may be picked up. */
 function owesMove(top: Decision): boolean {
   return "charge_move" in top || "ability_input" in top || "displacement" in top;
+}
+
+interface BoardMarks {
+  decision: () => Decision | null;
+  yours: () => boolean;
+  staged: () => Staged | null;
+  stage: (staged: Staged | null) => void;
+  activation: Activation;
+}
+
+/**
+ * Own Units that may activate glow. Shows the Models that may be removed and those picked, and
+ * returns what picks or unpicks one while that is yours to say.
+ */
+function createBoardMarks(
+  options: PlayOptions,
+  { decision, yours, staged, stage, activation }: BoardMarks,
+) {
+  glowAble(options.board, decision, yours, activation);
+  createEffect(
+    () => {
+      const top = decision();
+      const picked = staged();
+      if (top === null || !yours() || !("casualties" in top)) return null;
+      if (picked?.kind !== "remove_casualties") return null;
+      return { unit: top.casualties.unit, legal: picked.next ?? [], picked: picked.models };
+    },
+    (shown) => options.board.setCasualties(shown),
+  );
+  return (model: number) => {
+    const top = topDecision(options.view());
+    if (top === null || !("casualties" in top) || !yours()) return;
+    const next = casualtyTapped(options, top.casualties, staged(), model);
+    if (next !== null) stage(next);
+  };
+}
+
+/** The defender's tap on the Unit losing Models picks the one nearest it; else it is `tap`'s. */
+function casualtyOr(
+  options: PlayOptions,
+  pick: (model: number) => void,
+  tap: (unit: number | null, world: Point) => void,
+) {
+  return (unit: number | null, world: Point) => {
+    const top = topDecision(options.view());
+    const defending = top !== null && "casualties" in top && isYours(top, options.seat());
+    if (defending && unit === top.casualties.unit) {
+      const model = nearestModel(options.view(), unit, world);
+      if (model !== null) return pick(model);
+    }
+    tap(unit, world);
+  };
 }
 
 /** A tap aims the pushed-aside thing while a Displacement is asked; else it is `tap`'s. */
@@ -210,6 +269,12 @@ function glowAble(
   );
 }
 
+/** The selected Unit's Actions, and arming one. */
+function actionControlsOf(activation: Activation) {
+  const { action, actions, abilitySources, chooseAction, cycle } = activation;
+  return { action, actions, abilitySources, chooseAction, cycle };
+}
+
 /** The readout beside the ghost of a staged move, and the Formation control. */
 function pathControlsOf(
   options: PlayOptions,
@@ -227,6 +292,10 @@ function pathControlsOf(
     formation: activation.formation,
     setFormation: activation.setFormation,
     resetPlaced: activation.resetPlaced,
+    autoCoherency: () => void activation.autoCoherency(),
+    /** The Leading Model is down, so Auto coherency has something to do. */
+    committed: () => staged() !== null && activation.committed(),
+    endGhost: () => endGhostOf(options.view(), staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
       const unit = activation.pathUnit();
@@ -236,6 +305,24 @@ function pathControlsOf(
     /** Some Model was put down by hand (Keep shape's own placements do not count). */
     hasPlaced: () => activation.handed() > 0,
   };
+}
+
+/** Where a staged move ends, for the ring to go round, clear of where the others may go. */
+function endGhostOf(view: GameView, staged: Staged | null) {
+  const path = staged === null ? null : pathOfStaged(staged);
+  if (path === null) return null;
+  const models = byId(view.units, path.unit)?.models ?? [];
+  const base = models[path.leader]?.base;
+  if (base === undefined) return null;
+  const clear = models.length > 1 ? coherency_clear_world : 0;
+  return { at: path.to, base, clear };
+}
+
+/** Who goes where: a staged path's own, or the one a staged ability moves. */
+function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point } | null {
+  if (isPathStaged(staged)) return staged;
+  if (staged.kind !== "use_ability" || staged.path === null) return null;
+  return { unit: staged.unit, leader: staged.path.leader, to: staged.path.to };
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
@@ -278,6 +365,8 @@ interface Firing {
   activation: Activation;
   board: BoardModel;
   restage: (top: Decision | null) => void;
+  /** What `restage` stages under `top`. */
+  opening: (top: Decision | null) => Staged | null;
   confirmable: () => boolean;
   pending: () => boolean;
   confirm: () => void;
@@ -301,6 +390,8 @@ function createFiring(parts: Firing) {
         );
       case "action":
         return activation.action() === target.action;
+      case "ability":
+        return activation.action() === "ability" && activation.abilitySource() === target.source;
       case "entry":
         return target.entry.selected && target.entry.fires !== false;
     }
@@ -313,6 +404,8 @@ function createFiring(parts: Firing) {
         return parts.stage({ kind: optionKind(), option: target.option });
       case "action":
         return activation.chooseAction(target.action);
+      case "ability":
+        return activation.chooseAction("ability", target.source);
       case "entry":
         return target.entry.choose();
     }
@@ -324,17 +417,6 @@ function createFiring(parts: Firing) {
   };
   return {
     armed,
-    // A second tap on the staged move's ghost (or on the end a first tap just staged) sends it in
-    // one gesture, by design: it still needs `confirmable`, and the C7 warning still shows.
-    /** A second tap on the staged move's ghost sends it, as a petal's second click does. */
-    doubleTap(world: Point): boolean {
-      const picked = staged();
-      if (picked === null || !activation.onGhost(picked, world)) return false;
-      const action = activation.action();
-      if (action === null) parts.confirm();
-      else fire({ kind: "action", action });
-      return true;
-    },
     /** A tap on the board; the staged attack's target again sends it, as a petal does. */
     tap(unit: number | null, world: Point) {
       if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
@@ -349,7 +431,7 @@ function createFiring(parts: Firing) {
       if (parts.pending()) return;
       const top = decision();
       const picked = staged();
-      if (yours() && picked !== null && !isDefault(picked, top)) {
+      if (yours() && picked !== null && !isDefault(picked, parts.opening(top))) {
         const action = activation.action();
         // The same Action again, with a fresh pick.
         if (action !== null && action !== "hold" && picked.kind !== "pass") {
@@ -381,8 +463,8 @@ function createPass(
 interface Asking {
   activation: Activation;
   staged: Staged | null;
-  stage: (staged: Staged | null) => void;
   pass: () => void;
+  casualty: (model: number) => void;
 }
 
 /** Shows the hovered or staged draft option's Deployment Card on the board; returns the hover. */
@@ -414,9 +496,11 @@ function createDraftPreview(
 
 /** What the pick or the casualty removal asks beside the board. */
 function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Menu | null {
-  const { activation, staged, stage, pass } = asking;
+  const { activation, staged, pass, casualty } = asking;
   if (top === null) return null;
-  if ("casualties" in top) return casualtyMenu(options.view(), top.casualties, staged, stage);
+  if ("casualties" in top) {
+    return casualtyMenu(options.view(), staged, top.casualties, casualty);
+  }
   if (!("reaction_window" in top)) return activation.menu();
   const window = top.reaction_window;
   const offered = reactionRow(options, window, staged, activation.openAbility, pass);
@@ -458,6 +542,13 @@ function declaredOf(heard: Declared, unit: number, view: GameView): Declared {
   return { leader: known.leader, targets: known.targets };
 }
 
+/** What is staged as `top` becomes yours; casualties start with the picks the rules force. */
+function openingStaged(options: PlayOptions, top: Decision | null): Staged | null {
+  if (top === null) return null;
+  if ("casualties" in top) return casualtiesStaged(options, top.casualties, []);
+  return defaultStaged(top);
+}
+
 /** Back to the decision's default, as on Cancel and on every new view. */
 function createRestaging(options: PlayOptions, parts: Restaging) {
   const { activation, sender, memory, setStaged, setWarning } = parts;
@@ -466,9 +557,9 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     options.board.setSpot(null);
     activation.drop();
     const own = top !== null && isYours(top, options.seat());
-    setStaged(own ? defaultStaged(top) : null);
+    setStaged(own ? openingStaged(options, top) : null);
     if (own && "ability_input" in top) {
-      activation.openAbility(inputOpening(top.ability_input));
+      activation.openAbility(inputOpening(top.ability_input, options.view()));
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
@@ -484,10 +575,22 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
       restage(topDecision(view));
     },
   );
-  return restage;
+  // The engine loading after the view: the forced casualties are now known.
+  createEffect(
+    () => options.engine(),
+    () => {
+      const top = topDecision(options.view());
+      if (top !== null && "casualties" in top) restage(top);
+    },
+    { defer: true },
+  );
+  return { restage, opening: (top: Decision | null) => openingStaged(options, top) };
 }
 
 interface Confirmation {
+  staged: () => Staged | null;
+  warning: () => Warning | null;
+  activation: Activation;
   preview: () => Preview;
   confirmable: () => boolean;
   sender: ReturnType<typeof createSender>;
@@ -496,9 +599,9 @@ interface Confirmation {
 
 /** Confirm, asking first when Models would be removed. */
 function createConfirmation(options: PlayOptions, parts: Confirmation) {
-  const { preview, confirmable, sender, setWarning } = parts;
-  const send = () => {
-    if (confirmable()) sender.send();
+  const { staged, preview, confirmable, sender, setWarning, activation } = parts;
+  const send = (remove = false) => {
+    if (confirmable()) sender.send(remove);
   };
   return {
     confirm() {
@@ -506,14 +609,56 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
       if (lost.length === 0 || !confirmable()) return send();
       const unit = mover ?? options.board.selected();
       const name = unitName(options.content(), options.view(), unit);
-      setWarning({ unit: name, count: lost.length, failed });
+      const kind = staged()?.kind;
+      const choice = !failed && kind !== undefined && isPath(kind);
+      setWarning({ unit: name, count: lost.length, failed, choice });
     },
     accept() {
-      send();
+      send(parts.warning()?.choice === true);
       setWarning(null);
+    },
+    /** Auto coherency from the warning: all fit and the move is sent, else it is handed back. */
+    mend() {
+      const fitted = activation.autoCoherency();
+      setWarning(null);
+      // Not `confirmable`: the preview read here is of the placement before.
+      if (fitted && !sender.pending()) sender.send();
     },
     dismiss: () => void setWarning(null),
   };
+}
+
+/**
+ * With no Action and no ability left in your Unit Turn, End activation sends itself (#79). The
+ * engine ends most of these; what remains are abilities it counts but no player is offered.
+ */
+// ponytail: two tabs of one player both send, and the second is told no.
+function createAutoEnd(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  sender: Sender,
+) {
+  // The view it is spent in, so that a `room` message publishing it again sends nothing more.
+  const spent = createMemo((): GameView | null => {
+    const top = decision();
+    const engine = options.engine();
+    if (top === null || !("unit_turn" in top) || engine === null) return null;
+    if (!yours() || !options.open()) return null;
+    const view = options.view();
+    const { unit } = top.unit_turn;
+    const nothing = (found: ReturnType<Engine["legalActions" | "usableAbilities"]>) =>
+      "ok" in found && found.ok.length === 0;
+    const idle =
+      nothing(engine.legalActions(view, unit)) && nothing(engine.usableAbilities(view, unit));
+    return idle ? view : null;
+  });
+  createEffect(
+    () => spent(),
+    (view) => {
+      if (view !== null && !sender.pending()) sender.post({ end_activation: {} });
+    },
+  );
 }
 
 type Activation = ReturnType<typeof createActivation>;
@@ -609,6 +754,8 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
     unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
+  if (unit !== null && activation.tapOwn(unit, world)) return;
+  if (unit !== null && activation.slipped(unit, world)) return void activation.tapEnd(world);
   if (unit === null && activation.tapEnd(world)) return;
   if (unit === null || unit !== selected) activation.select(unit);
 }
@@ -621,7 +768,7 @@ function isYours(decision: Decision | null, seat: number | null): boolean {
 function createSender(
   options: PlayOptions,
   declared: (unit: number, leader: number) => void,
-  command: () => Command | null,
+  command: (remove?: boolean) => Command | null,
 ) {
   const flight = createFlight();
   return {
@@ -638,20 +785,21 @@ function createSender(
       if (client_id === 0 && unavailable) flight.land();
       else flight.landed(client_id);
     },
-    send() {
-      const next = command();
-      if (next === null) return;
-      const sent = options.send(next);
-      if (sent === null) {
-        return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
-      }
-      flight.leave(sent);
-      // The Charge move's decision will not say which Model was to lead.
-      if ("declare_charge" in next) {
-        declared(next.declare_charge.unit, next.declare_charge.leader);
-      }
+    send(remove = false) {
+      const next = command(remove);
+      if (next !== null) post(next);
     },
+    post,
   };
+  function post(next: Command) {
+    const sent = options.send(next);
+    if (sent === null) {
+      return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
+    }
+    flight.leave(sent);
+    // The Charge move's decision will not say which Model was to lead.
+    if ("declare_charge" in next) declared(next.declare_charge.unit, next.declare_charge.leader);
+  }
 }
 
 /** The one Command sent and not yet answered. */

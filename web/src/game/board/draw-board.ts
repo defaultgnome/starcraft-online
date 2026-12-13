@@ -5,6 +5,7 @@ import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import {
+  drawCasualties,
   drawDeployPick,
   drawMarked,
   drawTemplate,
@@ -15,8 +16,14 @@ import {
   drawShading,
   drawSight,
 } from "./draw-overlays";
-import { drawField, drawMarkers, drawTerrain } from "./draw-terrain";
-import { drawUnits } from "./draw-units";
+import {
+  drawControlAreas,
+  drawField,
+  drawGridScale,
+  drawMarkers,
+  drawTerrain,
+} from "./draw-terrain";
+import { drawFloats, drawUnits } from "./draw-units";
 import { drawZones } from "./draw-zones";
 
 export function drawBoard(
@@ -32,11 +39,20 @@ export function drawBoard(
   drawField(ctx, camera, palette, scene.view, scene.tools.grid);
   drawTerrain(ctx, camera, palette, scene.view);
   drawMarkers(ctx, camera, palette, scene.view);
-  if (scene.zones !== null) drawZones(ctx, camera, palette, scene.zones, false);
-  if (scene.zones_preview !== null) drawZones(ctx, camera, palette, scene.zones_preview, true);
+  if (scene.tools.zones) {
+    const drafted = scene.zones_preview?.markers ?? [];
+    drawControlAreas(ctx, camera, palette, scene.view, drafted);
+  }
+  if (scene.zones !== null) drawZones(ctx, camera, palette, scene.zones, "placed");
+  if (scene.zones_preview !== null) {
+    drawZones(ctx, camera, palette, scene.zones_preview, "drafted");
+  }
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
+  if (scene.casualties !== null) {
+    drawCasualties(ctx, camera, palette, scene.view.units, scene.casualties);
+  }
   if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
   if (scene.spot !== null) drawSpot(ctx, camera, palette, scene.spot);
   for (const token of scene.ghosts) drawSpot(ctx, camera, palette, token);
@@ -59,5 +75,8 @@ export function drawBoard(
     const { units } = scene.view;
     drawSight(ctx, camera, palette, units, scene.sight.value, scene.sight_target);
   }
+  // Last, so nothing covers the numbers.
+  drawFloats(ctx, camera, palette, scene, now_ms);
+  if (scene.tools.grid) drawGridScale(ctx, camera, palette, scene.view.map);
   if (scene.ruler !== null) drawRuler(ctx, camera, palette, scene.ruler);
 }

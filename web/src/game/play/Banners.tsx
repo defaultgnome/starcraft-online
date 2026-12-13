@@ -29,8 +29,8 @@ export function Banners(props: { feedback: Feedback }) {
       {/* Under the turn pill (PlayControls), which sits under the tools on a narrow board. */}
       <div
         class={[
-          "banner absolute top-34 left-1/2 flex flex-col gap-1 text-center",
-          "@min-[55rem]:top-20",
+          "banner absolute top-32 left-1/2 flex flex-col gap-1 text-center",
+          "@max-[44rem]:top-46",
         ]}
       >
         <For each={of("small")}>

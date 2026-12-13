@@ -10,7 +10,7 @@ import { useEngine } from "../engine/use-engine";
 import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
-import type { ContentData, MissionCard } from "../gen/data";
+import type { ContentData } from "../gen/data";
 import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
@@ -21,13 +21,14 @@ import { Tooltip } from "./board/Tooltip";
 import { ActionRing } from "./play/ActionRing";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
+import { diceShown } from "./play/dice-timing";
 import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
-import { ScoringButton } from "./ScoringView";
-import { clockAt, rejectionMessage, takesCommands } from "./room-status";
+import { ScoreReview, ScoringButton } from "./ScoringView";
+import { clockAt, rejectionMessage, reviewLeftMs, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
 /** How often the running clock is redrawn. */
@@ -39,6 +40,7 @@ interface LiveScreenProps {
   held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
+  onReviewOk(): void;
   onSave(ask: ClientMessageSave): void;
   /** The feed is live: commands can be answered. */
   live: boolean;
@@ -83,6 +85,7 @@ export function LiveGame(props: { info: GameInfo }) {
                 held={held()}
                 engine={engine}
                 onPlayOn={() => warnUnsent(game.playOn())}
+                onReviewOk={() => warnUnsent(game.reviewOk())}
                 onSave={(ask) => warnUnsent(game.save(ask))}
                 live={game.feed() === "live"}
                 send={game.send}
@@ -97,7 +100,7 @@ export function LiveGame(props: { info: GameInfo }) {
 }
 
 function LiveScreen(props: LiveScreenProps) {
-  const now_ms = useNow(() => props.held.room.clock !== null);
+  const now_ms = useNow(() => props.held.room.clock !== null || props.held.room.review !== null);
   const lost_at_ms = useLostAt();
   const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
   const names = () => namesOf(props.info);
@@ -110,13 +113,17 @@ function LiveScreen(props: LiveScreenProps) {
     deployments: () => props.content.deployment_cards,
     seat: () => props.info.seat,
     onTap: (unit, world) => play.tap(unit, world),
-    onDoubleTap: (world) => play.doubleTap(world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.fire({ kind: "pass" }),
     glide: () => feedback.glide(),
+    marks: () => feedback.marks(),
+    shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
   });
-  const open = () => takesCommands(props.held.room, props.held.view.result !== null);
+  // Commands wait out the score review between Rounds.
+  const open = () =>
+    props.held.room.review === null &&
+    takesCommands(props.held.room, props.held.view.result !== null);
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
@@ -126,7 +133,6 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  const mission = () => missionOf(props);
   listen(props, play, feedback);
   // Not tied to the feed: a reconnect must not announce the same turn again.
   useTurnAlert(() => play.yours() && open());
@@ -156,9 +162,27 @@ function LiveScreen(props: LiveScreenProps) {
           />
         </Show>
       }
-      actions={<Actions {...props} names={names()} mission={mission()} />}
-      notice={<EndNotice {...props} names={names()} mission={mission()} />}
+      actions={<Actions {...props} names={names()} />}
+      notice={<Notices {...props} names={names()} now_ms={now_ms()} />}
     />
+  );
+}
+
+/** The line under the match bar, and the score review. */
+function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: number }) {
+  return (
+    <>
+      <EndNotice {...props} mission={missionOf(props)} />
+      <ScoreReview
+        view={props.held.view}
+        names={props.names}
+        mission={missionOf(props)}
+        room={props.held.room}
+        seat={props.info.seat}
+        left_ms={reviewLeftMs(props.held, props.now_ms)}
+        onOk={props.onReviewOk}
+      />
+    </>
   );
 }
 
@@ -170,19 +194,17 @@ function FeedbackOverlay(props: {
   return (
     <>
       <Banners feedback={props.feedback} />
-      <Show when={settings().gameplay.show_dice_rolls}>
+      <Show when={diceShown(settings().gameplay)}>
         <DiceTray feedback={props.feedback} names={props.names} />
       </Show>
     </>
   );
 }
 
-function Actions(
-  props: LiveScreenProps & { names: [string, string]; mission: MissionCard | undefined },
-) {
+function Actions(props: LiveScreenProps & { names: [string, string] }) {
   return (
     <>
-      <ScoringButton view={props.held.view} names={props.names} mission={props.mission} />
+      <ScoringButton view={props.held.view} names={props.names} mission={missionOf(props)} />
       <GameActions {...props} />
     </>
   );
@@ -217,6 +239,8 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     settings,
     now_ms: () => performance.now(),
     seat: () => props.info.seat,
+    // The score review's dialog; a spectator has none.
+    held: () => props.info.seat !== null && props.held.room.review !== null,
   });
 }
 

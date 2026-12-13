@@ -6,3 +6,4 @@ The player drags the Leading Model and the other models keep their offsets. `pla
 
 - House ruling **R-001**: "no legal position" is judged per model, given where the other models stand, not over every combination. Accepted by product (PRODUCT C3), with a warning pop-up before any coherency casualty (C7).
 - A model marked `no_legal_position` is accepted as a casualty only if `placeFollowers()` also finds no spot.
+- A player may also confirm a move with Models out of Coherency, losing them (**R-201**).

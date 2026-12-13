@@ -92,6 +92,9 @@ pub const Request = struct {
     /// Coherency is measured from this circle, as if it were the Leading Model (a token that
     /// stands in for it), and the Models are placed by hand even when there are no Followers.
     coherent_with: ?Circle = null,
+    /// Hand placement: a Follower not In Coherency gets no spot, so is removed, instead of the
+    /// placement being refused (R-201). Not with `coherent_with`.
+    removes_out_of_coherency: bool = false,
 };
 
 pub const PlaceOutcome = union(enum) {
@@ -387,7 +390,8 @@ pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
 
 /// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
 /// Unit's Models as they stand before the move. The web asks this before Confirm. `facings` are
-/// the Followers' own end facings, by follower order, or none (R-192).
+/// the Followers' own end facings, by follower order, or none (R-192). With
+/// `removes_out_of_coherency`, a Follower out of Coherency gets no spot and is not judged.
 pub fn manualSpots(
     arena: std.mem.Allocator,
     obstacles: *const Obstacles,
@@ -397,11 +401,14 @@ pub fn manualSpots(
     facings: []const Facing,
 ) std.mem.Allocator.Error!Checked {
     const count = models.len;
+    const removes = request.removes_out_of_coherency;
+    assert(!removes or request.coherent_with == null);
     if (request.manual.len != count - 1) return .{ .rejected = .end_illegal };
     if (facingsMismatch(request.manual, facings)) return .{ .rejected = .end_illegal };
     const mover = obstacles.mover;
     const circles = try arena.alloc(Circle, count);
     const spots = try arena.alloc(Spot, count - 1);
+    var illegal: geometry.coherency.Models = .empty;
     circles[leader] = mover.at(request.path[request.path.len - 1]);
     var next: usize = 0;
     for (circles, 0..) |*circle, model| {
@@ -420,7 +427,7 @@ pub fn manualSpots(
         const kept: ?Facing = if (stays) models[model].facing else null;
         const own = obstacles.faced(if (facings.len > 0) facings[next] else kept);
         if (!stays and !movement_rules.followerEndpointLegal(&own, request.rule, to)) {
-            return .{ .rejected = .end_illegal };
+            illegal.set(model);
         }
         circle.* = own.mover.at(to);
         spots[next] = .{
@@ -431,7 +438,34 @@ pub fn manualSpots(
         };
         next += 1;
     }
-    if (anyOverlap(circles)) return .{ .rejected = .end_illegal };
+    const linked = try linkedModels(arena, obstacles, request, circles, leader);
+    // The Models that are set: all of them, or only those In Coherency.
+    var set: geometry.coherency.Models = .empty;
+    for (circles, 0..) |_, model| {
+        if (!removes or linked.isSet(model)) set.set(model);
+    }
+    if (set.intersectWith(illegal).count() > 0 or anyOverlap(circles, set)) {
+        return .{ .rejected = .end_illegal };
+    }
+    // A token standing in for the Leading Model is one more.
+    const needed = count + @intFromBool(request.coherent_with != null);
+    if (!removes and linked.count() != needed) return .{ .rejected = .not_in_coherency };
+    for (spots) |*spot| {
+        if (set.isSet(spot.model)) continue;
+        spot.at = null;
+        spot.in_coherency = false;
+    }
+    return .{ .spots = spots };
+}
+
+/// The Models In Coherency once the move has ended with each at its circle.
+pub fn linkedModels(
+    arena: std.mem.Allocator,
+    obstacles: *const Obstacles,
+    request: Request,
+    circles: []const Circle,
+    leader: ids.ModelIndex,
+) std.mem.Allocator.Error!geometry.coherency.Models {
     const after = try arena.create(Board);
     after.* = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, request.path);
     const through: []const ids.UnitId = switch (request.rule) {
@@ -439,18 +473,12 @@ pub fn manualSpots(
         .move, .deploy => &.{},
     };
     const links: Obstacles = try .build(arena, after, obstacles.mover.linking(), through);
-    var root: u16 = @intCast(leader);
-    var measured = circles;
-    if (request.coherent_with) |token| {
-        measured = try arena.alloc(Circle, count + 1);
-        @memcpy(measured[0..count], circles);
-        measured[count] = token;
-        root = @intCast(count);
-    }
-    if (!geometry.coherency.unitInCoherency(&links, measured, root)) {
-        return .{ .rejected = .not_in_coherency };
-    }
-    return .{ .spots = spots };
+    const token = request.coherent_with orelse
+        return geometry.coherency.modelsInCoherency(&links, circles, leader);
+    const measured = try arena.alloc(Circle, circles.len + 1);
+    @memcpy(measured[0..circles.len], circles);
+    measured[circles.len] = token;
+    return geometry.coherency.modelsInCoherency(&links, measured, @intCast(circles.len));
 }
 
 fn isPinned(goal: place_followers.Goal, model: ids.ModelIndex) bool {
@@ -460,9 +488,12 @@ fn isPinned(goal: place_followers.Goal, model: ids.ModelIndex) bool {
     };
 }
 
-fn anyOverlap(circles: []const Circle) bool {
+/// Whether two of the Bases in `set` overlap.
+fn anyOverlap(circles: []const Circle, set: geometry.coherency.Models) bool {
     for (circles, 0..) |circle, index| {
-        for (circles[0..index]) |other| {
+        if (!set.isSet(index)) continue;
+        for (circles[0..index], 0..) |other, earlier| {
+            if (!set.isSet(earlier)) continue;
             if (geometry.circlesOverlap(circle, other)) return true;
         }
     }

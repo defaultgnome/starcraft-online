@@ -130,6 +130,8 @@ pub const ClientMessage = union(enum) {
     play_on: PlayOn,
     /// On a game: this seat saves it, or on a ranked game proposes, accepts or withdraws.
     save: Save,
+    /// On a game: this seat has seen the scoring between Rounds.
+    review_ok: ReviewOk,
 
     /// Follow the envelope's channel. `last_seq` is the highest `seq` seen on it, 0 if none.
     pub const Subscribe = struct {
@@ -139,6 +141,8 @@ pub const ClientMessage = union(enum) {
     pub const Unsubscribe = struct {};
 
     pub const PlayOn = struct {};
+
+    pub const ReviewOk = struct {};
 
     pub const Save = struct {
         action: enum { propose, accept, withdraw },
@@ -229,6 +233,8 @@ pub const RoomRefusal = enum {
     offer_withdrawn,
     /// This seat has made all the save offers a game allows.
     save_offers_spent,
+    /// Both players are looking at the scoring: commands wait.
+    score_review,
     game_too_long,
     unavailable,
 };
@@ -251,6 +257,15 @@ pub const RoomStatus = struct {
     saved: bool,
     /// Names the pending save offer, for `accept` to answer; 0 when none is.
     save_offer: u32,
+    /// Between Rounds: the score review, until both OK or its time runs out.
+    review: ?Review,
+};
+
+pub const Review = struct {
+    /// Per seat: who has seen the scoring.
+    ok: [2]bool,
+    /// At the moment the message was built.
+    remaining_ms: u32,
 };
 
 pub const Clock = struct {
@@ -301,6 +316,7 @@ test "events carry the engine's State hash as its hex string" {
                 .save = .{ false, false },
                 .saved = false,
                 .save_offer = 0,
+                .review = null,
             },
             .events = &.{},
             .hash = try engine.query.hashView(arena.allocator(), &view),
