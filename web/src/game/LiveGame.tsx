@@ -147,14 +147,7 @@ function LiveScreen(props: LiveScreenProps) {
         <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
       )}
       tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
-      overlay={
-        <>
-          <Banners feedback={feedback} />
-          <Show when={diceShown(settings().gameplay)}>
-            <DiceTray feedback={feedback} names={names()} />
-          </Show>
-        </>
-      }
+      overlay={<FeedbackOverlay feedback={feedback} names={names()} />}
       selected={board.selected()}
       hovered={board.hovered()}
       onHover={board.setHovered}
@@ -169,44 +162,50 @@ function LiveScreen(props: LiveScreenProps) {
           />
         </Show>
       }
-      actions={
-        <>
-          <ScoringButton view={props.held.view} names={names()} mission={missionOf(props)} />
-          <GameActions {...props} />
-        </>
-      }
-      notice={
-        <Notices
-          {...props}
-          names={names()}
-          mission={missionOf(props)}
-          left_ms={reviewLeftMs(props.held, now_ms())}
-        />
-      }
+      actions={<Actions {...props} names={names()} />}
+      notice={<Notices {...props} names={names()} now_ms={now_ms()} />}
     />
   );
 }
 
 /** The line under the match bar, and the score review. */
-function Notices(
-  props: LiveScreenProps & {
-    names: [string, string];
-    mission: ReturnType<typeof missionOf>;
-    left_ms: number | null;
-  },
-) {
+function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: number }) {
   return (
     <>
-      <EndNotice {...props} />
+      <EndNotice {...props} mission={missionOf(props)} />
       <ScoreReview
         view={props.held.view}
         names={props.names}
-        mission={props.mission}
+        mission={missionOf(props)}
         room={props.held.room}
         seat={props.info.seat}
-        left_ms={props.left_ms}
+        left_ms={reviewLeftMs(props.held, props.now_ms)}
         onOk={props.onReviewOk}
       />
+    </>
+  );
+}
+
+/** What just happened, over the board: the banners and, if the player wants them, the dice. */
+function FeedbackOverlay(props: {
+  feedback: ReturnType<typeof createFeedback>;
+  names: [string, string];
+}) {
+  return (
+    <>
+      <Banners feedback={props.feedback} />
+      <Show when={diceShown(settings().gameplay)}>
+        <DiceTray feedback={props.feedback} names={props.names} />
+      </Show>
+    </>
+  );
+}
+
+function Actions(props: LiveScreenProps & { names: [string, string] }) {
+  return (
+    <>
+      <ScoringButton view={props.held.view} names={props.names} mission={missionOf(props)} />
+      <GameActions {...props} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import type { Engine } from "../../engine/engine";
 import type { ArmyList, Faction, ListInput } from "../../gen/api";
 import type { ContentData, FactionCardId } from "../../gen/data";
 import { faction } from "../../theme";
-import { keptCards, limitsForChoice, type ScaleChoice } from "./list-limits";
+import { repairedCards, limitsForChoice, type ScaleChoice } from "./list-limits";
 import { inputOf, listCheck } from "./list-math";
 
 const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
@@ -30,14 +30,19 @@ export function useDraft(
     edit,
     dirty: () => JSON.stringify(draft()) !== saved(),
     markSaved: (sent: ListInput) => setSaved(JSON.stringify(sent)),
-    // Cards of another scale are taken out; under Custom limits every card stays.
+    // Cards of another scale are taken out; under Custom limits the cards keep one scale.
     changeLimits: (choice: ScaleChoice) => {
       const limits = limitsForChoice(choice, draft().limits, customStart(draft().limits, engine()));
       const { mission_cards, deployment_cards } = draft();
       edit({
         limits,
-        mission_cards: keptCards(mission_cards, content.mission_cards, limits),
-        deployment_cards: keptCards(deployment_cards, content.deployment_cards, limits),
+        ...repairedCards(
+          mission_cards,
+          content.mission_cards,
+          deployment_cards,
+          content.deployment_cards,
+          limits,
+        ),
       });
     },
     /** Asks first when the change would remove something. */

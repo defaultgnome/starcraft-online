@@ -68,7 +68,7 @@ export function TableSeats(props: Props) {
 }
 
 function MySeat(props: Props) {
-  const draft = () => props.state.picked.selected(props.state.options().settings.limits);
+  const draft = () => props.state.picked.selected(props.state.options().settings);
   const list = () => (props.table ? props.state.mySeat()?.list : draft());
   const resumed = () => props.table?.resumed ?? null;
   const line = () => {

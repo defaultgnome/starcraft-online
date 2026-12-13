@@ -1,5 +1,5 @@
 // Pure helpers behind the kit, kept free of the DOM so they test in node.
-import type { CustomLimits, EngagementScale, Limits } from "../gen/api";
+import type { CustomLimits, EngagementScale, GameResult, Limits } from "../gen/api";
 import type { Faction } from "../gen/data";
 
 export type FactionChoice = Faction | "random";
@@ -18,6 +18,13 @@ export const RESOURCE_NAMES: Record<Faction, string> = {
   terran: "CP",
   zerg: "BM",
   protoss: "PE",
+};
+
+/** A player's result, as History lists it and the result screen heads it. */
+export const RESULT_LABELS: Record<GameResult, { label: string; tone: string }> = {
+  win: { label: "Win", tone: "st-ok" },
+  loss: { label: "Loss", tone: "st-lock" },
+  draw: { label: "Draw", tone: "t1" },
 };
 
 export const SCALE_NAMES: Record<EngagementScale, string> = {

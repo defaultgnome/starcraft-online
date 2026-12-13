@@ -33,7 +33,12 @@ pub fn readyOneNonUnique(ctx: *Ctx, player: ids.PlayerId) Ctx.Error!void {
     while (nthNonUnique(ctx.reader.view, player, count) != null) count += 1;
     if (count == 0) return;
     if (count == 1) return readyNth(ctx, player, 0);
-    try ctx.choose(.{ .player = player, .option_count = count, .default = 0 }, readyChosen);
+    try ctx.choose(.{
+        .player = player,
+        .option_count = count,
+        .default = 0,
+        .names = .ready_card,
+    }, readyChosen);
 }
 
 /// The `nth` of the player's Exhausted non-Unique Tactical Cards, in card order.

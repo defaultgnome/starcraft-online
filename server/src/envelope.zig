@@ -201,6 +201,8 @@ pub const ServerMessage = union(enum) {
         ack: ?u32 = null,
         /// The receiving player's `GameView.effect_options` after these events.
         effect_options: []const engine.RoundEffect = &.{},
+        /// The receiving player's `GameView.choice_options` after these events.
+        choice_options: []const engine.ChoiceOption = &.{},
         room: RoomStatus,
     };
 

@@ -53,9 +53,22 @@ pub const RateLimiter = struct {
         return true;
     }
 
+    /// Whether the key has used up its window, without counting an attempt or taking a slot.
+    pub fn spent(limiter: *RateLimiter, kind: Kind, name: []const u8, now_s: u32) bool {
+        const key = hashKey(kind, name);
+        limiter.mutex.lockUncancelable(limiter.io);
+        defer limiter.mutex.unlock(limiter.io);
+        for (&limiter.entries) |*entry| {
+            if (entry.attempts == 0 or entry.key != key) continue;
+            return now_s -| entry.started_s < window_s and entry.attempts >= capOf(kind);
+        }
+        return false;
+    }
+
     /// Gives back one attempt `allow` counted at `reserved_s`, for a try that turned out well.
     /// Never goes below zero, and does nothing if the key has no live entry or its window began
-    /// after the attempt was counted (the attempt's own window is gone).
+    /// after the attempt was counted (the attempt's own window is gone). An entry left with no
+    /// attempt is freed: `slot` would never find it again, and it must not outlive older keys.
     pub fn refund(limiter: *RateLimiter, kind: Kind, name: []const u8, reserved_s: u32) void {
         const key = hashKey(kind, name);
         limiter.mutex.lockUncancelable(limiter.io);
@@ -64,6 +77,7 @@ pub const RateLimiter = struct {
             if (entry.attempts == 0 or entry.key != key) continue;
             if (entry.started_s > reserved_s) return;
             entry.attempts -= 1;
+            if (entry.attempts == 0) entry.* = .{};
             return;
         }
     }
@@ -250,6 +264,18 @@ test "a refund from a window that has rolled is ignored" {
         try std.testing.expect(limiter.allow(.login, "1.2.3.4", 6 + window_s));
     }
     try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 6 + window_s));
+}
+
+test "a refunded try frees its slot, so refunds never evict a live window" {
+    var limiter = RateLimiter.init(std.testing.io);
+    for (0..attempts_max) |_| try std.testing.expect(limiter.allow(.login, "1.2.3.4", 1));
+    var buffer: [16]u8 = undefined;
+    for (0..entries_max + 10) |index| {
+        const name = try std.fmt.bufPrint(&buffer, "10.0.{d}.{d}", .{ index / 256, index % 256 });
+        try std.testing.expect(limiter.allow(.login, name, 2));
+        limiter.refund(.login, name, 2);
+    }
+    try std.testing.expect(!limiter.allow(.login, "1.2.3.4", 2));
 }
 
 test "password changes are counted per user id" {

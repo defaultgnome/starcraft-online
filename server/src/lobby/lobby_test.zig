@@ -133,7 +133,7 @@ test "changing the list or the settings takes back ready" {
     const changed = try f.lobby.setSeat(arena, id, 1, summary(11), 0, true);
     try expect(!changed.table.?.seats[0].?.ready);
     try f.ready(id, 1, 11);
-    const updated = try f.lobby.update(arena, id, 1, request(false));
+    const updated = try f.lobby.update(arena, id, 1, request(false), &.{});
     try expect(!updated.table.?.seats[0].?.ready);
 }
 
@@ -146,13 +146,13 @@ test "match settings are locked once either player is ready" {
     try f.ready(id, 2, 20);
     var changed = request(false);
     changed.settings.ranked = !changed.settings.ranked;
-    try expectError(error.SettingsLocked, f.lobby.update(arena, id, 1, changed));
+    try expectError(error.SettingsLocked, f.lobby.update(arena, id, 1, changed, &.{}));
     // The name and the privacy are not match settings.
     var renamed = request(true);
     renamed.name = "Renamed";
-    _ = try f.lobby.update(arena, id, 1, renamed);
+    _ = try f.lobby.update(arena, id, 1, renamed, &.{});
     // That update took back ready, so the settings are free again.
-    _ = try f.lobby.update(arena, id, 1, changed);
+    _ = try f.lobby.update(arena, id, 1, changed, &.{});
 }
 
 test "joining the table you sit at answers with it and changes nothing" {
@@ -180,26 +180,26 @@ test "the refusals" {
     try expectError(error.WrongCode, f.join(id, 2, "AAAA-AAAA"));
     _ = try f.join(id, 2, code);
     try expectError(error.TableFull, f.join(id, 3, code));
-    try expectError(error.NotHost, f.lobby.update(arena, id, 2, request(false)));
+    try expectError(error.NotHost, f.lobby.update(arena, id, 2, request(false), &.{}));
     try expectError(error.NotSeated, f.lobby.leave(arena, id, 3));
     try expectError(error.NotSeated, f.lobby.setSeat(arena, id, 3, null, 0, false));
     var bad = request(false);
     bad.name = "   ";
-    try expectError(error.NameInvalid, f.lobby.update(arena, id, 1, bad));
+    try expectError(error.NameInvalid, f.lobby.update(arena, id, 1, bad, &.{}));
     bad = request(false);
     bad.settings.limits = .{ .custom = .{ .minerals_max = 0, .gas_max = 0 } };
-    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad));
+    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad, &.{}));
     const over_minerals = rules.minerals_limit_max + 1;
     bad.settings.limits = .{ .custom = .{ .minerals_max = over_minerals, .gas_max = 0 } };
-    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad));
+    try expectError(error.MineralsInvalid, f.lobby.update(arena, id, 1, bad, &.{}));
     const over_gas = rules.gas_limit_max + 1;
     bad.settings.limits = .{ .custom = .{ .minerals_max = 500, .gas_max = over_gas } };
-    try expectError(error.GasInvalid, f.lobby.update(arena, id, 1, bad));
+    try expectError(error.GasInvalid, f.lobby.update(arena, id, 1, bad, &.{}));
     bad.settings.limits = .{ .custom = .{ .minerals_max = 500, .gas_max = 0 } };
-    _ = try f.lobby.update(arena, id, 1, bad);
+    _ = try f.lobby.update(arena, id, 1, bad, &.{});
     bad = request(false);
     bad.settings.clock_minutes = Lobby.clock_minutes_max + 1;
-    try expectError(error.ClockInvalid, f.lobby.update(arena, id, 1, bad));
+    try expectError(error.ClockInvalid, f.lobby.update(arena, id, 1, bad, &.{}));
 }
 
 test "the lobby is full at its bound" {
@@ -221,11 +221,11 @@ test "a private table and its code are only for its seated players" {
     const own = try f.lobby.listVisible(arena, 1);
     try std.testing.expectEqualStrings(code, own[0].invite_code.?);
 
-    const opened = try f.lobby.update(arena, created.table_id, 1, request(false));
+    const opened = try f.lobby.update(arena, created.table_id, 1, request(false), &.{});
     try expectEqual(.public, opened.audienceOf(3));
     try expectEqual(null, (try f.table(created.table_id, 3)).?.invite_code);
 
-    const hidden = try f.lobby.update(arena, created.table_id, 1, request(true));
+    const hidden = try f.lobby.update(arena, created.table_id, 1, request(true), &.{});
     try expectEqual(.removed, hidden.audienceOf(3));
 }
 
@@ -293,17 +293,17 @@ test "editing or deleting a chosen list takes back ready and updates the seat" {
     try f.ready(id, 1, 10);
     try f.ready(id, 2, 20);
     // A list not chosen at the table changes nothing.
-    try expectEqual(null, try f.lobby.listChanged(arena, 1, 99, null, 0));
+    try expectEqual(null, try f.lobby.listChanged(arena, 1, 99, null, 0, true));
     var edited = summary(10);
     edited.name = "Rush two";
-    const change = (try f.lobby.listChanged(arena, 1, 10, edited, 1)).?;
+    const change = (try f.lobby.listChanged(arena, 1, 10, edited, 1, true)).?;
     try expectEqual(id, change.table_id);
     const seats = change.table.?.seats;
     try expect(!seats[0].?.ready);
     try expect(seats[1].?.ready);
     try expect(std.mem.eql(u8, "Rush two", seats[0].?.list.?.name));
     try expectError(error.NotReady, f.lobby.beginStart(id, 1));
-    const deleted = (try f.lobby.listChanged(arena, 2, 20, null, 0)).?;
+    const deleted = (try f.lobby.listChanged(arena, 2, 20, null, 0, true)).?;
     try expectEqual(null, deleted.table.?.seats[1].?.list);
     try expect(!deleted.table.?.seats[1].?.ready);
 }
@@ -332,7 +332,7 @@ test "a Custom table takes lists within its Minerals; a Custom list fits no scal
     try expectError(error.ListMismatch, f.lobby.setSeat(arena, id, 1, custom_list, 0, false));
     var table = request(false);
     table.settings.limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } };
-    _ = try f.lobby.update(arena, id, 1, table);
+    _ = try f.lobby.update(arena, id, 1, table, &.{});
     _ = try f.lobby.setSeat(arena, id, 1, custom_list, 0, false);
     // 90 Minerals fit 100; 101 do not.
     var big = summary(11);
@@ -353,12 +353,59 @@ test "an edit at a frozen table is kept, so an abort leaves the seat unready" {
     // Same scale, within the limit: only the fingerprint tells it from the frozen list.
     var edited = summary(10);
     edited.name = "Sneaky";
-    _ = (try f.lobby.listChanged(arena, 1, 10, edited, 7)).?;
+    _ = (try f.lobby.listChanged(arena, 1, 10, edited, 7, true)).?;
     f.lobby.abortStart(id);
     const table = (try f.table(id, 1)).?;
     try expect(!table.seats[0].?.ready);
     try expect(std.mem.eql(u8, "Sneaky", table.seats[0].?.list.?.name));
     try expectError(error.NotReady, f.lobby.beginStart(id, 1));
+}
+
+test "a settings change unseats a list that no longer fits; other changes leave seats alone" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.join(id, 2, null);
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, false);
+    _ = try f.lobby.setSeat(arena, id, 2, summary(20), 0, false);
+    const verdicts = [_]Lobby.Verdict{
+        .{ .user_id = 1, .list_id = 10, .fits = false },
+        .{ .user_id = 2, .list_id = 20, .fits = true },
+    };
+    // Limits and map unchanged: the verdicts are not read.
+    var table = request(false);
+    table.name = "Renamed";
+    var change = try f.lobby.update(arena, id, 1, table, &verdicts);
+    try expect(change.table.?.seats[0].?.list != null);
+    try expect(change.table.?.seats[1].?.list != null);
+    // Limits change: the list that does not fit goes, the one that fits stays.
+    table.settings.limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } };
+    change = try f.lobby.update(arena, id, 1, table, &verdicts);
+    try expectEqual(null, change.table.?.seats[0].?.list);
+    try expect(change.table.?.seats[1].?.list != null);
+}
+
+test "a settings change unseats a list with no verdict" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, false);
+    var table = request(false);
+    table.settings.limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } };
+    const change = try f.lobby.update(arena, id, 1, table, &.{});
+    try expectEqual(null, change.table.?.seats[0].?.list);
+}
+
+test "an edited list that no longer fits the table is unseated" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, false);
+    const change = (try f.lobby.listChanged(arena, 1, 10, summary(10), 1, false)).?;
+    try expectEqual(null, change.table.?.seats[0].?.list);
 }
 
 test "a resumed Closed Lists table seats only the other player" {

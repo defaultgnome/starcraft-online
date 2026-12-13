@@ -3,6 +3,7 @@ import type { RoomStatus } from "../gen/engine";
 import {
   canConcede,
   clockAt,
+  outcomeOf,
   playOnOffer,
   rejectionMessage,
   resultLine,
@@ -73,6 +74,13 @@ test("the result names the winner and how", () => {
   expect(resultLine({ winner: 0, reason: "final_score" }, names)).toBe("Mira wins on VP.");
   expect(resultLine({ winner: 1, reason: "concede" }, names)).toBe("Vex wins by concession.");
   expect(resultLine({ winner: null, reason: "final_score" }, names)).toBe("The game is a draw.");
+});
+
+test("the result screen tells a player whether they won; a watcher gets no outcome", () => {
+  expect(outcomeOf({ winner: 1, reason: "concede" }, 1)).toBe("win");
+  expect(outcomeOf({ winner: 1, reason: "concede" }, 0)).toBe("loss");
+  expect(outcomeOf({ winner: null, reason: "final_score" }, 0)).toBe("draw");
+  expect(outcomeOf({ winner: 0, reason: "time" }, null)).toBeNull();
 });
 
 test("a rejection is one human message", () => {

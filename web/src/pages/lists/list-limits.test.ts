@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Limits } from "../../gen/api";
 import {
+  chosenScale,
+  repairedCards,
+  shown,
   keptCards,
   limitsForChoice,
   pickable,
@@ -29,11 +32,35 @@ describe("list limits", () => {
     expect(limitsForChoice("standard", own, null)).toEqual({ scale: "standard" });
   });
 
-  it("offers the cards of the scale, and every card under Custom", () => {
+  it("offers the cards of the scale; under Custom, those of the scale of the cards chosen", () => {
     const ids = (limits: Limits) => pickable(missions, limits).map((card) => card.id);
     expect(ids({ scale: "skirmish" })).toEqual(["supply_drop_skirmish"]);
     expect(ids({ scale: "standard" })).toEqual(["supply_drop", "frontlines"]);
-    expect(ids({ custom: { minerals_max: 500, gas_max: 7 } })).toHaveLength(3);
+    const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    expect(ids(custom)).toHaveLength(3);
+    expect(pickable(missions, custom, "standard").map((card) => card.id)).toEqual([
+      "supply_drop",
+      "frontlines",
+    ]);
+  });
+
+  it("finds the scale of the cards already chosen", () => {
+    expect(chosenScale(missions, ["supply_drop_skirmish"])).toBe("skirmish");
+    expect(chosenScale(missions, [])).toBeNull();
+    // List order decides, not catalog order.
+    expect(chosenScale(missions, ["supply_drop_skirmish", "supply_drop"])).toBe("skirmish");
+  });
+
+  it("shows chosen cards even when the scale hides them, so they can be taken back", () => {
+    const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    const ids = shown(missions, custom, "standard", ["supply_drop_skirmish"]).map((c) => c.id);
+    expect(ids).toEqual(["supply_drop", "frontlines", "supply_drop_skirmish"]);
+  });
+
+  it("repairs a mixed Custom draft to the scale of the first card kept, in list order", () => {
+    const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    const out = repairedCards(["supply_drop_skirmish", "supply_drop"], missions, [], [], custom);
+    expect(out.mission_cards).toEqual(["supply_drop_skirmish"]);
   });
 
   it("drops chosen cards of another scale when the limits change", () => {

@@ -9,6 +9,7 @@ const Battlefield = @import("battlefield.zig").Battlefield;
 const Decision = @import("decision.zig").Decision;
 const MissionMarker = @import("marker.zig").MissionMarker;
 const Phase = @import("phase.zig").Phase;
+const CardIndex = @import("player.zig").CardIndex;
 const Player = @import("player.zig").Player;
 const RoundEffect = @import("flow/phases.zig").RoundEffect;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
@@ -61,6 +62,9 @@ pub const GameView = struct {
     /// chooser. Filled and left out of the State hash as `charge` is; a browser applying events
     /// takes it from the server's `events` message.
     effect_options: []const RoundEffect = &.{},
+    /// What each option of the top generic Choice does, in option order, for its chooser.
+    /// Filled and left out of the State hash as `effect_options` is.
+    choice_options: []const ChoiceOption = &.{},
 
     pub const Stage = enum { draft, playing, ended };
     pub const Roster = enum { open, closed };
@@ -94,6 +98,16 @@ pub const GameView = struct {
         }
         return null;
     }
+};
+
+/// One option of a generic Choice an ability asks.
+pub const ChoiceOption = union(enum) {
+    /// Readies this Exhausted Tactical Card of the chooser's (R-122).
+    ready_card: CardIndex,
+    /// Leaves this Unit where it is.
+    stay: ids.UnitId,
+    /// Returns this Unit to Reserves.
+    return_to_reserves: ids.UnitId,
 };
 
 pub const ChargeDeclared = struct {

@@ -1,6 +1,7 @@
 // What a game's `RoomStatus` means on screen: the clocks, the play-on offer, the result, and
 // the words for a refused command.
 import type { HeldView } from "../data/game-channel";
+import type { GameResult } from "../gen/api";
 import type {
   ClientMessageSave,
   Rejection,
@@ -101,6 +102,13 @@ const result_reasons: Record<ResultReason, string> = {
   final_score: "on VP",
   time: "on time",
 };
+
+/** The result as the player in `seat` lived it; `null` for someone watching. */
+export function outcomeOf(result: Result, seat: number | null): GameResult | null {
+  if (seat === null) return null;
+  if (result.winner === null) return "draw";
+  return result.winner === seat ? "win" : "loss";
+}
 
 export function resultLine(result: Result, names: [string, string]): string {
   if (result.winner === null) return "The game is a draw.";

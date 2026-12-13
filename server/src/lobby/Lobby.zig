@@ -145,14 +145,19 @@ fn openTable(
     };
 }
 
+/// Whether a seated list fits the table's new limits and map (R-011), found with the full list.
+pub const Verdict = struct { user_id: api.UserId, list_id: api.ListId, fits: bool };
+
 /// Host only. Both players must confirm again. While either is ready the match settings are
-/// fixed; the name and the privacy are not match settings.
+/// fixed; the name and the privacy are not match settings. When the limits or the map change, a
+/// seated list that `verdicts` say no longer fits is unseated.
 pub fn update(
     lobby: *Lobby,
     arena: Allocator,
     table_id: api.TableId,
     user_id: api.UserId,
     request: api.TableCreate,
+    verdicts: []const Verdict,
 ) !Change {
     try check(request);
     const name: slot.Name = try .init(request.name);
@@ -169,10 +174,15 @@ pub fn update(
         if (!sameMatch(table.settings, fixed)) return error.ResumeFixed;
     }
     const before = table.before();
+    const moved = !std.meta.eql(table.settings.limits, request.settings.limits) or
+        table.settings.map != request.settings.map;
     table.name = name;
     table.settings = request.settings;
     for (&table.seats) |*maybe| {
-        if (maybe.*) |*seat| seat.ready = false;
+        const seat = if (maybe.*) |*seat| seat else continue;
+        seat.ready = false;
+        const list = seat.list orelse continue;
+        if (moved and unfit(verdicts, seat.user.id, list.id)) seat.list = null;
     }
     return before.after(arena, table);
 }
@@ -272,6 +282,21 @@ pub fn setSeat(
     return before.after(arena, table);
 }
 
+fn unfit(verdicts: []const Verdict, user_id: api.UserId, list_id: api.ListId) bool {
+    for (verdicts) |verdict| {
+        if (verdict.user_id == user_id and verdict.list_id == list_id) return !verdict.fits;
+    }
+    // No verdict: the list was seated after the handler's snapshot, so it is unchecked.
+    return true;
+}
+
+/// The settings of the table the user sits at.
+pub fn settingsOf(lobby: *Lobby, user_id: api.UserId) ?api.TableSettings {
+    lobby.lock();
+    defer lobby.unlock();
+    return if (lobby.seatedAt(user_id)) |table| table.settings else null;
+}
+
 /// A user's list was edited, or deleted (`summary` null). If it is the one chosen at their table
 /// the seat takes the new summary and loses `ready`; null when it is not chosen there.
 pub fn listChanged(
@@ -281,6 +306,7 @@ pub fn listChanged(
     list_id: api.ListId,
     summary: ?api.ListSummary,
     fingerprint: u64,
+    still_fits: bool,
 ) !?Change {
     const chosen: ?slot.List = if (summary) |new| try .init(new, fingerprint) else null;
     lobby.lock();
@@ -291,14 +317,16 @@ pub fn listChanged(
     const old = seat.list orelse return null;
     if (old.id != list_id) return null;
     const before = table.before();
-    seat.list = chosen;
+    // An edit to a list that no longer fits the table (R-011) unseats it.
+    seat.list = if (still_fits) chosen else null;
     seat.ready = false;
     return try before.after(arena, table);
 }
 
 /// What the table can tell from a seat's summary: a scale table takes only lists built for that
-/// scale, and every table limits Minerals. Whether the whole list is legal there is
-/// `validate.fitsTable`, which the handlers ask with the full list.
+/// scale, and every table limits Minerals. It skips the map-scale rule of a Custom table (R-011)
+/// and whether the whole list is legal there: both are `validate.fitsTable`, which the handlers
+/// ask with the full list.
 pub fn fits(settings: api.TableSettings, list: slot.List) bool {
     switch (settings.limits) {
         .scale => |scale| switch (list.limits) {

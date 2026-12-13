@@ -87,7 +87,7 @@ export function ringLayout(
   return "dock";
 }
 
-/** Whether a petal centred here sits inside the board, clear of the turn pill. */
+/** Whether a petal centred here sits inside the board, clear of the turn pill and the card. */
 function fits(spot: ScreenPoint, size: Size): boolean {
   const margin = petal_px / 2 + edge_px;
   const top = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;

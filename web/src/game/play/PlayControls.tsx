@@ -177,7 +177,7 @@ function Card(props: Strip & { decision: Decision }) {
               "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] p-5",
               "w-max max-w-[min(52rem,calc(100%-2rem))]",
             ].join(" ")
-          : "bottom-16 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
+          : "bottom-3 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
       ]}
     >
       <Show when={asksQuestion(props.decision)}>
