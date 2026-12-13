@@ -172,7 +172,7 @@ fn heldModels(
     return held.items;
 }
 
-fn overlapsAny(circles: []const Circle, circle: Circle) bool {
+pub fn overlapsAny(circles: []const Circle, circle: Circle) bool {
     for (circles) |other| {
         if (geometry.circlesOverlap(circle, other)) return true;
     }

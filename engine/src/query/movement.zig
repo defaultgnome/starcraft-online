@@ -22,8 +22,11 @@ const Point = geometry.Point;
 const units_per_inch = limits.units_per_inch;
 /// The spacing of the ends a snap tries, in 1/100 inch.
 const snap_step = limits.grid_step_hundredths;
+/// Soft limit, in 1/100 inch: the furthest a snap looks, which bounds its grid. A longer move
+/// snaps to an end within it.
 const snap_distance_max = 3000;
-/// The ends a Charge's snap finds the way to.
+/// Soft limit: the engaging ends a Charge's snap finds the way to, nearest the click first. Past
+/// it the move is not snapped.
 const charge_tries_max = 256;
 
 pub const Error = scene.Error || error{
@@ -540,7 +543,6 @@ fn nearestLegalEnd(
     to: Point,
     distance: u32,
 ) Error!?Point {
-    // Soft limit: the furthest move snapped, which bounds the grid.
     const span: i32 = @intCast(@min(distance, snap_distance_max));
     const obstacles = &leader.obstacles;
     const budget: u32 = @intCast(span);
@@ -550,6 +552,13 @@ fn nearestLegalEnd(
             error.TooComplex => return null,
         };
     const map = obstacles.board.battlefield;
+    // Without any Grass, more ends engage than the way to each, which removes some, will allow.
+    var bare = obstacles.board.*;
+    for (map.terrain, 0..) |piece, id| {
+        if (piece.kind == .grass) bare.present &= ~geometry.board.terrainBit(@intCast(id));
+    }
+    var optimistic = obstacles.*;
+    optimistic.board = &bare;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
     var y = gridFirst(leader.start.y - span);
@@ -563,15 +572,30 @@ fn nearestLegalEnd(
             }
             if (!geometry.reach.reachable(&found, end)) continue;
             if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) continue;
-            if (ending.engaged.len == 0) best = end else try engaging.append(arena, end);
+            if (ending.engaged.len == 0) {
+                best = end;
+            } else if (movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged)) {
+                try engaging.append(arena, end);
+            }
         }
     }
     if (ending.engaged.len == 0) return best;
     std.mem.sort(Point, engaging.items, to, nearer);
+    return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
+}
+
+/// The first of `ends` a Charge may end on by the way there.
+fn firstCharging(
+    arena: Allocator,
+    reach: *const geometry.reach.Reach,
+    obstacles: *const geometry.obstacles.Obstacles,
+    ends: []const Point,
+    targets: []const ids.UnitId,
+) Allocator.Error!?Point {
     // ponytail: the nearest `charge_tries_max` ends only; a way each is what costs.
-    for (engaging.items[0..@min(engaging.items.len, charge_tries_max)]) |end| {
-        const path = try geometry.reach.reachPath(arena, &found, end) orelse continue;
-        if (movement_rules.chargeEndpointLegal(obstacles, path.points, ending.engaged)) return end;
+    for (ends[0..@min(ends.len, charge_tries_max)]) |end| {
+        const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
+        if (movement_rules.chargeEndpointLegal(obstacles, path.points, targets)) return end;
     }
     return null;
 }
@@ -587,6 +611,50 @@ fn nearer(to: Point, a: Point, b: Point) bool {
     if (first != second) return first < second;
     if (a.y != b.y) return a.y < b.y;
     return a.x < b.x;
+}
+
+test "a Charge's snap gives up after its nearest ends" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const base: geometry.Base = .{ .circle = .{ .radius = 63 } };
+    var units = [_]Unit{
+        .{
+            .id = 1,
+            .owner = 0,
+            .profile = .marine,
+            .deployed = true,
+            .models = &.{.{ .position = .{ .x = 500, .y = 500 }, .base = base, .damage = 0 }},
+        },
+        .{
+            .id = 2,
+            .owner = 1,
+            .profile = .marine,
+            .deployed = true,
+            .models = &.{.{ .position = .{ .x = 1500, .y = 500 }, .base = base, .damage = 0 }},
+        },
+    };
+    const view: GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .assault,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &units,
+        .decisions = &.{},
+    };
+    var scratch: Scratch = .{ .arena = arena.allocator() };
+    const board = try scratch.boardOf(&view);
+    const reader: Reader = .{ .view = &view, .arena = arena.allocator(), .scratch = &scratch };
+    const leader = try leadingModel(&reader, board, 1, 0, null);
+    const found =
+        try geometry.reach.reachFrom(arena.allocator(), &leader.obstacles, leader.start, 1200);
+    const engaging: Point = .{ .x = 1350, .y = 500 };
+    var ends: [charge_tries_max + 1]Point = @splat(leader.start);
+    ends[charge_tries_max] = engaging;
+    const obstacles = &leader.obstacles;
+    const past = try firstCharging(arena.allocator(), &found, obstacles, &ends, &.{2});
+    try std.testing.expectEqual(null, past);
+    const last = try firstCharging(arena.allocator(), &found, obstacles, ends[1..], &.{2});
+    try std.testing.expectEqual(engaging, last.?);
 }
 
 test "a preview goes as far as the Unit's Speed is now" {

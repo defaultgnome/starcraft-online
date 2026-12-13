@@ -113,7 +113,7 @@ pub fn followerReach(
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
-        if (!overlapsAny(taken, base)) cell.* = '#';
+        if (!preview.overlapsAny(taken, base)) cell.* = '#';
     }
     return grid.shading();
 }
@@ -134,13 +134,6 @@ fn takenBases(
         try taken.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
     }
     return taken.items;
-}
-
-fn overlapsAny(circles: []const Circle, circle: Circle) bool {
-    for (circles) |other| {
-        if (geometry.circlesOverlap(circle, other)) return true;
-    }
-    return false;
 }
 
 const Grid = struct {

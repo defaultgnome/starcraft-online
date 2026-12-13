@@ -205,6 +205,33 @@ fn cellAt(shading: engine.query.Shading, x: i32, y: i32) ?u8 {
     return shading.cells[@intCast(row * @as(i32, @intCast(shading.columns)) + column)];
 }
 
+/// A lone Marine and an enemy one 8 inches away, on an open board.
+const open_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"assault",
+    \\"map":{"width":4400,"height":3000,"terrain":[]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+test "a Charge aimed well short of its target snaps into Engagement" {
+    const short = "\"move\":{\"kind\":\"charge\",\"unit\":1,\"leader\":0," ++
+        "\"to\":{\"x\":900,\"y\":1000},\"distance\":1200,\"charge_targets\":[2]},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    try expectContains(call, open_json, short, "\"snapped\":{\"x\":1275,\"y\":1000}");
+}
+
+test "a move is snapped no farther than 30 inches, however far it may go" {
+    // Off the board's edge, 37 inches away, with a distance of 81.
+    const far = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":4400,\"y\":1000}," ++
+        "\"distance\":8192},\"placed\":[]";
+    const call = abi.queryJson("previewMove");
+    // The enemy stands on the straight line: the way round it ends at x 3675, short of 3700.
+    try expectContains(call, open_json, far, "\"snapped\":{\"x\":3675,\"y\":1000}");
+}
+
 test "visibleModels lists what each observer sees" {
     // The wall hides the enemy from both marines of Unit 1, which see each other.
     try expectContains(abi.visibleModelsJson, view_json,
