@@ -25,11 +25,14 @@ const clearOf = (models: { position: { x: number; y: number }; radius: number }[
   );
 
 describe("ringLayout", () => {
-  it("keeps clear of the pill where a narrow board puts it under the tools", () => {
-    for (const y of [100, 140, 180]) {
-      const narrow = { width: 700, height: 800 };
-      for (const petal of centres(ringLayout(at(350, y), camera, narrow, 5))) {
-        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(128);
+  // The pill's bottom edge, measured: two rows level with the tools, or under them.
+  it.each([
+    { width: 742, pill_bottom_px: 92 },
+    { width: 700, pill_bottom_px: 150 },
+  ])("keeps clear of the pill on a $width px board", ({ width, pill_bottom_px }) => {
+    for (const y of [60, 100, 140, 180, 220]) {
+      for (const petal of centres(ringLayout(at(350, y), camera, { width, height: 800 }, 5))) {
+        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(pill_bottom_px);
       }
     }
   });

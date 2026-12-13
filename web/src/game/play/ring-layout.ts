@@ -17,12 +17,11 @@ const edge_px = 8;
 const petal_gap_px = 4;
 /** Keeps the ring off the bottom edge, where the card floats; the dock row sits this high. */
 export const dock_bottom_px = 76;
-/** Clears the turn pill at the top edge. */
-export const pill_clear_px = 68;
-/** A narrower board puts the pill under the tools (`PlayControls`, 60rem), so it clears more. */
-const pill_narrow_board_px = 960;
-// ponytail: fits a pill of one row; measure the pill if a wrapped one hides petals.
-const pill_clear_narrow_px = 128;
+/** Clears the turn pill at the top edge, two rows of it (`PlayControls`). */
+export const pill_clear_px = 96;
+/** A board too narrow for the pill beside the tools (44rem) puts it under them. */
+const pill_beside_tools_board_px = 704;
+const pill_clear_under_tools_px = 156;
 const card_room_min_px = 160;
 
 export interface Box {
@@ -89,7 +88,7 @@ export function ringLayout(
 /** Whether a petal centred here sits inside the board, clear of the turn pill. */
 function fits(spot: ScreenPoint, size: Size): boolean {
   const margin = petal_px / 2 + edge_px;
-  const top = size.width < pill_narrow_board_px ? pill_clear_narrow_px : pill_clear_px;
+  const top = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
   return (
     spot.x >= margin &&
     spot.x <= size.width - margin &&

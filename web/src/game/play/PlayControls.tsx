@@ -77,15 +77,15 @@ function sendLabel(decision: Decision, staged: Staged | null): string | undefine
 }
 
 function Pill(props: Strip & { decision: Decision }) {
-  const label = () => passLabel(props.decision);
-  const send = () => sendLabel(props.decision, props.play.staged());
   return (
     <div
       class={[
-        // Level with the tools, short of them on both sides; a narrow board puts it under them.
-        "panel pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 @max-[60rem]:top-18",
-        "flex w-max max-w-[calc(100%-32rem)] flex-wrap items-center justify-center gap-2",
-        "px-3 py-1.5 text-sm whitespace-nowrap @max-[60rem]:max-w-[calc(100%-1rem)]",
+        // Level with the tools, short of them on both sides; only a board too narrow for that
+        // puts it under them. Below 60rem it is compact: the line over its buttons.
+        "panel pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 @max-[44rem]:top-18",
+        "flex w-max max-w-[calc(100%-32rem)] flex-wrap items-center justify-center gap-x-2",
+        "gap-y-1 px-3 py-1.5 text-sm whitespace-nowrap @max-[44rem]:max-w-[calc(100%-1rem)]",
+        "@max-[60rem]:px-2 @max-[60rem]:text-xs",
       ]}
     >
       <Show
@@ -96,38 +96,66 @@ function Pill(props: Strip & { decision: Decision }) {
           </p>
         }
       >
-        <p role="status" class="t0 min-w-0 truncate font-semibold">
+        <p
+          role="status"
+          class="t0 min-w-0 truncate font-semibold"
+          title={turnLine(props.decision, props.content, props.view)}
+        >
           {turnLine(props.decision, props.content, props.view)}
         </p>
-        <TurnButtons play={props.play} />
-        <Show when={label()}>
-          {(text) => (
-            <ChipButton
-              pressed={props.play.armed(pass)}
-              disabled={props.play.pending()}
-              title={`Click again to ${text()}`}
-              onClick={() => props.play.fire(pass)}
+        <Answers {...props} />
+      </Show>
+    </div>
+  );
+}
+
+/** The pill's buttons, kept on one row so that the pill never takes more than two. */
+function Answers(props: Strip & { decision: Decision }) {
+  const label = () => passLabel(props.decision);
+  const send = () => sendLabel(props.decision, props.play.staged());
+  return (
+    <div
+      class={[
+        "flex items-center gap-2 empty:hidden @max-[60rem]:gap-1",
+        "@max-[60rem]:[&_.btn]:!px-2.5 @max-[60rem]:[&_.chip]:!px-2",
+        "@max-[60rem]:[&_.chip]:!text-xs @max-[60rem]:[&_fieldset]:gap-1",
+      ]}
+    >
+      <TurnButtons play={props.play} />
+      <Show when={label()}>
+        {(text) => (
+          <ChipButton
+            pressed={props.play.armed(pass)}
+            disabled={props.play.pending()}
+            title={`Click again to ${text()}`}
+            onClick={() => props.play.fire(pass)}
+          >
+            {text()}
+            {props.play.ready(pass) ? "? ✓" : ""}
+            <span
+              class={[
+                "kbd ml-2 !h-5 !min-w-0 !px-1.5 !text-[10px]",
+                "max-md:!hidden @max-[60rem]:!hidden",
+              ]}
             >
-              {text()}
-              {props.play.ready(pass) ? "? ✓" : ""}
-              <span class="kbd ml-2 !h-5 !min-w-0 !px-1.5 !text-[10px] max-md:!hidden">Space</span>
-            </ChipButton>
-          )}
-        </Show>
-        <Show when={send()}>
-          {(key) => (
-            <ChipButton
-              pressed={props.play.confirmable()}
-              disabled={!props.play.confirmable()}
-              onClick={() => props.play.confirm()}
-            >
-              {sends[key()]} ✓
-            </ChipButton>
-          )}
-        </Show>
-        <Show when={props.play.pending()}>
-          <span class="td text-xs">Sending…</span>
-        </Show>
+              Space
+            </span>
+          </ChipButton>
+        )}
+      </Show>
+      <Show when={send()}>
+        {(key) => (
+          <ChipButton
+            pressed={props.play.confirmable()}
+            disabled={!props.play.confirmable()}
+            onClick={() => props.play.confirm()}
+          >
+            {sends[key()]} ✓
+          </ChipButton>
+        )}
+      </Show>
+      <Show when={props.play.pending()}>
+        <span class="td text-xs @max-[60rem]:sr-only">Sending…</span>
       </Show>
     </div>
   );
