@@ -1,5 +1,5 @@
 // The words of the decisions answered without the board: the question and its options.
-import { unitName } from "../unit-name";
+import { nameWithStatus, profileName, unitName } from "../unit-name";
 import { ownerName, textOf } from "./ability-info";
 import type { ContentData } from "../../gen/data";
 import { SCALE_NAMES } from "../../ui/values";
@@ -93,8 +93,24 @@ function choiceOptions(choice: DecisionChoice, names: [string, string]): PromptO
 function effectOptions(content: ContentData, view: GameView, seat: number): PromptOption[] {
   return view.effect_options.map(({ owner, ability }) => {
     const name = textOf(content, view, seat, owner, ability)?.name ?? ability;
-    return { label: `${name} (${ownerName(content, view, seat, owner)})`, detail: null };
+    const on =
+      "unit" in owner
+        ? numberedName(content, view, owner.unit)
+        : ownerName(content, view, seat, owner);
+    return { label: `${name} (${on})`, detail: null };
   });
+}
+
+/** A Unit's name, numbered among its player's Units of the same profile where there are more. */
+function numberedName(content: ContentData, view: GameView, id: number): string {
+  const unit = view.units.find((other) => other.id === id);
+  if (unit === undefined) return unitName(content, view, id);
+  const alike = view.units.filter(
+    (other) => other.owner === unit.owner && other.profile === unit.profile,
+  );
+  if (alike.length < 2) return unitName(content, view, id);
+  const name = `${profileName(content, unit.profile)} ${alike.indexOf(unit) + 1}`;
+  return nameWithStatus(name, unit);
 }
 
 /** An option is a card id's backing int: the card's index in its table. */

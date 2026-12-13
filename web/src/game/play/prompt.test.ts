@@ -61,6 +61,20 @@ describe("prompts", () => {
     ]);
   });
 
+  it("numbers Units of one name apart", () => {
+    const stim = (unit: number) => ({ player: 0, owner: { unit }, ability: "stimpack" });
+    const marine = (id: number, owner: number) => ({ id, owner, profile: "marine" });
+    const twins = {
+      units: [marine(3, 1), marine(7, 0), marine(8, 0)],
+      effect_options: [stim(7), stim(8)],
+    } as unknown as GameView;
+    const options = optionsOf(choice("effect_order"), names, content, twins);
+    expect(options.map((option) => option.label)).toEqual([
+      "Stimpack (Marine 1)",
+      "Stimpack (Marine 2)",
+    ]);
+  });
+
   // data/data.zig `checkIndexed` orders each table like its id enum: a draft option indexes it.
   it("has every card at the index of its backing int", () => {
     expect(content.mission_cards.map((card) => card.id)).toEqual(enumNames(mission_ids));

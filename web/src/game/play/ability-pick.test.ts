@@ -53,8 +53,9 @@ const unitAt = (id: number, owner: number, x: number) => ({
 const oval = { oval: { radius: 79, half_spine: 118 } };
 
 // `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
-const unitsOf = (shaped: boolean) => {
-  const mine = unitAt(1, 0, 100);
+const unitsOf = (shaped: boolean, models: number) => {
+  const one = unitAt(1, 0, 100);
+  const mine = { ...one, models: Array.from({ length: models }, () => one.models[0]!) };
   const own = shaped
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
@@ -62,11 +63,11 @@ const unitsOf = (shaped: boolean) => {
   return [own, unitAt(2, 1, 500), reserved];
 };
 
-const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false) =>
+const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false, models = 1) =>
   ({
     decisions: [decision],
     tokens,
-    units: unitsOf(shaped),
+    units: unitsOf(shaped, models),
     players: [
       {
         cards: [
@@ -98,13 +99,36 @@ const engine = {
   eligibleReactions: () => ({ ok: [{ ...daeuhl, payers: [1], named: [2, 1] }] }),
 } as unknown as Engine;
 
+const centre = { x: 900, y: 900 };
+const spot = { base: { circle: { radius: 40 } } };
+
+/** The input asking where Unit 1, of `models` Models, comes out at its token. */
+function emerging(ability: string, kind: string, models: number) {
+  const input = {
+    ability_input: { player: 0, owner: { unit: 1 }, ability, kind: "generic" },
+  } as unknown as Decision;
+  return setup(input, [{ kind, from_unit: 1, circle: { centre } }], false, [], models);
+}
+
+const chips = (play: ReturnType<typeof createPlay>) =>
+  play
+    .menu()
+    ?.rows.flat()
+    .map((chip) => chip.label) ?? [];
+
 /** The engine, listing `extra` beside its own abilities. */
 function listing(extra: unknown[]): Engine {
   const own = engine.usableAbilities as unknown as () => { ok: unknown[] };
   return { ...engine, usableAbilities: () => ({ ok: [...own().ok, ...extra] }) } as Engine;
 }
 
-function setup(decision: Decision, tokens: unknown[] = [], shaped = false, extra: unknown[] = []) {
+function setup(
+  decision: Decision,
+  tokens: unknown[] = [],
+  shaped = false,
+  extra: unknown[] = [],
+  models = 1,
+) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   const board = {
     selected,
@@ -125,7 +149,7 @@ function setup(decision: Decision, tokens: unknown[] = [], shaped = false, extra
   };
   const sent: Command[] = [];
   const made = createRoot((dispose) => {
-    const [view] = createSignal(viewOf(decision, tokens, shaped));
+    const [view] = createSignal(viewOf(decision, tokens, shaped, models));
     const play = createPlay({
       view,
       seat: () => 0,
@@ -215,21 +239,24 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  // The engine sets these only at the token: a Psionic Transfer always, a Deep Tunnel with
+  // Followers left to it.
   it.each([
-    ["deep_tunnel", "ravager_burrow"],
-    ["psionic_transfer", "shade"],
-  ])("draws where %s sets its Leading Model: at its token until named", (ability, kind) => {
-    const input = {
-      ability_input: { player: 0, owner: { unit: 1 }, ability, kind: "generic" },
-    } as unknown as Decision;
-    const centre = { x: 900, y: 900 };
-    const token = { kind, from_unit: 1, circle: { centre } };
-    const { act, choose, play, board, dispose } = setup(input, [token]);
-    const spot = { base: { circle: { radius: 40 } } };
+    ["psionic_transfer", "shade", 1],
+    ["deep_tunnel", "ravager_burrow", 2],
+  ])("holds %s at its token and offers no other spot", (ability, kind, models) => {
+    const { play, board, dispose } = emerging(ability, kind, models);
+    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
+    expect(chips(play)).not.toContain("Move to");
+    dispose();
+  });
+
+  it("draws a lone Model coming out of a Deep Tunnel where it is named", () => {
+    const { act, choose, play, board, dispose } = emerging("deep_tunnel", "ravager_burrow", 1);
     expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
     choose("Move to");
-    act(() => play.tap(null, { x: 300, y: 500 }));
-    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: { x: 300, y: 500 }, ...spot }]);
+    act(() => play.tap(null, { x: 950, y: 900 }));
+    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: { x: 950, y: 900 }, ...spot }]);
     dispose();
   });
 
