@@ -10,6 +10,7 @@ export const keys = {
   /** Every game's info, for invalidation: a game's status changes. */
   games: ["game"],
   game: (game_id: number) => ["game", game_id] as const,
+  replay: (game_id: number) => ["replay", game_id] as const,
   /** Every user's, for invalidation. */
   profiles: ["profile"],
   histories: ["history"],

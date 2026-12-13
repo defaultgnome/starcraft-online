@@ -4,8 +4,10 @@ const std = @import("std");
 const api = @import("api");
 const data = @import("data");
 const engine = @import("engine");
+const games = @import("../store/games.zig");
 const rules = @import("../lists/validate.zig");
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.room);
 
 pub const BuildError = engine.NewGameError || error{
     /// A list lacks its Faction Card or its 2 Mission and 2 Deployment Cards.
@@ -44,6 +46,38 @@ pub fn build(
         else => return err,
     };
     return setup;
+}
+
+/// The State a stored game begins with, at its first Decision. It borrows the Setup parsed into
+/// `setup_arena`, which must outlive it. `error.Corrupt`: the stored Setup, rules version or seed
+/// no longer loads.
+pub fn open(
+    setup_arena: Allocator,
+    game_arena: Allocator,
+    game_id: api.GameId,
+    stored: games.StoredGame,
+) error{ Corrupt, OutOfMemory }!engine.State {
+    const text = stored.setup_json orelse return error.Corrupt;
+    const setup = std.json.parseFromSliceLeaky(
+        engine.Setup,
+        setup_arena,
+        text,
+        .{ .allocate = .alloc_always },
+    ) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        log.warn("game {d}: its stored Setup does not parse: {t}", .{ game_id, err });
+        return error.Corrupt;
+    };
+    const version = for (std.enums.values(engine.RulesVersion)) |version| {
+        if (std.mem.eql(u8, version.label(), stored.rules_version)) break version;
+    } else return error.Corrupt;
+    const seed = try engineSeed(stored.seed);
+    const opened = engine.newGame(game_arena, setup, version, seed) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        log.warn("game {d}: its stored Setup is refused: {t}", .{ game_id, err });
+        return error.Corrupt;
+    };
+    return opened.state;
 }
 
 /// The engine's list for a stored one; null without a Faction Card.

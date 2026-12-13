@@ -151,6 +151,11 @@ export type ServerEnvelope =
 export type NoticeEnvelope =
   | { channel: string; seq: number; type: "refused"; payload: NoticeRefused };
 
+export interface Replay {
+  start: GameView;
+  steps: Event[][];
+}
+
 export interface List {
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];

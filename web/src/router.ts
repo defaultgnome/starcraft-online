@@ -23,6 +23,7 @@ export const Router = createRouter({
     { path: "/lists/:id", component: lazy(() => import("./pages/ListEditor")) },
     { path: "/leaderboard", component: lazy(() => import("./pages/Leaderboard")) },
     { path: "/history", component: lazy(() => import("./pages/History")) },
+    { path: "/game/:id/replay", component: lazy(() => import("./pages/Replay")) },
     { path: "/game/:id", component: lazy(() => import("./pages/Game")) },
     { path: "/dev/game", component: lazy(() => import("./pages/DevGame")) },
     { path: "/dev/gallery", component: lazy(() => import("./pages/DevGallery")) },
