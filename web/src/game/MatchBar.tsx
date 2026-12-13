@@ -4,6 +4,7 @@ import type { GameView } from "../gen/engine";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { InfoPopover } from "../ui/InfoPopover";
+import { CardInfo } from "./CardInfo";
 import { GameMenu } from "./GameMenu";
 import { type ChipInfo, formatClock, type PlayerInfo, phase_labels } from "./view-model";
 
@@ -69,20 +70,6 @@ function Chip(props: { label: string; card: ChipInfo | null }) {
         </span>
       )}
     </Show>
-  );
-}
-
-/** What a card's popover shows: its name and its text. */
-export function CardInfo(props: { label: string; card: ChipInfo }) {
-  return (
-    <>
-      <h2 class="h2 mb-1 text-base">
-        {props.label}: {props.card.name}
-      </h2>
-      <For each={props.card.lines}>
-        {(line) => <p class="t1 mb-1.5 whitespace-pre-line">{line}</p>}
-      </For>
-    </>
   );
 }
 

@@ -5,7 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { ChipButton } from "../../ui/ChipButton";
 import { InfoPopover } from "../../ui/InfoPopover";
-import { CardInfo } from "../MatchBar";
+import { CardInfo } from "../CardInfo";
 import { missionChip } from "../view-model";
 import type { Play } from "./play-state";
 import { optionsOf, promptTitle } from "./prompt";

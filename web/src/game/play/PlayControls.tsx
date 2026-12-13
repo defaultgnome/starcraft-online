@@ -143,7 +143,10 @@ function Card(props: Strip & { decision: Decision }) {
         "panel pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col",
         "gap-2 overflow-y-auto",
         centred()
-          ? "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] w-[min(52rem,calc(100%-2rem))] p-5"
+          ? [
+              "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] p-5",
+              "w-max max-w-[min(52rem,calc(100%-2rem))]",
+            ].join(" ")
           : "bottom-16 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
       ]}
     >
