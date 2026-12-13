@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Event, GameView, Unit } from "../../gen/engine";
+import type { Decision, Event, GameView, Unit } from "../../gen/engine";
 import { floatRunning, floatsAfter, leadersAfter, damageMarkOf } from "./damage";
 
 const model = (x: number) => ({
@@ -65,28 +65,55 @@ describe("damageMarkOf", () => {
     ({ damage, first_model_removed, models: [model(0), model(1)] }) as unknown as Unit;
 
   it("marks nothing on a Unit at full strength", () => {
-    expect(damageMarkOf(unit(0), 2, undefined)).toBeNull();
+    expect(damageMarkOf(unit(0), 2, undefined, undefined)).toBeNull();
   });
 
   it("shows the Hit Points lost on the Leading Model, else the first", () => {
-    expect(damageMarkOf(unit(3), null, 1)).toEqual({ model: 1, kind: "lost", amount: 3 });
-    expect(damageMarkOf(unit(3), null, 7)).toEqual({ model: 0, kind: "lost", amount: 3 });
+    expect(damageMarkOf(unit(3), null, 1, undefined)).toEqual({
+      model: 1,
+      kind: "lost",
+      amount: 3,
+    });
+    expect(damageMarkOf(unit(3), null, 7, undefined)).toEqual({
+      model: 0,
+      kind: "lost",
+      amount: 3,
+    });
   });
 
   it("shows the Shield left while the Damage has not passed it", () => {
-    expect(damageMarkOf(unit(1), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 2 });
-    expect(damageMarkOf(unit(3), 3, undefined)).toEqual({ model: 0, kind: "shield", amount: 0 });
+    expect(damageMarkOf(unit(1), 3, undefined, undefined)).toEqual({
+      model: 0,
+      kind: "shield",
+      amount: 2,
+    });
+    expect(damageMarkOf(unit(3), 3, undefined, undefined)).toEqual({
+      model: 0,
+      kind: "shield",
+      amount: 0,
+    });
   });
 
   it("counts only what passed the Shield as Hit Points lost", () => {
-    expect(damageMarkOf(unit(5), 3, undefined)).toEqual({ model: 0, kind: "lost", amount: 2 });
+    expect(damageMarkOf(unit(5), 3, undefined, undefined)).toEqual({
+      model: 0,
+      kind: "lost",
+      amount: 2,
+    });
   });
 
   it("has no Shield once the first Model is gone", () => {
-    expect(damageMarkOf(unit(1, true), 3, undefined)).toEqual({
+    expect(damageMarkOf(unit(1, true), 3, undefined, undefined)).toEqual({
       model: 0,
       kind: "lost",
       amount: 1,
     });
+  });
+
+  it("marks nothing while the Unit's casualties are being picked", () => {
+    const picking = (id: number) => ({ casualties: { unit: id } }) as Decision;
+    const hurt = { ...unit(7), id: 1 };
+    expect(damageMarkOf(hurt, null, undefined, picking(1))).toBeNull();
+    expect(damageMarkOf(hurt, null, undefined, picking(2))).not.toBeNull();
   });
 });

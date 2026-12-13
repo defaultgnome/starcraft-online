@@ -116,7 +116,8 @@ function drawDamageMark(
   scene: BoardScene,
   unit: Unit,
 ): void {
-  const mark = damageMarkOf(unit, scene.shield(unit), scene.marks.leaders.get(unit.id));
+  const leader = scene.marks.leaders.get(unit.id);
+  const mark = damageMarkOf(unit, scene.shield(unit), leader, scene.view.decisions.at(-1));
   const model = mark === null ? undefined : unit.models[mark.model];
   if (mark === null || model === undefined) return;
   const lost = mark.kind === "lost";
