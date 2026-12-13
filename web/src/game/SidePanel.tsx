@@ -1,8 +1,8 @@
 // A player's side of the table: the desktop panel.
 import { Show } from "solid-js";
 import { Avatar } from "../ui/Avatar";
+import type { PlayerColour } from "../gen/engine";
 import { IconButton } from "../ui/IconButton";
-import type { Seat } from "./board/board-palette";
 import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { Supply } from "./Supply";
 import type { UnitPicking } from "./UnitsView";
@@ -16,8 +16,8 @@ export function SidePanel(
     onTab(tab: SideTab): void;
     /** Which side of the board: it folds towards it. */
     at: "left" | "right";
-    /** The player's board colour, drawn as the outline. */
-    colour: Seat;
+    /** The Colour the player's Units are drawn in, shown as the outline. */
+    colour: PlayerColour;
     collapsed: boolean;
     onCollapse(collapsed: boolean): void;
     class?: string;
