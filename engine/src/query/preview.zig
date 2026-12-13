@@ -3,14 +3,19 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const moving = @import("movement.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
+const movement_rules = geometry.movement_rules;
 const Spot = geometry.place_followers.Spot;
 const Point = geometry.Point;
+const Circle = geometry.Circle;
+const Held = geometry.place_followers.Held;
 
 /// A Model the player put down by hand (R-001).
 pub const HandPlaced = struct {
@@ -29,12 +34,14 @@ pub const MovePreview = struct {
     followers_check: ?moving.FollowersCheck,
     /// The most the move may go (Speed, or the Charge roll), null if unknown.
     reach: ?u32,
+    /// The end used in place of an illegal `move.to` (`moving.snappedEnd`): the rest of the
+    /// preview is of the move there. Null when `move.to` is as asked.
+    snapped: ?Point,
 };
 
-/// `checkMove`, then `placeFollowers` for a legal move, then `checkFollowers` once `placed` is
-/// not empty and covers every Model left with no spot, on one judging of the move. A Model in
-/// `placed` goes there
-/// instead of its spot.
+/// `checkMove` (an illegal end snapped to the nearest legal one), then `placeFollowers` for a
+/// legal move, then `checkFollowers` once `placed` is not empty and covers every Model left with
+/// no spot, on one judging of the move. A Model in `placed` goes there instead of its spot.
 pub fn previewMove(
     arena: Allocator,
     view: *const GameView,
@@ -44,7 +51,8 @@ pub fn previewMove(
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try moving.judged(&reader, move);
+    const snap = try judgedSnapped(&reader, move);
+    const found = snap.found;
     try scratch.check();
     const check = found.check;
     const reach = moving.reachOf(&reader, move);
@@ -53,15 +61,12 @@ pub fn previewMove(
         .spots = &.{},
         .followers_check = null,
         .reach = reach,
+        .snapped = snap.snapped,
     };
     const legal = found.legal orelse return refused;
     const spots = try moving.followersOf(arena, &legal, move, check.path);
-    const preview: MovePreview = .{
-        .check = check,
-        .spots = spots,
-        .followers_check = null,
-        .reach = reach,
-    };
+    var preview: MovePreview = refused;
+    preview.spots = spots;
     if (!covered(spots, placed)) return preview;
     const manual = try arena.alloc(Point, spots.len);
     const facings = try arena.alloc(geometry.Facing, spots.len);
@@ -73,7 +78,105 @@ pub fn previewMove(
     }
     const followers_check =
         try moving.followersCheckOf(arena, &legal, move, check.path, manual, facings);
-    return .{ .check = check, .spots = spots, .followers_check = followers_check, .reach = reach };
+    preview.followers_check = followers_check;
+    return preview;
+}
+
+const Snap = struct {
+    found: moving.Judged,
+    snapped: ?Point = null,
+};
+
+/// The move judged, or judged again at the legal end it snaps to.
+fn judgedSnapped(reader: *const Reader, move: moving.Move) moving.Error!Snap {
+    const asked = try moving.judged(reader, move);
+    const problem = asked.check.problem orelse return .{ .found = asked };
+    const end = try moving.snappedEnd(reader, move, problem) orelse return .{ .found = asked };
+    var there = move;
+    there.to = end;
+    const found = try moving.judged(reader, there);
+    if (found.legal == null) return .{ .found = asked };
+    return .{ .found = found, .snapped = end };
+}
+
+pub const AutoCoherency = struct {
+    spots: []const Spot,
+    /// Every Follower has a spot In Coherency.
+    in_coherency: bool,
+};
+
+/// "Auto coherency" (#79) for a legal move: each Model of `placed` that is at a legal end, clear
+/// of those before it and In Coherency stays; the other Followers are set around them.
+pub fn autoCoherency(
+    arena: Allocator,
+    view: *const GameView,
+    move: moving.Move,
+    placed: []const HandPlaced,
+) moving.Error!AutoCoherency {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try moving.judged(&reader, move);
+    try scratch.check();
+    const legal = found.legal orelse return error.IllegalMove;
+    const path = found.check.path;
+    const held = try heldModels(arena, &legal, move, path, placed);
+    const placement = geometry.place_followers.placeFollowersHolding(
+        arena,
+        &legal.leader.obstacles,
+        legal.rule,
+        .keep_shape,
+        move.leader,
+        path,
+        held,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // Only a Deploy is refused.
+        error.DeployRefused => unreachable,
+    };
+    return .{ .spots = placement.spots, .in_coherency = placement.inCoherency() };
+}
+
+/// The Followers of `placed` that stay where they are.
+fn heldModels(
+    arena: Allocator,
+    legal: *const moving.Judged.Legal,
+    move: moving.Move,
+    path: []const Point,
+    placed: []const HandPlaced,
+) moving.Error![]const Held {
+    const obstacles = &legal.leader.obstacles;
+    // The Leading Model first, then each Model that may stand where it is put.
+    var circles: std.ArrayList(Circle) = .empty;
+    var standing: std.ArrayList(Held) = .empty;
+    try circles.append(arena, obstacles.mover.at(path[path.len - 1]));
+    for (legal.leader.unit.models, 0..) |_, index| {
+        if (index == move.leader) continue;
+        const hand = handOf(placed, @intCast(index)) orelse continue;
+        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+        const own = obstacles.faced(hand.facing);
+        if (!movement_rules.followerEndpointLegal(&own, legal.rule, hand.at)) continue;
+        const circle = own.mover.at(hand.at);
+        if (overlapsAny(circles.items, circle)) continue;
+        try circles.append(arena, circle);
+        const facing = own.mover.facing;
+        try standing.append(arena, .{ .model = hand.model, .at = hand.at, .facing = facing });
+    }
+    const request: followers_action.Request = .{ .path = path, .rule = legal.rule };
+    const linked =
+        try followers_action.linkedModels(arena, obstacles, request, circles.items, 0);
+    var held: std.ArrayList(Held) = .empty;
+    for (standing.items, 1..) |one, index| {
+        if (linked.isSet(index)) try held.append(arena, one);
+    }
+    return held.items;
+}
+
+pub fn overlapsAny(circles: []const Circle, circle: Circle) bool {
+    for (circles) |other| {
+        if (geometry.circlesOverlap(circle, other)) return true;
+    }
+    return false;
 }
 
 /// Something was placed by hand, and every Model with no spot is among it.
@@ -84,7 +187,7 @@ fn covered(spots: []const Spot, placed: []const HandPlaced) bool {
     return placed.len > 0;
 }
 
-fn handOf(placed: []const HandPlaced, model: ids.ModelIndex) ?HandPlaced {
+pub fn handOf(placed: []const HandPlaced, model: ids.ModelIndex) ?HandPlaced {
     for (placed) |hand| {
         if (hand.model == model) return hand;
     }

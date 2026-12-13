@@ -20,6 +20,14 @@ const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
 const units_per_inch = limits.units_per_inch;
+/// The spacing of the ends a snap tries, in 1/100 inch.
+const snap_step = limits.grid_step_hundredths;
+/// Soft limit, in 1/100 inch: the furthest a snap looks, which bounds its grid. A longer move
+/// snaps to an end within it.
+const snap_distance_max = 3000;
+/// Soft limit: the engaging ends a Charge's snap finds the way to, nearest the click first. Past
+/// it the move is not snapped.
+const charge_tries_max = 256;
 
 pub const Error = scene.Error || error{
     UnknownModel,
@@ -136,6 +144,28 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
     return .{ .check = check, .legal = .{ .leader = leader, .rule = ending.rule } };
 }
 
+/// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
+/// `snap_step` within the move's distance. Null when such a move is not snapped (drawn
+/// waypoints, a PLACE or MORPH) or has no legal end.
+pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
+    if (move.waypoints != null) return null;
+    switch (problem) {
+        .end_illegal, .no_way, .too_far, .target_not_engaged => {},
+        .blocked, .not_previewed, .disengage_fails, .in_reserves => return null,
+    }
+    const way = try wayOf(reader, move);
+    const asked: ?u32 = switch (way) {
+        .ordinary => move.distance,
+        .move => |distance| @intCast(distance),
+        .place, .no_path, .unchecked => return null,
+    };
+    const board = try reader.scratch.?.boardOf(reader.view);
+    const leader = try leaderFor(reader, board, move, way);
+    const ending = try endingOf(reader, &leader, move, way);
+    const distance = try distanceOf(reader, &leader, asked);
+    return nearestLegalEnd(reader.arena, &leader, ending, move.to, distance);
+}
+
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
 pub fn placeFollowers(
     arena: Allocator,
@@ -177,6 +207,8 @@ pub fn followersOf(
 pub const FollowersCheck = struct {
     /// Null when `followers` are legal.
     problem: ?Problem,
+    /// The Followers out of Coherency: a move that goes ahead anyway removes them (R-201).
+    out_of_coherency: []const ids.ModelIndex = &.{},
 
     pub const Problem = enum {
         /// Not one position per Follower, off the battlefield, or not a legal end.
@@ -216,6 +248,7 @@ pub fn followersCheckOf(
         .path = path,
         .rule = legal.rule,
         .manual = followers,
+        .removes_out_of_coherency = true,
     };
     const leader = &legal.leader;
     const judged_spots = try followers_action.manualSpots(
@@ -226,12 +259,21 @@ pub fn followersCheckOf(
         request,
         follower_facings,
     );
-    return switch (judged_spots) {
-        .spots => .{ .problem = null },
-        .rejected => |rejection| .{ .problem = switch (rejection) {
-            .not_in_coherency => .not_in_coherency,
-            else => .end_illegal,
-        } },
+    const spots = switch (judged_spots) {
+        .spots => |spots| spots,
+        // Not being In Coherency is no rejection here: it takes the Model's spot.
+        .rejected => |rejection| {
+            std.debug.assert(rejection == .end_illegal);
+            return .{ .problem = .end_illegal };
+        },
+    };
+    var removed: std.ArrayList(ids.ModelIndex) = .empty;
+    for (spots) |spot| {
+        if (spot.at == null) try removed.append(arena, spot.model);
+    }
+    return .{
+        .problem = if (removed.items.len > 0) .not_in_coherency else null,
+        .out_of_coherency = removed.items,
     };
 }
 
@@ -491,6 +533,128 @@ fn drawnPath(
         .ok => if (length > distance) .too_far else null,
     };
     return .{ .problem = problem, .path = points, .length = length };
+}
+
+/// `ending.engaged` needs the way there too, which is asked of the ends nearest `to` first.
+fn nearestLegalEnd(
+    arena: Allocator,
+    leader: *const Leader,
+    ending: Ending,
+    to: Point,
+    distance: u32,
+) Error!?Point {
+    const span: i32 = @intCast(@min(distance, snap_distance_max));
+    const obstacles = &leader.obstacles;
+    const budget: u32 = @intCast(span);
+    const found = geometry.reach.reachFrom(arena, obstacles, leader.start, budget) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.TooComplex => return null,
+        };
+    const map = obstacles.board.battlefield;
+    // Without any Grass, more ends engage than the way to each, which removes some, will allow.
+    var bare = obstacles.board.*;
+    for (map.terrain, 0..) |piece, id| {
+        if (piece.kind == .grass) bare.present &= ~geometry.board.terrainBit(@intCast(id));
+    }
+    var optimistic = obstacles.*;
+    optimistic.board = &bare;
+    var best: ?Point = null;
+    var engaging: std.ArrayList(Point) = .empty;
+    var y = gridFirst(leader.start.y - span);
+    while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
+        var x = gridFirst(leader.start.x - span);
+        while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
+            const end: Point = .{ .x = x, .y = y };
+            // Ties keep the first: the smaller y, then x.
+            if (ending.engaged.len == 0) {
+                if (best) |nearest| if (!nearer(to, end, nearest)) continue;
+            }
+            if (!geometry.reach.reachable(&found, end)) continue;
+            if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) continue;
+            if (ending.engaged.len == 0) {
+                best = end;
+            } else if (movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged)) {
+                try engaging.append(arena, end);
+            }
+        }
+    }
+    if (ending.engaged.len == 0) return best;
+    std.mem.sort(Point, engaging.items, to, nearer);
+    return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
+}
+
+/// The first of `ends` a Charge may end on by the way there.
+fn firstCharging(
+    arena: Allocator,
+    reach: *const geometry.reach.Reach,
+    obstacles: *const geometry.obstacles.Obstacles,
+    ends: []const Point,
+    targets: []const ids.UnitId,
+) Allocator.Error!?Point {
+    // ponytail: the nearest `charge_tries_max` ends only; a way each is what costs.
+    for (ends[0..@min(ends.len, charge_tries_max)]) |end| {
+        const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
+        if (movement_rules.chargeEndpointLegal(obstacles, path.points, targets)) return end;
+    }
+    return null;
+}
+
+/// The first multiple of the step at or after `low`, and on the battlefield.
+fn gridFirst(low: i32) i32 {
+    return @divFloor(@max(0, low) + snap_step - 1, snap_step) * snap_step;
+}
+
+fn nearer(to: Point, a: Point, b: Point) bool {
+    const first = geometry.int_math.distanceSquared(to, a);
+    const second = geometry.int_math.distanceSquared(to, b);
+    if (first != second) return first < second;
+    if (a.y != b.y) return a.y < b.y;
+    return a.x < b.x;
+}
+
+test "a Charge's snap gives up after its nearest ends" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const base: geometry.Base = .{ .circle = .{ .radius = 63 } };
+    var units = [_]Unit{
+        .{
+            .id = 1,
+            .owner = 0,
+            .profile = .marine,
+            .deployed = true,
+            .models = &.{.{ .position = .{ .x = 500, .y = 500 }, .base = base, .damage = 0 }},
+        },
+        .{
+            .id = 2,
+            .owner = 1,
+            .profile = .marine,
+            .deployed = true,
+            .models = &.{.{ .position = .{ .x = 1500, .y = 500 }, .base = base, .damage = 0 }},
+        },
+    };
+    const view: GameView = .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .assault,
+        .map = .{ .width = 4400, .height = 3000, .terrain = &.{} },
+        .units = &units,
+        .decisions = &.{},
+    };
+    var scratch: Scratch = .{ .arena = arena.allocator() };
+    const board = try scratch.boardOf(&view);
+    const reader: Reader = .{ .view = &view, .arena = arena.allocator(), .scratch = &scratch };
+    const leader = try leadingModel(&reader, board, 1, 0, null);
+    const found =
+        try geometry.reach.reachFrom(arena.allocator(), &leader.obstacles, leader.start, 1200);
+    const engaging: Point = .{ .x = 1350, .y = 500 };
+    var ends: [charge_tries_max + 1]Point = @splat(leader.start);
+    ends[charge_tries_max] = engaging;
+    const obstacles = &leader.obstacles;
+    const past = try firstCharging(arena.allocator(), &found, obstacles, &ends, &.{2});
+    try std.testing.expectEqual(null, past);
+    const last = try firstCharging(arena.allocator(), &found, obstacles, ends[1..], &.{2});
+    try std.testing.expectEqual(engaging, last.?);
 }
 
 test "a preview goes as far as the Unit's Speed is now" {

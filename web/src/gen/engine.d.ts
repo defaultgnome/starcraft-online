@@ -246,6 +246,7 @@ export interface FollowersInput {
 
 export interface FollowersCheck {
   problem: FollowersCheckProblem | null;
+  out_of_coherency: number[];
 }
 
 export interface MoveReachInput {
@@ -495,6 +496,7 @@ export interface CommandUnitPath {
   via: DeployVia;
   facing: number | null;
   follower_facings: number[];
+  remove_out_of_coherency: boolean;
 }
 
 export interface CommandUnitOnly {
@@ -961,7 +963,7 @@ export type FollowersCheckProblem = "end_illegal" | "not_in_coherency";
 
 export interface Reach {
   unit: number;
-  leader: number;
+  leader: number | null;
   distance: number | null;
   facing: number | null;
 }
@@ -1466,18 +1468,35 @@ export interface EngineExports {
   /**
    * `checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
    * `{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-   * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+   * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
+   * snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
+   * (not with waypoints, a PLACE or MORPH): `snapped` is it, and the rest is of the move there.
    * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
    * empty and covers every Spot with no place; `reach` is the most the move may go.
    */
   previewMove(ptr: number, len: number): number;
   /**
+   * Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
+   * `WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
+   * that may stand there and is In Coherency stays; the others are set around those.
+   * `in_coherency` is false when some Follower has no spot, or none In Coherency.
+   */
+  autoCoherency(ptr: number, len: number): number;
+  /**
    * The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
    * `WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
    * the Leading Model's centre may end; cell (column, row) is centred on
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+   * `reach.leader` null marks where any Model of the Unit, leading, may end.
    */
   moveReach(ptr: number, len: number): number;
+  /**
+   * Where a Follower may be set In Coherency range after a legal move: JSON
+   * `FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
+   * clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
+   * judged (`previewMove`'s `followers_check` reports them).
+   */
+  followerReach(ptr: number, len: number): number;
   /**
    * Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
    * Models of Unit `b` that Model i of Unit `a` sees. Range is not considered.

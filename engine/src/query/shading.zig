@@ -1,14 +1,18 @@
-//! Move shading: every cell of a grid the Leading Model may end in.
+//! Move shading: every cell of a grid a Leading Model, or a Follower, may end in.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const geometry = @import("../geometry.zig");
+const Battlefield = @import("../battlefield.zig").Battlefield;
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const preview = @import("preview.zig");
+const Obstacles = geometry.obstacles.Obstacles;
+const Circle = geometry.Circle;
 const Point = geometry.Point;
 
 /// The spacing of the cells, in 1/100 inch. Deliberately its own number: it sets how fine the
@@ -20,8 +24,9 @@ const shading_distance_max = 3000;
 
 pub const Reach = struct {
     unit: ids.UnitId,
-    /// The Leading Model: an index into the Unit's models.
-    leader: ids.ModelIndex,
+    /// The Leading Model: an index into the Unit's models. Null shades where any of them,
+    /// leading, could end.
+    leader: ?ids.ModelIndex = null,
     /// How far it may go, at most 3000 (1/100 inch); null is the card's Speed.
     distance: ?u32 = null,
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
@@ -34,8 +39,8 @@ pub const Shading = struct {
     step: u32,
     columns: u32,
     rows: u32,
-    /// Row by row, one character a cell: '#' the Leading Model may end its move with its centre
-    /// there, '.' it may not.
+    /// Row by row, one character a cell: '#' the Model may end its move with its centre there,
+    /// '.' it may not.
     cells: []const u8,
 };
 
@@ -44,41 +49,137 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const model = reach.leader;
-    const leader = try movement.leadingModel(&reader, board, reach.unit, model, reach.facing);
+    const named = reach.leader;
+    const leader =
+        try movement.leadingModel(&reader, board, reach.unit, named orelse 0, reach.facing);
     const distance = try movement.distanceOf(&reader, &leader, reach.distance);
     try scratch.check();
     if (distance > shading_distance_max) return error.DistanceTooLong;
-    const found = try geometry.reach.reachFrom(arena, &leader.obstacles, leader.start, distance);
-    const span: i32 = @intCast(distance);
-    const x = axis(leader.start.x, span, board.battlefield.width);
-    const y = axis(leader.start.y, span, board.battlefield.height);
-    const cells = try arena.alloc(u8, x.count * y.count);
-    for (cells, 0..) |*cell, index| {
-        const end: Point = .{
-            .x = x.first + @as(i32, @intCast(index % x.count)) * cell_step,
-            .y = y.first + @as(i32, @intCast(index / x.count)) * cell_step,
-        };
-        // The reach first: its straight-line check turns a cell out of range down at once.
-        const legal = geometry.reach.reachable(&found, end) and
-            geometry.movement_rules.moveEndpointLegal(&leader.obstacles, end);
-        cell.* = if (legal) '#' else '.';
+    const all = leader.unit.models;
+    const models = if (named) |model| all[model..][0..1] else all;
+    var low = models[0].position;
+    var high = low;
+    for (models) |model| {
+        low = .{ .x = @min(low.x, model.position.x), .y = @min(low.y, model.position.y) };
+        high = .{ .x = @max(high.x, model.position.x), .y = @max(high.y, model.position.y) };
     }
-    return .{
-        .first = .{ .x = x.first, .y = y.first },
-        .step = cell_step,
-        .columns = @intCast(x.count),
-        .rows = @intCast(y.count),
-        .cells = cells,
-    };
+    const grid = try Grid.init(arena, board.battlefield, low, high, @intCast(distance));
+    for (models) |model| {
+        const obstacles = try arena.create(Obstacles);
+        obstacles.* = leader.obstacles.faced(reach.facing orelse model.facing);
+        const found =
+            try geometry.reach.reachFrom(arena, obstacles, model.position, distance);
+        for (grid.cells, 0..) |*cell, index| {
+            if (cell.* == '#') continue;
+            const end = grid.centre(index);
+            // The reach first: its straight-line check turns a cell out of range down at once.
+            const legal = geometry.reach.reachable(&found, end) and
+                geometry.movement_rules.moveEndpointLegal(obstacles, end);
+            if (legal) cell.* = '#';
+        }
+    }
+    return grid.shading();
 }
+
+/// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
+/// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
+/// Models of `placed`. Coherency Links are not judged here.
+pub fn followerReach(
+    arena: Allocator,
+    view: *const GameView,
+    move: movement.Move,
+    placed: []const preview.HandPlaced,
+    model: ids.ModelIndex,
+) movement.Error!Shading {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try movement.judged(&reader, move);
+    try scratch.check();
+    const legal = found.legal orelse return error.IllegalMove;
+    const count = legal.leader.unit.models.len;
+    if (model >= count or model == move.leader) return error.UnknownModel;
+    const obstacles = &legal.leader.obstacles;
+    const end = found.check.path[found.check.path.len - 1];
+    const facing = if (preview.handOf(placed, model)) |hand| hand.facing else null;
+    const own = obstacles.faced(facing);
+    const taken = try takenBases(arena, obstacles, end, placed, .{ move.leader, model });
+    const leader = obstacles.mover.at(end);
+    const distance = obstacles.mover.coherency_distance;
+    const span = distance + obstacles.mover.reach();
+    const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
+    for (grid.cells, 0..) |*cell, index| {
+        const at = grid.centre(index);
+        const base = own.mover.at(at);
+        if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
+        if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
+        if (!preview.overlapsAny(taken, base)) cell.* = '#';
+    }
+    return grid.shading();
+}
+
+/// The Leading Model's Base at its end, and those of the placed Models not `left_out`.
+fn takenBases(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    end: Point,
+    placed: []const preview.HandPlaced,
+    left_out: [2]ids.ModelIndex,
+) movement.Error![]const Circle {
+    var taken: std.ArrayList(Circle) = .empty;
+    try taken.append(arena, obstacles.mover.at(end));
+    for (placed) |hand| {
+        if (std.mem.findScalar(ids.ModelIndex, &left_out, hand.model) != null) continue;
+        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+        try taken.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+    }
+    return taken.items;
+}
+
+const Grid = struct {
+    x: Axis,
+    y: Axis,
+    cells: []u8,
+
+    /// Every cell '.', covering `span` round the box from `low` to `high`.
+    fn init(
+        arena: Allocator,
+        battlefield: *const Battlefield,
+        low: Point,
+        high: Point,
+        span: i32,
+    ) Allocator.Error!Grid {
+        const x = axis(low.x - span, high.x + span, battlefield.width);
+        const y = axis(low.y - span, high.y + span, battlefield.height);
+        const cells = try arena.alloc(u8, x.count * y.count);
+        @memset(cells, '.');
+        return .{ .x = x, .y = y, .cells = cells };
+    }
+
+    fn centre(grid: Grid, index: usize) Point {
+        return .{
+            .x = grid.x.first + @as(i32, @intCast(index % grid.x.count)) * cell_step,
+            .y = grid.y.first + @as(i32, @intCast(index / grid.x.count)) * cell_step,
+        };
+    }
+
+    fn shading(grid: Grid) Shading {
+        return .{
+            .first = .{ .x = grid.x.first, .y = grid.y.first },
+            .step = cell_step,
+            .columns = @intCast(grid.x.count),
+            .rows = @intCast(grid.y.count),
+            .cells = grid.cells,
+        };
+    }
+};
 
 const Axis = struct { first: i32, count: usize };
 
-/// The multiples of the step within `span` of `start` and on the battlefield.
-fn axis(start: i32, span: i32, side: i32) Axis {
-    const low = @max(0, start - span);
-    const high = @min(side, start + span);
+/// The multiples of the step from `from` to `to` and on the battlefield.
+fn axis(from: i32, to: i32, side: i32) Axis {
+    const low = @max(0, from);
+    const high = @min(side, to);
     const first = @divFloor(low + cell_step - 1, cell_step);
     const last = @divFloor(high, cell_step);
     return .{ .first = first * cell_step, .count = @intCast(@max(0, last - first + 1)) };

@@ -568,6 +568,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   contact with the Worm may return, as after an ordinary Move. A Charge ending in contact is not
   offered; a Disengage is. (since v2026_12)
 
+- R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
+  Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
