@@ -174,7 +174,8 @@ pub fn fitsTable(
     return (try legalityUnder(arena, list, table)).legal;
 }
 
-/// The Engagement Scale whose Deployment Cards print the map's size (R-011).
+/// The Engagement Scale whose Deployment Cards print the map's size (R-011). Null when none does,
+/// so no Custom list fits that map.
 fn mapScale(map: data.MapId) ?data.EngagementScale {
     const size = data.maps[@backingInt(map)];
     const per_inch = engine.geometry.limits.units_per_inch;

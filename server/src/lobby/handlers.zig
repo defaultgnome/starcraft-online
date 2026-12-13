@@ -108,35 +108,43 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const user_id = try app.requireUser(ex);
     const table_id = try ex.paramId("id");
     const request = try ex.body(api.TableCreate);
-    try checkSeated(app, ex, table_id, user_id, request.settings);
+    const verdicts = try seatedVerdicts(app, ex, table_id, user_id, request.settings);
     const change = channel.applied(app, ex.arena, .{ .update = .{
         .table_id = table_id,
         .user_id = user_id,
         .request = request,
+        .verdicts = verdicts,
     } }) catch |err| return refuse(ex, err);
     try ex.ok(change.table.?);
 }
 
-/// The lists already seated must fit the table's new limits and map (R-011). A table that is gone
-/// is for the lobby to refuse.
-fn checkSeated(
+/// Whether each seated list fits the new limits and map (R-011), when either changes; the lobby
+/// unseats the ones that do not. Empty for a table that is gone, for the lobby to refuse.
+fn seatedVerdicts(
     app: *App,
     ex: *Exchange,
     table_id: api.TableId,
     user_id: api.UserId,
     settings: api.TableSettings,
-) !void {
-    const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return;
+) ![]const Lobby.Verdict {
+    const table = try app.lobby.get(ex.arena, table_id, user_id) orelse return &.{};
+    const old = table.settings;
+    if (std.meta.eql(old.limits, settings.limits) and old.map == settings.map) return &.{};
+    var verdicts: std.ArrayList(Lobby.Verdict) = .empty;
     for (table.seats) |maybe| {
         const taken = maybe orelse continue;
         const summary = taken.list orelse continue;
         // A list deleted since is for the game start to refuse.
         const found = try owned.find(&app.store, ex.arena, taken.user.id, summary.id);
         const list = found orelse continue;
-        if (!try rules.fitsTable(ex.arena, list, settings.limits, settings.map)) {
-            return refuse(ex, error.ListMismatch);
-        }
+        const fits = try rules.fitsTable(ex.arena, list, settings.limits, settings.map);
+        try verdicts.append(ex.arena, .{
+            .user_id = taken.user.id,
+            .list_id = summary.id,
+            .fits = fits,
+        });
     }
+    return verdicts.items;
 }
 
 pub fn join(app: *App, ex: *Exchange) anyerror!void {

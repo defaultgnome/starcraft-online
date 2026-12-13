@@ -201,6 +201,21 @@ test "Skirmish cards do not fit a Standard map; a list short of cards cannot sta
     try std.testing.expectError(error.ListIncomplete, incomplete);
 }
 
+test "a Custom table refuses Mission Cards that are not the map's scale" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Standard Deployment Cards match the map; the Skirmish Mission Cards do not (R-011).
+    const mixed = testList(
+        .khalai,
+        &test_units,
+        &.{ .supply_drop_skirmish, .frontlines_skirmish },
+        &.{ .typhoon, .gauntlet },
+    );
+    const limits: api.Limits = .{ .custom = .{ .minerals_max = 1000, .gas_max = 100 } };
+    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .seed, 1);
+    try std.testing.expectError(error.MapDoesNotFit, refused);
+}
+
 test "the engine seed is the first 8 bytes, little-endian" {
     const blob = [_]u8{ 1, 2, 0, 0, 0, 0, 0, 0, 9 };
     try std.testing.expectEqual(@as(u64, 0x0201), try engineSeed(&blob));
