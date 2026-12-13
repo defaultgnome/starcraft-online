@@ -13,7 +13,8 @@ export const waiting: Answer<never> = { kind: "waiting" };
 
 export function createRules(present: () => EditorState) {
   const [engine, setEngine] = createSignal<Engine | null>(null);
-  const [engine_error, setEngineError] = createSignal<string | null>(null);
+  // The first load clears it while the page is still being set up, an owned scope.
+  const [engine_error, setEngineError] = createSignal<string | null>(null, { ownedWrite: true });
 
   const retry = () => {
     setEngineError(null);
