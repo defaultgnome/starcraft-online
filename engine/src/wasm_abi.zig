@@ -114,6 +114,14 @@ pub const MoveReachInput = struct {
     reach: query.Reach,
 };
 
+/// `followerReach`: a move, the Models put down, and the Follower asked about.
+pub const FollowerReachInput = struct {
+    view: GameView,
+    move: query.Move,
+    placed: []const preview.HandPlaced,
+    model: ids.ModelIndex,
+};
+
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
 pub const UnitPairInput = struct {
     view: GameView,
@@ -251,6 +259,13 @@ pub const queries = .{
     \\`WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+    \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    },
+    .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
+    \\Where a Follower may be set In Coherency range after a legal move: JSON
+    \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
+    \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
+    \\judged (`previewMove`'s `followers_check` reports them).
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the

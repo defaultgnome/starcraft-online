@@ -173,6 +173,38 @@ test "previewMove snaps an illegal end to the nearest legal one" {
     try expectContains(call, view_json, charge, "\"snapped\":{");
 }
 
+test "moveReach with no Leading Model named shades where any Model could lead to" {
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":null,"distance":50}
+    , "{\"ok\":{\"first\":{\"x\":525,\"y\":950},\"step\":25,\"columns\":10,\"rows\":5," ++
+        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\"}}");
+}
+
+test "followerReach shades where a Follower may be set In Coherency" {
+    const input = "{\"view\":" ++ view_json ++
+        ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}," ++
+        "\"placed\":[],\"model\":1}";
+    const buffer = try abi.queryJson("followerReach")(gpa, input);
+    defer gpa.free(buffer);
+    const Result = struct { ok: engine.query.Shading };
+    const json = buffer[abi.result_header_len..];
+    const parsed = try std.json.parseFromSlice(Result, gpa, json, .{});
+    defer parsed.deinit();
+    const shading = parsed.value.ok;
+    // Beside the Leading Model's end; on it; and 4 inches off, past the Coherency distance.
+    try std.testing.expectEqual('#', cellAt(shading, 550, 1400));
+    try std.testing.expectEqual('.', cellAt(shading, 700, 1400));
+    try std.testing.expectEqual(null, cellAt(shading, 1100, 1400));
+}
+
+fn cellAt(shading: engine.query.Shading, x: i32, y: i32) ?u8 {
+    const step: i32 = @intCast(shading.step);
+    const column = @divExact(x - shading.first.x, step);
+    const row = @divExact(y - shading.first.y, step);
+    if (column < 0 or column >= shading.columns or row < 0 or row >= shading.rows) return null;
+    return shading.cells[@intCast(row * @as(i32, @intCast(shading.columns)) + column)];
+}
+
 test "visibleModels lists what each observer sees" {
     // The wall hides the enemy from both marines of Unit 1, which see each other.
     try expectContains(abi.visibleModelsJson, view_json,

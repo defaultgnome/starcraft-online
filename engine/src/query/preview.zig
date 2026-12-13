@@ -187,7 +187,7 @@ fn covered(spots: []const Spot, placed: []const HandPlaced) bool {
     return placed.len > 0;
 }
 
-fn handOf(placed: []const HandPlaced, model: ids.ModelIndex) ?HandPlaced {
+pub fn handOf(placed: []const HandPlaced, model: ids.ModelIndex) ?HandPlaced {
     for (placed) |hand| {
         if (hand.model == model) return hand;
     }
