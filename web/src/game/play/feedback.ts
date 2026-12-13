@@ -44,6 +44,8 @@ export interface FeedbackOptions {
   now_ms: () => number;
   /** Whose activation is "Your activation"; `null` for a spectator. */
   seat: () => number | null;
+  /** Something covers the board: what happens meanwhile is told once it has gone. */
+  held?: () => boolean;
 }
 
 export interface FeedLine {
@@ -73,18 +75,14 @@ export function createFeedback(options: FeedbackOptions) {
     waiting = [];
     return untrack(() => arrivalOf(options, view, events, previous?.view));
   });
-  createEffect(
-    () => arrival(),
-    ({ events, telling, settings }) => {
-      if (events.length === 0) return;
-      dice.add(events, settings);
-      feed.add(linesWith([], events, telling));
-      const seat = options.seat();
-      const { view, content, names } = telling;
-      const { effects, game_speed_percent } = settings.video;
-      banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
-    },
-  );
+  const forgetUntold = tellWhenUncovered(options, arrival, ({ events, telling, settings }) => {
+    dice.add(events, settings);
+    feed.add(linesWith([], events, telling));
+    const seat = options.seat();
+    const { view, content, names } = telling;
+    const { effects, game_speed_percent } = settings.video;
+    banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
+  });
   return {
     received(events: Event[]) {
       waiting = [...waiting, ...events];
@@ -92,6 +90,7 @@ export function createFeedback(options: FeedbackOptions) {
     /** Forgets what was told: a replay that steps back or jumps. */
     clear() {
       waiting = [];
+      forgetUntold();
       dice.clear();
       feed.clear();
       banners.clear();
@@ -107,6 +106,30 @@ export function createFeedback(options: FeedbackOptions) {
     feed: feed.lines,
     fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
+  };
+}
+
+/** Tells each arrival, or keeps it while `held`. Returns a function that forgets the kept. */
+function tellWhenUncovered(
+  options: FeedbackOptions,
+  arrival: () => Arrival,
+  tell: (one: Arrival) => void,
+): () => void {
+  // Bounded by the score review: the room takes no further command while it is open.
+  let kept: Arrival[] = [];
+  let seen: Arrival | undefined;
+  createEffect(
+    () => [arrival(), options.held?.() === true] as const,
+    ([next, held]) => {
+      if (next !== seen && next.events.length > 0) kept.push(next);
+      seen = next;
+      if (held) return;
+      for (const one of kept) tell(one);
+      kept = [];
+    },
+  );
+  return () => {
+    kept = [];
   };
 }
 

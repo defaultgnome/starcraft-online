@@ -61,9 +61,10 @@ pub fn command(
 }
 
 /// What a seated player asks of the room itself, not of the engine.
-pub const Agreement = union(enum) { play_on, save: envelope.ClientMessage.Save };
+pub const Agreement = union(enum) { play_on, save: envelope.ClientMessage.Save, review_ok };
 
-/// This player agrees: to play on after a loss on time, or to save the game.
+/// This player agrees: to play on after a loss on time, to save the game, or to end the score
+/// review.
 pub fn agree(
     app: anytype,
     arena: Allocator,
@@ -90,7 +91,7 @@ pub fn agree(
     if (refusal) |reason| reject(app, arena, socket, game_id, 0, reason);
 }
 
-/// Records clocks that ran out, and lets idle rooms go.
+/// Records clocks and score reviews that ran out, and lets idle rooms go.
 pub fn tick(app: anytype, arena: Allocator, now_ms: i64) void {
     var buffer: [RoomHost.rooms_max]api.GameId = undefined;
     for (app.rooms.loadedIds(&buffer)) |game_id| {
@@ -416,6 +417,7 @@ const AgreeStep = struct {
         const taken = switch (step.agreement) {
             .play_on => room.playOn(now_s, step.user_id),
             .save => |ask| room.save(now_s, step.user_id, ask),
+            .review_ok => room.reviewOk(now_s, step.user_id),
         };
         step.refusal.* = taken catch |err| {
             log.warn("game {d}: {t} was lost: {t}", .{ step.game_id, step.agreement, err });
@@ -443,15 +445,15 @@ const TickStep = struct {
 
     pub fn run(step: TickStep, arena: Allocator, seq: u32) !?Same {
         const room = step.rooms.locate(step.game_id) orelse return null;
-        const flagged = room.tick(step.now_ms, seconds(step.now_ms)) catch |err| {
-            log.warn("game {d}: a lost clock was not recorded: {t}", .{ step.game_id, err });
+        const changed = room.tick(step.now_ms, seconds(step.now_ms)) catch |err| {
+            log.warn("game {d}: the room change was not recorded: {t}", .{ step.game_id, err });
             step.failed.* = true;
             return null;
         };
-        if (!flagged) return null;
+        if (!changed) return null;
         return roomChanged(arena, room, seq, step.now_ms) catch |err| {
             room.dead = true;
-            log.warn("game {d}: a lost clock was not announced: {t}", .{ step.game_id, err });
+            log.warn("game {d}: the room change was not announced: {t}", .{ step.game_id, err });
             step.failed.* = true;
             return null;
         };
