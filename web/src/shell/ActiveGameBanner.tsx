@@ -1,10 +1,12 @@
-// "Back to your game": the way into the live game from any other page.
+// "Back to your game" / "Back to your table": the way back from other pages.
 import { useLocation } from "@solidjs/router";
 import { createEffect, Show } from "solid-js";
 import { useActiveGame, useGameInfo } from "../data/queries";
 import { useSession } from "../data/session";
 import { paths } from "../router";
 import { activeGameNotice, activeGameToOffer } from "./active-game";
+import { offersTableOn } from "./my-table";
+import { useMyTable } from "./use-my-table";
 
 export function ActiveGameBanner() {
   const location = useLocation();
@@ -26,13 +28,37 @@ export function ActiveGameBanner() {
   return <Show when={game()}>{(id) => <Notice game_id={id()} />}</Show>;
 }
 
+export function TableBanner() {
+  const location = useLocation();
+  const table = useMyTable();
+  return (
+    <Show when={offersTableOn(location.pathname) && table()}>
+      <BackBanner
+        notice="You are at a table."
+        href={paths.play.table()}
+        action="Back to your table"
+      />
+    </Show>
+  );
+}
+
 function Notice(props: { game_id: number }) {
   const info = useGameInfo(() => props.game_id);
   return (
+    <BackBanner
+      notice={activeGameNotice(info.data?.status)}
+      href={paths.game(props.game_id)()}
+      action="Back to your game"
+    />
+  );
+}
+
+function BackBanner(props: { notice: string; href: string; action: string }) {
+  return (
     <p class="st-ok bg-bg1 border-eok border-b py-2 text-center text-sm">
-      {activeGameNotice(info.data?.status)}{" "}
-      <a class="font-semibold underline" href={paths.game(props.game_id)}>
-        Back to your game
+      {props.notice}{" "}
+      <a class="font-semibold underline" href={props.href}>
+        {props.action}
       </a>
     </p>
   );

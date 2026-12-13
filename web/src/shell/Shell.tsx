@@ -20,7 +20,7 @@ import { paths } from "../router";
 import { ErrorState, Spinner } from "../ui/states";
 import { SvgDefs } from "../ui/SvgDefs";
 import { Toaster } from "../ui/Toaster";
-import { ActiveGameBanner } from "./ActiveGameBanner";
+import { ActiveGameBanner, TableBanner } from "./ActiveGameBanner";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { useFavicon } from "./favicon";
 import { enteredGame, markEntered, shouldEnterGame } from "./enter-game";
@@ -61,6 +61,7 @@ export function Shell(props: { children: JSX.Element }) {
       <ConnectionBanner />
       <Show when={!guard.waiting()}>
         <ActiveGameBanner />
+        <TableBanner />
       </Show>
       <Switch fallback={<Page>{props.children}</Page>}>
         <Match when={guard.failed()}>

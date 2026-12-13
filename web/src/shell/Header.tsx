@@ -8,6 +8,7 @@ import { IconButton } from "../ui/IconButton";
 import { Logo } from "../ui/Logo";
 import { AccountMenu, account_menu_id } from "./AccountMenu";
 import { sectionOf } from "./guard";
+import { usePlayTabHref } from "./use-my-table";
 
 const links = [
   { section: "play", label: "Play", href: () => paths.play() },
@@ -61,12 +62,13 @@ export function Header() {
 
 function Nav() {
   const location = useLocation();
+  const playHref = usePlayTabHref();
   return (
     <nav class="nav" aria-label="Main">
       <For each={links}>
         {(link) => (
           <a
-            href={link.href()}
+            href={link.section === "play" ? playHref() : link.href()}
             aria-current={sectionOf(location.pathname) === link.section ? "page" : undefined}
             class={{ on: sectionOf(location.pathname) === link.section }}
           >
