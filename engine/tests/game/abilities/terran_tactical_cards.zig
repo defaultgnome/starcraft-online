@@ -588,3 +588,60 @@ test "Go! Go! Go!: the active Biological Unit performs a 2 inch Move action" {
     try expectEqual(at(1200, 1000), s.unitOf(marines).models[0].position);
     try expectEqual(null, s.unitOf(marines).activated_in);
 }
+
+fn cellAt(shading: engine.query.Shading, x: i32, y: i32) u8 {
+    const step: i32 = @intCast(shading.step);
+    const column: usize = @intCast(@divExact(x - shading.first.x, step));
+    const row: usize = @intCast(@divExact(y - shading.first.y, step));
+    return shading.cells[row * shading.columns + column];
+}
+
+test "Ready for Dust-Off: the points it may be aimed at are shaded" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    s.sizeTokens(token_radius);
+    try begin(&s, 0);
+    try s.deal(0, &.{dropship});
+    const holder = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2500)} });
+    const shading = try engine.query.pointTargets(s.arena.allocator(), s.view(), .{
+        .unit = holder,
+        .owner = .{ .card = 0 },
+        .ability = .ready_for_dust_off,
+    });
+    try expectEqual('#', cellAt(shading, 1500, 1500));
+    // Within 10" of the enemy, and where the token would hang over the table's edge.
+    try expectEqual('.', cellAt(shading, 3500, 2500));
+    try expectEqual('.', cellAt(shading, shading.first.x, 1500));
+}
+
+test "freeEdges: no Entry Edge stretch, and none denied to the player" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    try begin(&s, 1);
+    const arena = s.arena.allocator();
+    const all = try engine.query.freeEdges(arena, s.view(), 0);
+    try expect(hasEdge(all, .left, 0, 3600));
+    try expect(!hasEdge(all, .top, 0, 5400));
+    try expect(hasEdge(all, .top, 1800, 3600));
+    try s.apply(.{ .edge_denied = .{ .player = 0, .side = .left, .from = 0, .to = 3600 } });
+    const left = try engine.query.freeEdges(arena, s.view(), 0);
+    try expect(!hasEdge(left, .left, 0, 3600));
+    try std.testing.expectError(
+        error.PlayerOutOfRange,
+        engine.query.freeEdges(arena, s.view(), 2),
+    );
+}
+
+fn hasEdge(
+    edges: []const engine.query.FreeEdge,
+    side: data.DeploymentCard.Side,
+    from: i32,
+    to: i32,
+) bool {
+    const wanted: engine.EdgeRef = .{ .side = side, .from = from, .to = to };
+    for (edges) |free| {
+        if (std.meta.eql(free.edge, wanted)) return true;
+    }
+    return false;
+}

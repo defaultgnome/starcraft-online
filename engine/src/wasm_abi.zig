@@ -123,6 +123,12 @@ pub const FollowerReachInput = struct {
     model: ids.ModelIndex,
 };
 
+/// `pointTargets`: an ability aimed at a point.
+pub const PointTargetsInput = struct {
+    view: GameView,
+    aim: query.PointAim,
+};
+
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
 pub const UnitPairInput = struct {
     view: GameView,
@@ -274,6 +280,15 @@ pub const queries = .{
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
     \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
     \\judged (`previewMove`'s `followers_check` reports them).
+    },
+    .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
+    \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
+    \\`WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
+    \\`aim.targets` and that point; an ability that takes several shades only the last.
+    },
+    .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
+    \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
+    \\edge that are no Entry Edge and not denied to `player`.
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the

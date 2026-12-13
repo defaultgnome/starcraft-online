@@ -23,7 +23,13 @@ const Point = geometry.Point;
 
 const units_per_inch = geometry.limits.units_per_inch;
 
-pub const Error = scene.Error;
+pub const Error = scene.Error || error{PlayerOutOfRange};
+
+/// A stretch of table edge a Unit may still arrive over, and where it lies.
+pub const FreeEdge = struct {
+    edge: EdgeRef,
+    line: geometry.Segment,
+};
 
 /// One way a Unit in Reserves may Deploy.
 pub const DeployWay = struct {
@@ -92,6 +98,23 @@ pub fn deployWaysOf(reader: *const Reader, unit_id: ids.UnitId) Error![]const De
         try offer(reader, unit, .{ .unit = other.id }, &ways);
     }
     return ways.items;
+}
+
+/// The stretches of table edge that are no player's Entry Edge and not denied to `player`.
+pub fn freeEdges(
+    arena: Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+) Error![]const FreeEdge {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    if (player >= ids.player_count) return error.PlayerOutOfRange;
+    const free = try freeStretches(arena, view, player);
+    const found = try arena.alloc(FreeEdge, free.len);
+    for (found, free) |*each, edge| {
+        each.* = .{ .edge = edge, .line = arrival.stretchOf(view, edge) };
+    }
+    return found;
 }
 
 /// A Unit in Reserves going to `to` by `via`. Nothing is checked of the spot but its distance.
