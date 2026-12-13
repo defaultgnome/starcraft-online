@@ -1,8 +1,9 @@
 // What the player does on the board to an open pick: drag, tap, turn, change of path kind.
 import type { Model, Point } from "../../gen/engine";
 import { baseReach } from "../board/base-shape";
+import { judgedEnd } from "../board/board-queries";
 import type { LeadingModelDrag } from "../board/board-state";
-import { stuckAt } from "./path-answer";
+import { moveOf, stuckAt } from "./path-answer";
 import { putDown, snapFollower, tapPlace } from "./path-place";
 import { onMap } from "./path-shape";
 import type { PathPick, PathStage } from "./path-stage";
@@ -65,13 +66,32 @@ export function createPathGestures(stage: PathStage) {
       stage.reach();
       return true;
     }
-    if (near !== null && !pick.chosen) pick.leader = near.model;
+    const to = onMap(options.view(), world);
+    if (near !== null && !pick.chosen) {
+      pick.leader = reachingModel(stage, pick, own, to) ?? near.model;
+    }
     pick.focus = null;
-    stage.stageEnd(onMap(options.view(), world), { commit: true });
+    stage.stageEnd(to, { commit: true });
     return true;
   };
 
   return { start, drag, tapEnd };
+}
+
+/** The Model nearest `to` that can end on it: the reach shaded was every Model's. */
+function reachingModel(
+  { options }: PathStage,
+  pick: PathPick,
+  models: Model[],
+  to: Point,
+): number | undefined {
+  const away = ({ position }: Model) => Math.hypot(to.x - position.x, to.y - position.y);
+  const nearest = [...models.entries()].sort(([, a], [, b]) => away(a) - away(b));
+  return nearest.find(([leader]) => {
+    const move = moveOf({ ...pick, leader }, to);
+    const found = judgedEnd(options.engine(), options.view(), move);
+    return found.legal && found.to.x === to.x && found.to.y === to.y;
+  })?.[0];
 }
 
 /** The Model nearest `world`, and whether `world` is on it. */

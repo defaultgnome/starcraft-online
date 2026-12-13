@@ -1,4 +1,4 @@
-// Where a path's Models go: whole units on the map, Keep shape, and the ghost a tap points at.
+// Where a path's Models go: whole units on the map, and Keep shape.
 import type { GameView, Point } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
 

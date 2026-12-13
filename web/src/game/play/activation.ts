@@ -5,6 +5,7 @@ import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engi
 import { byId } from "../../data/ids";
 import { selectableUnits } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
+import { modelAt } from "../board/hit";
 import {
   type AbilitySource,
   createAbilityPick,
@@ -292,6 +293,15 @@ function createPicks(options: ActivationOptions) {
       resetPlaced: path.reset,
       handed: path.handed,
       autoCoherency: path.autoCoherency,
+      committed: path.committed,
+      /**
+       * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
+       * move's: only a tap on the Base leaves it.
+       */
+      slipped: (unit: number, world: Point) =>
+        path.committed() &&
+        !path.owns(unit) &&
+        modelAt(options.view().units, world, 0)?.unit !== unit,
       /** A tap on a Model of the Unit whose path is open is the path's. */
       tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
       aimed: ability.shown,

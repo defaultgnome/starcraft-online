@@ -19,7 +19,7 @@ import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
-import { ability_problem_words, problem_words } from "./action-words";
+import { ability_problem_words, problem_words, isPath } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
 import { casualtyMenu } from "./casualties";
 import { createChargeMemory, type Declared } from "./charge-memory";
@@ -31,8 +31,8 @@ import { previewedCard } from "./prompt";
 import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 
-/** Rules 2.4: the standard Coherency distance, 1/100 inch. It only sizes the ring. */
-const coherency_distance_world = 300;
+/** World units: the widest Coherency a Unit has (Squadron), for the ring to clear. */
+const coherency_clear_world = 400;
 
 export interface PlayOptions {
   view: () => GameView;
@@ -238,6 +238,8 @@ function pathControlsOf(
     setFormation: activation.setFormation,
     resetPlaced: activation.resetPlaced,
     autoCoherency: () => void activation.autoCoherency(),
+    /** The Leading Model is down, so Auto coherency has something to do. */
+    committed: () => staged() !== null && activation.committed(),
     endGhost: () => endGhostOf(options.view(), staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
@@ -252,12 +254,20 @@ function pathControlsOf(
 
 /** Where a staged move ends, for the ring to go round, clear of where the others may go. */
 function endGhostOf(view: GameView, staged: Staged | null) {
-  if (staged === null || !isPathStaged(staged)) return null;
-  const models = byId(view.units, staged.unit)?.models ?? [];
-  const base = models[staged.leader]?.base;
+  const path = staged === null ? null : pathOfStaged(staged);
+  if (path === null) return null;
+  const models = byId(view.units, path.unit)?.models ?? [];
+  const base = models[path.leader]?.base;
   if (base === undefined) return null;
-  const clear = models.length > 1 ? coherency_distance_world : 0;
-  return { at: staged.to, base, clear };
+  const clear = models.length > 1 ? coherency_clear_world : 0;
+  return { at: path.to, base, clear };
+}
+
+/** Who goes where: a staged path's own, or the one a staged ability moves. */
+function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point } | null {
+  if (isPathStaged(staged)) return staged;
+  if (staged.kind !== "use_ability" || staged.path === null) return null;
+  return { unit: staged.unit, leader: staged.path.leader, to: staged.path.to };
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
@@ -525,7 +535,7 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
       const unit = mover ?? options.board.selected();
       const name = unitName(options.content(), options.view(), unit);
       const kind = staged()?.kind;
-      const choice = !failed && (kind === "move" || kind === "run" || kind === "disengage");
+      const choice = !failed && kind !== undefined && isPath(kind);
       setWarning({ unit: name, count: lost.length, failed, choice });
     },
     accept() {
@@ -637,6 +647,7 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
   if (unit !== null && activation.tapOwn(unit, world)) return;
+  if (unit !== null && activation.slipped(unit, world)) return void activation.tapEnd(world);
   if (unit === null && activation.tapEnd(world)) return;
   if (unit === null || unit !== selected) activation.select(unit);
 }

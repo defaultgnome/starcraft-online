@@ -33,7 +33,7 @@ export function FormationControls(props: { play: Play }) {
           onClick={() => props.play.resetPlaced()}
         />
       </div>
-      <Show when={moving() && props.play.staged() !== null}>
+      <Show when={moving() && props.play.committed()}>
         <Button size="small" color="secondary" onClick={() => props.play.autoCoherency()}>
           Auto coherency
         </Button>

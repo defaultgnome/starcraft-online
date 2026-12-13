@@ -81,6 +81,8 @@ const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
   lost?: number[];
+  /** The Model the engine refuses as the Leading Model. */
+  cannotLead?: number;
   /** What Auto coherency answers; true by default. */
   fits?: boolean;
   handProblem?: "end_illegal" | "not_in_coherency";
@@ -130,7 +132,11 @@ function setup(options: Setup = {}) {
     }),
     previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
       ok: {
-        check: { problem: null, path: [], length: 540 },
+        check: {
+          problem: _move.leader === options.cannotLead ? "path_too_long" : null,
+          path: [],
+          length: 540,
+        },
         spots: [{ model: 1, at: null, in_coherency: false }],
         followers_check: placed.some((hand) => hand.model === 1) ? { problem: null } : null,
       },
@@ -359,8 +365,8 @@ describe("activation", () => {
     act(() => play.tap(null, { x: 1000, y: 900 }));
     act(() => play.tap(null, { x: 900, y: 1000 }));
     expect(play.staged()).toMatchObject({ leader: 1, to: { x: 900, y: 900 } });
-    // A tap on a placed Model selects it, and the next tap moves it.
-    act(() => play.tap(null, { x: 1000, y: 900 }));
+    // A tap just off a placed Model still selects it, and the next tap moves it.
+    act(() => play.tap(null, { x: 1080, y: 900 }));
     act(() => play.tap(null, { x: 800, y: 900 }));
     expect(sent).toEqual([]);
     const at = [
@@ -380,6 +386,28 @@ describe("activation", () => {
         },
       },
     ]);
+    dispose();
+  });
+
+  it("keeps the move when a tap is only in another Unit's slop, and leaves on its Base", () => {
+    const { play, board, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.drag(drag(600)));
+    act(() => play.tap(2, { x: 1000, y: 900 }));
+    expect(play.action()).toBe("move");
+    expect(board.selected()).toBe(5);
+    act(() => play.tap(2, { x: 900, y: 900 }));
+    expect(board.selected()).toBe(2);
+    dispose();
+  });
+
+  it("gives a tapped end to the nearest Model that can lead there", () => {
+    const { play, pick, act, dispose } = setup({ crew, cannotLead: 1 });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.tap(null, { x: 900, y: 900 }));
+    expect(play.staged()).toMatchObject({ leader: 2, to: { x: 900, y: 900 } });
     dispose();
   });
 
@@ -459,6 +487,8 @@ describe("activation", () => {
     act(() => board.setDraft(move));
     act(() => play.stage({ kind: "use_ability", ...priced, owner: { unit: 5 }, option: 0, path }));
     expect(play.preview().lost).toEqual([1]);
+    // The ring goes round where the ability's move ends (#75).
+    expect(play.endGhost()).toMatchObject({ at: to });
     act(play.confirm);
     const warned = { unit: "a Unit", count: 1, failed: false, choice: false };
     expect(play.warning()).toEqual(warned);

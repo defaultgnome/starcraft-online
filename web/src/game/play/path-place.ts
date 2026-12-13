@@ -5,6 +5,7 @@ import type { GameView, Point, Shading } from "../../gen/engine";
 import { toast } from "../../ui/toast";
 import { baseReach } from "../board/base-shape";
 import type { FollowerAim } from "../board/board-queries";
+import { tap_slop_world } from "../board/hit";
 import { moveOf } from "./path-answer";
 import { offsetBy, onMap } from "./path-shape";
 import type { PathPick, PathStage } from "./path-stage";
@@ -103,16 +104,21 @@ export function autoCoherency(stage: PathStage): boolean {
   return found.ok.in_coherency;
 }
 
-/** The Model of the pick whose ghost `world` is on. */
+/** The Model of the pick whose ghost is nearest `world`, within a tap's slop of its Base. */
 function ghostAt(stage: PathStage, pick: PathPick, world: Point): number | null {
   const models = byId(stage.options.view().units, pick.unit)?.models ?? [];
+  let best: number | null = null;
+  let nearest = Number.POSITIVE_INFINITY;
   for (const [index, { base }] of models.entries()) {
     const at = index === pick.leader ? pick.end : followerGhost(stage, pick, index);
-    if (at !== null && Math.hypot(world.x - at.x, world.y - at.y) <= baseReach(base)) {
-      return index;
+    if (at === null) continue;
+    const away = Math.hypot(world.x - at.x, world.y - at.y);
+    if (away <= baseReach(base) + tap_slop_world && away < nearest) {
+      best = index;
+      nearest = away;
     }
   }
-  return null;
+  return best;
 }
 
 // Where a Follower is drawn: where it was put, else where the engine would set it (a Charge).

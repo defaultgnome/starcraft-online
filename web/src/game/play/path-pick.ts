@@ -41,6 +41,8 @@ export function createPathPick(options: PathPickOptions) {
     autoCoherency: () => autoCoherency(stage),
     /** A Model of the Unit whose path is open was tapped. */
     owns: (unit: number) => stage.current()?.unit === unit,
+    /** The Leading Model is down. Not a signal: read it after one that moves with it. */
+    committed: () => stage.current()?.committed === true,
     /** The Unit whose path is open, as a signal. */
     open: stage.open,
     formation,
