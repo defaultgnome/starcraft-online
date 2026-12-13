@@ -5,6 +5,7 @@ import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import {
+  drawCasualties,
   drawDeployPick,
   drawMarked,
   drawTemplate,
@@ -49,6 +50,9 @@ export function drawBoard(
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
+  if (scene.casualties !== null) {
+    drawCasualties(ctx, camera, palette, scene.view.units, scene.casualties);
+  }
   if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
   if (scene.spot !== null) drawSpot(ctx, camera, palette, scene.spot);
   for (const token of scene.ghosts) drawSpot(ctx, camera, palette, token);

@@ -172,6 +172,7 @@ function setup(
     setSpot: vi.fn(),
     setGhosts: vi.fn(),
     setAble: vi.fn(),
+    setCasualties: vi.fn(),
     setReadout: vi.fn(),
   };
   const sent: Command[] = [];

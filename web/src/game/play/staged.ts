@@ -81,7 +81,8 @@ export type Staged =
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
-  | { kind: "remove_casualties"; models: number[] }
+  // `next`: the Models that may go after `models`; while there is one, one more is owed.
+  | { kind: "remove_casualties"; models: number[]; next?: number[] }
   | StagedUse
   | {
       kind: "react";
@@ -122,7 +123,7 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
       };
     }
     case "remove_casualties":
-      if (!("casualties" in decision)) return null;
+      if (!("casualties" in decision) || staged.next?.length) return null;
       if (staged.models.length > decision.casualties.removable_max) return null;
       return { remove_casualties: { models: staged.models } };
     case "use_ability":
@@ -151,10 +152,9 @@ export function defaultStaged(decision: Decision): Staged | null {
   return null;
 }
 
-/** Whether `staged` is what the decision starts with, so nothing of the player's own is staged. */
-export function isDefault(staged: Staged | null, decision: Decision | null): boolean {
+/** Whether `staged` is what the decision started with, so nothing of the player's own is staged. */
+export function isDefault(staged: Staged | null, start: Staged | null): boolean {
   // ponytail: JSON compare; Staged is plain data.
-  const start = decision === null ? null : defaultStaged(decision);
   return JSON.stringify(staged) === JSON.stringify(start);
 }
 

@@ -43,6 +43,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "PointAim", .type = engine.query.PointAim },
     .{ .name = "PointTargetsInput", .type = engine.wasm_abi.PointTargetsInput },
     .{ .name = "FreeEdge", .type = engine.query.FreeEdge },
+    .{ .name = "CasualtyChoices", .type = engine.query.CasualtyChoices },
     .{ .name = "UnitPairInput", .type = engine.wasm_abi.UnitPairInput },
     .{ .name = "Measure", .type = engine.query.Measure },
     .{ .name = "UnitInput", .type = engine.wasm_abi.UnitInput },

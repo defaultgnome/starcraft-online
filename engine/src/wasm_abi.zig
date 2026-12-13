@@ -36,7 +36,7 @@ pub const ViewStore = @import("query/ViewStore.zig");
 pub const input_len_max = 1 << 20;
 
 const RunError = game.ApplyError || query.Error || map_preview.Error ||
-    error{ UnknownWeapon, UnknownView };
+    error{ UnknownWeapon, UnknownView, NoCasualtiesAsked, IllegalPick };
 
 /// Bytes before the JSON in a result buffer: the JSON's length.
 pub const result_header_len = 4;
@@ -182,6 +182,11 @@ pub const AvailableSupplyInput = struct {
     player: ids.PlayerId,
 };
 
+pub const CasualtyChoicesInput = struct {
+    view: GameView,
+    picked: []const ids.ModelIndex,
+};
+
 pub const HashViewInput = struct {
     view: GameView,
 };
@@ -291,6 +296,15 @@ pub const queries = .{
     .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
     \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
     \\edge that are no Entry Edge and not denied to `player`.
+    },
+    .{
+        .name = "casualtyChoices",
+        .Input = CasualtyChoicesInput,
+        .run = query.casualtyChoices,
+        .doc =
+        \\JSON `CasualtyChoicesInput` in, `WasmResult<CasualtyChoices>` out, under a casualties
+        \\Decision: `picked` with every forced pick after it, and what may be picked next.
+        ,
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
@@ -506,6 +520,8 @@ fn message(err: RunError) []const u8 {
         error.EdgesFull => "No more table edge can be denied.",
         error.UnitIdReused => "That Unit id has been used.",
         error.TokenIdReused => "That token id has been used.",
+        error.NoCasualtiesAsked => "No casualties are being picked.",
+        error.IllegalPick => "That Model cannot be removed now.",
         error.OutOfMemory => "The engine ran out of memory.",
     };
 }

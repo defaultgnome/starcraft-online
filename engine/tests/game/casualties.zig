@@ -358,3 +358,60 @@ test "a destroyed Unit's effects, statuses and tokens end; what it made on other
     try expectEqual(1, s.view().tokens.len);
     try expectEqual(1, s.view().tokens[0].id);
 }
+
+fn choices(s: *GameScenario, picked: []const engine.ModelIndex) !engine.query.CasualtyChoices {
+    return engine.query.casualtyChoices(s.arena.allocator(), s.view(), picked);
+}
+
+test "the Models that may be picked are told, and a pick the rules force is made (#79)" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const target = try s.unit(1, .marauder, 4, &.{});
+    const first = try s.unit(0, .marine, 1, &.{});
+    const second = try s.unit(0, .marine, 1, &.{});
+    try s.place(first, &.{at(1000, 1000)});
+    try s.place(second, &.{at(2000, 1000)});
+    try s.place(target, &.{ at(1800, 1000), at(1126, 1000), at(1000, 1126), at(1500, 1000) });
+    try s.startCasualties(anySource(target, 10));
+    // The one clear Model must go first; then one of the two touching the first Marine.
+    const opening = try choices(&s, &.{});
+    try expectEqualSlices(engine.ModelIndex, &.{3}, opening.order);
+    try expectEqualSlices(engine.ModelIndex, &.{ 1, 2 }, opening.next);
+    const done = try choices(&s, &.{ 3, 2 });
+    try expectEqualSlices(engine.ModelIndex, &.{ 3, 2 }, done.order);
+    try expectEqual(0, done.next.len);
+    try std.testing.expectError(error.IllegalPick, choices(&s, &.{0}));
+}
+
+test "only the Models the attacker could see may be picked (#79)" {
+    const wall: []const Point = &.{
+        at(1300, 1300), at(1340, 1300),
+        at(1340, 2500), at(1300, 2500),
+    };
+    var map = open_ground;
+    map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = wall }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const marine = try shooter(&s);
+    const target = try s.unit(1, .marauder, 3, &.{});
+    try s.place(target, &.{ at(1600, 1000), at(1600, 1900), at(1600, 800) });
+    try s.startCasualties(shot(target, marine, 6));
+    const opening = try choices(&s, &.{});
+    try expectEqual(0, opening.order.len);
+    try expectEqualSlices(engine.ModelIndex, &.{ 0, 2 }, opening.next);
+}
+
+test "a view asking casualties of a Unit it does not hold is refused, not trapped" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    var view = s.view().*;
+    view.decisions = &.{.{ .casualties = .{
+        .player = 1,
+        .unit = 99,
+        .removable_max = 1,
+        .default = &.{},
+        .eligible = 1,
+    } }};
+    const found_choices = engine.query.casualtyChoices(s.arena.allocator(), &view, &.{});
+    try std.testing.expectError(error.UnknownUnit, found_choices);
+}
