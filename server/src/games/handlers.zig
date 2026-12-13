@@ -4,9 +4,10 @@ const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const access = @import("access.zig");
+const replay_of = @import("replay.zig").replayOf;
 const rate_limit = @import("../auth/rate_limit.zig");
 
-const too_long_message = "This game is too long to export.";
+const too_long_message = "This game is too long to export or replay.";
 
 /// Read from the database, not the room.
 pub fn info(app: *App, ex: *Exchange) anyerror!void {
@@ -31,6 +32,18 @@ pub fn exportJson(app: *App, ex: *Exchange) anyerror!void {
     const id = try ex.paramId("id");
     const found = access.exportFinished(&app.store, ex.arena, id) catch |err| switch (err) {
         error.ExportTooLarge => return ex.fail(.unavailable, too_long_message, null),
+        else => return err,
+    } orelse return ex.fail(.not_found, "Not found.", null);
+    try ex.ok(found);
+}
+
+/// Signed in, like `info`: the screen needs the players' names from it anyway.
+pub fn replay(app: *App, ex: *Exchange) anyerror!void {
+    _ = try app.requireUser(ex);
+    const id = try ex.paramId("id");
+    const found = replay_of(&app.store, ex.arena, id) catch |err| switch (err) {
+        error.ExportTooLarge => return ex.fail(.unavailable, too_long_message, null),
+        error.Corrupt => return ex.fail(.unavailable, "This game can't be replayed.", null),
         else => return err,
     } orelse return ex.fail(.not_found, "Not found.", null);
     try ex.ok(found);

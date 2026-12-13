@@ -9,6 +9,7 @@ const Store = @import("../store/Store.zig");
 const games = @import("../store/games.zig");
 const game_log = @import("../store/game_log.zig");
 const Room = @import("Room.zig");
+const replayOf = @import("../games/replay.zig").replayOf;
 const Allocator = std.mem.Allocator;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -218,6 +219,49 @@ test "a concede ends the game with its result" {
     try expectEqual(api.GameStatus.finished, try fixture.status());
     const after = try fixture.send(room, 102, 2, .concede);
     try expectEqual(.result_recorded, after.rejected.room);
+}
+
+test "a finished game replays from its first Decision to its final view" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    for (0..5) |index| try expect(try fixture.play(room, 101, index) == .accepted);
+    // Still live.
+    try expectEqual(null, try replayOf(&fixture.store, arena, 1));
+    try expect(try fixture.send(room, 102, 1, .concede) == .accepted);
+
+    const found = (try replayOf(&fixture.store, arena, 1)).?;
+    try expectEqual(try fixture.rows(), found.steps.len);
+    try expectEqual(.draft, found.start.stage);
+    var view = found.start;
+    for (found.steps) |events| {
+        for (events) |event| try engine.apply(arena, &view, event);
+    }
+    try expectEqualStrings(
+        try engine.query.hashView(arena, &room.state.public),
+        try engine.query.hashView(arena, &view),
+    );
+}
+
+test "a Closed Lists replay starts with every Unit shown" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    try fixture.store.db.exec(
+        "UPDATE games SET setup_json = json_set(setup_json, '$.roster', 'closed')",
+    );
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expect(try fixture.play(room, 101, 0) == .accepted);
+    try expect(try fixture.send(room, 102, 1, .concede) == .accepted);
+
+    const found = (try replayOf(&fixture.store, arena, 1)).?;
+    try expectEqual(fixture.replay.setup.units.len, found.start.units.len);
+    for (found.start.players) |player| try expectEqual(null, player.reserves_hidden);
 }
 
 test "a clock at zero is a loss; both may play on untimed and the result stays" {

@@ -330,7 +330,12 @@ fn create(
         room.setup_arena.deinit();
         room.game_arena.deinit();
     }
-    try room.newGame(stored);
+    room.state = try game_setup.open(
+        room.setup_arena.allocator(),
+        room.game_arena.allocator(),
+        room.game_id,
+        stored,
+    );
     return room;
 }
 
@@ -355,26 +360,6 @@ fn takeOver(room: *Room, temporary: Allocator, stored: games.StoredGame) !void {
     room.save_offers = .{ 0, 0 };
     room.saved = false;
     room.clock.run(room.toAct());
-}
-
-fn newGame(room: *Room, stored: games.StoredGame) !void {
-    const text = stored.setup_json orelse return error.Corrupt;
-    const setup = std.json.parseFromSliceLeaky(
-        engine.Setup,
-        room.setup_arena.allocator(),
-        text,
-        .{ .allocate = .alloc_always },
-    ) catch return error.Corrupt;
-    const version = for (std.enums.values(engine.RulesVersion)) |version| {
-        if (std.mem.eql(u8, version.label(), stored.rules_version)) break version;
-    } else return error.Corrupt;
-    const seed = try game_setup.engineSeed(stored.seed);
-    const opened = engine.newGame(room.game_arena.allocator(), setup, version, seed) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        log.warn("game {d}: its stored Setup is refused: {t}", .{ room.game_id, err });
-        return error.Corrupt;
-    };
-    room.state = opened.state;
 }
 
 /// One stored row, with the same effect it had when written.

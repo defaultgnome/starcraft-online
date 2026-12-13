@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import type * as wire from "../gen/api";
+import type { Replay } from "../gen/engine";
 import { api } from "./client";
 import { ApiError } from "./errors";
 import { keys } from "./keys";
@@ -69,6 +70,18 @@ export function useGameInfo(game_id: () => number) {
     return {
       queryKey: keys.game(id),
       queryFn: () => api<wire.GameInfo>("GET", `/api/games/${id}`),
+    };
+  });
+}
+
+/** A finished game's first view and every action's events; it never changes. */
+export function useReplay(game_id: () => number) {
+  return useQuery(() => {
+    const id = game_id();
+    return {
+      queryKey: keys.replay(id),
+      queryFn: () => api<Replay>("GET", `/api/games/${id}/replay`),
+      staleTime: Number.POSITIVE_INFINITY,
     };
   });
 }

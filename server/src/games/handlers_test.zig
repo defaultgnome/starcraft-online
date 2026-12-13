@@ -98,6 +98,20 @@ test "an address that exports too often gets a 429; others and its sign-ins do n
     try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
 }
 
+test "a replay needs a sign-in and a finished game" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var mira = try Client.signUp(app, arena, "Mira");
+    _ = try Client.signUp(app, arena, "Vex");
+    try insertGame(app, "live", "7");
+    var nobody = Client.anonymous(app, arena);
+    try std.testing.expectEqual(401, (try nobody.get("/api/games/7/replay")).status);
+    try std.testing.expectEqual(404, (try mira.get("/api/games/7/replay")).status);
+}
+
 test "a signed-in user reads a game and finds their own live one" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
