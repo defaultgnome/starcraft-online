@@ -502,7 +502,18 @@ test "Ready for Dust-Off: at the End of the Round a Ground Unit Deploys at the i
     const marine = try s.unit(0, .marine, 1, &.{});
     const raven = try s.unit(0, .raven, 1, &.{});
     try awaitDustOff(&s);
-    const path: engine.LeaderPath = .{ .to = at(1500 + token_radius + radius, 1500) };
+    const indicator = s.view().tokens[0].id;
+    try expectEqual(indicator, s.view().decisionTop().?.ability_input.indicator.?);
+    // A spot away from the indicator is drawn up to its Base.
+    const arena = s.arena.allocator();
+    const drawn = try engine.query.checkDeploy(arena, s.view(), marine, at(1900, 1500), .{
+        .faction_indicator = .{ .token = indicator },
+    });
+    try expect(drawn.placed and drawn.within);
+    const contact_at = 1500 + token_radius + radius;
+    try expect(drawn.to.x >= contact_at and drawn.to.x <= contact_at + 2 and drawn.to.y == 1500);
+    // The Raven flies, but it is the ability's to refuse: the check only sets the Base down.
+    const path: engine.LeaderPath = .{ .to = drawn.to };
     const flying: engine.Command = .{ .ability_input = .{
         .targets = &.{.{ .unit = raven }},
         .path = path,

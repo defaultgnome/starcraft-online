@@ -300,7 +300,11 @@ fn mayDustOff(reader: *const Reader, occasion: abilities.Occasion) bool {
 
 fn dustOffOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
     if (!mayDustOff(&ctx.reader, occasion)) return;
-    try ctx.askInput(.{ .player = occasion.player, .kind = .generic }, dustOffInput);
+    try ctx.askInput(.{
+        .player = occasion.player,
+        .kind = .generic,
+        .indicator = indicatorOf(&ctx.reader, occasion.player),
+    }, dustOffInput);
 }
 
 /// The answer names the Unit and where its Leading Model goes, or declines. A refusal refuses

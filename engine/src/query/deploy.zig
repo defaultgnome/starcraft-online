@@ -154,6 +154,11 @@ pub fn checkDeployOf(
         .starts = &.{},
         .radius = base_size.baseOf(card).reach(),
     };
+    // An ability's answer, not a `deploy` command: `arrival` has no way of its own for it.
+    if (via == .faction_indicator) {
+        indicatorCheck(view, unit, via.faction_indicator.token, &check);
+        return check;
+    }
     var place: ?i32 = null;
     if (via != .entry_edge) switch (arrival.judge(reader, unit_id, via)) {
         // A way no longer open reaches nowhere.
@@ -207,6 +212,14 @@ fn add(
             try ways.append(reader.arena, way);
         },
     }
+}
+
+/// The Leading Model in base contact with the Faction Indicator, as near `to` as that allows.
+fn indicatorCheck(view: *const GameView, unit: *const Unit, id: u16, check: *DeployCheck) void {
+    const token = view.findToken(id) orelse return;
+    check.placed = true;
+    check.to = touching(token.circle, check.radius, check.to);
+    check.within = token.kind == .faction_indicator and token.owner == unit.owner;
 }
 
 /// A way that sets the Unit down within `distance` of an Entry Edge or a Unit.
@@ -277,21 +290,7 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
     var best: Point = to;
     var best_distance: i64 = std.math.maxInt(i64);
     for (anchor.models) |model| {
-        const centre = model.position;
-        // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
-        const apart: i64 = reader_file.circleOf(model).reach() + radius +
-            geometry.limits.base_contact_gap_max;
-        const east: i64 = to.x - centre.x;
-        const south: i64 = to.y - centre.y;
-        // The length in thousandths: a rounded one would set the point outside contact.
-        const squared: u64 = @intCast(east * east + south * south);
-        const length: i64 = geometry.int_math.isqrt(squared * 1_000_000);
-        const dx = if (length == 0) apart else @divTrunc(east * apart * 1000, length);
-        const dy = if (length == 0) 0 else @divTrunc(south * apart * 1000, length);
-        const at: Point = .{
-            .x = centre.x + @as(i32, @intCast(dx)),
-            .y = centre.y + @as(i32, @intCast(dy)),
-        };
+        const at = touching(reader_file.circleOf(model), radius, to);
         if (overlapsAny(anchor, .{ .centre = at, .radius = radius })) continue;
         const distance = geometry.int_math.distanceSquared(at, to);
         if (distance < best_distance) {
@@ -300,6 +299,24 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
         }
     }
     return best;
+}
+
+/// The centre of a Base of `radius` touching `circle` on the side nearest `to`.
+fn touching(circle: geometry.Circle, radius: i32, to: Point) Point {
+    const centre = circle.centre;
+    // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
+    const apart: i64 = circle.reach() + radius + geometry.limits.base_contact_gap_max;
+    const east: i64 = to.x - centre.x;
+    const south: i64 = to.y - centre.y;
+    // The length in thousandths: a rounded one would set the point outside contact.
+    const squared: u64 = @intCast(east * east + south * south);
+    const length: i64 = geometry.int_math.isqrt(squared * 1_000_000);
+    const dx = if (length == 0) apart else @divTrunc(east * apart * 1000, length);
+    const dy = if (length == 0) 0 else @divTrunc(south * apart * 1000, length);
+    return .{
+        .x = centre.x + @as(i32, @intCast(dx)),
+        .y = centre.y + @as(i32, @intCast(dy)),
+    };
 }
 
 fn overlapsAny(anchor: *const Unit, circle: geometry.Circle) bool {

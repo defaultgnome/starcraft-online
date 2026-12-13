@@ -58,6 +58,9 @@ pub const Decision = union(enum) {
         owner: AbilityOwner,
         ability: data.AbilityId,
         kind: InputKind,
+        /// Set: the answer Deploys a Unit from Reserves at this Faction Indicator, naming the
+        /// Unit and the Leading Model's spot.
+        indicator: ?u16 = null,
     };
 
     pub const InputKind = enum {

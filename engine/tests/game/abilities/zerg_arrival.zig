@@ -215,6 +215,7 @@ test "Ventral Sacs: a Ground Unit deploys at the Faction Indicator at the End of
     const roach = try s.unit(0, .roach, 1, &.{});
     const raven = try s.unit(0, .raven, 1, &.{});
     try sacsAsked(&s);
+    try expectEqual(0, s.view().decisionTop().?.ability_input.indicator.?);
     const beside = at(spot.x + token_radius + radiusOf(.roach), spot.y);
     const flying = try answer(&s, .{
         .targets = &.{.{ .unit = raven }},
