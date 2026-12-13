@@ -70,12 +70,17 @@ pub const pylon_warp_in: Ability = .{
     .takes_path = true,
     // Judged only when used: the Pylon is a new Unit.
     .path_rule = .morph,
+    .futile = pylonStanding,
     .check = pylonCheck,
     .resolve = pylonResolve,
 };
 
 fn pylonCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return set_structure.check(reader, use, .pylon);
+}
+
+fn pylonStanding(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.standing(reader, use, .pylon);
 }
 
 fn pylonResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {

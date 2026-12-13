@@ -35,6 +35,8 @@ pub const leg_enhancements: Ability = .{
     .open_aim = true,
     .takes_path = true,
     .path_rule = .{ .move = leg_enhancements_distance },
+    // A Move refuses an Engaged Unit wherever it goes.
+    .futile = aim.unengaged,
     .check = legEnhancementsCheck,
     .resolve = legEnhancementsResolve,
 };

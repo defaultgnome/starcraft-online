@@ -192,3 +192,18 @@ test "Leg Enhancements: this Unit performs a 2 inch Move action" {
     try expect(try s.command(0, sent) == .accepted);
     try expectEqual(at(1200, 1000), s.unitOf(zealot).models[0].position);
 }
+
+test "Leg Enhancements is not offered to an Engaged Unit, which could not Move" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const zealot = try s.put(0, .zealot, .{
+        .at = &.{at(1000, 1000)},
+        .upgrades = &.{.leg_enhancements},
+    });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
+    try s.deal(0, kit_cards);
+    try s.activation(.movement, 0);
+
+    const listed = try engine.query.usableAbilities(s.arena.allocator(), s.view(), zealot);
+    for (listed) |option| try expect(option.ability != .leg_enhancements);
+}
