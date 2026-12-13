@@ -18,13 +18,14 @@ export interface UnitPicking {
   onHover?: (unit: number | null) => void;
 }
 
-export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) {
+export function UnitsView(props: UnitPicking & { groups: SideModel["groups"]; hidden: number }) {
+  const hidden = (key: string) => (key === "reserved" ? props.hidden : 0);
   return (
     <>
       <For each={group_labels}>
         {([key, label]) => (
           <>
-            <GroupHead label={label} count={props.groups[key].length} />
+            <GroupHead label={label} count={props.groups[key].length + hidden(key)} />
             <For each={props.groups[key]}>
               {(unit) => (
                 <UnitRow
@@ -37,6 +38,9 @@ export function UnitsView(props: UnitPicking & { groups: SideModel["groups"] }) 
                 />
               )}
             </For>
+            <Show when={hidden(key) > 0}>
+              <p class="tl m-0 px-3 py-1.5 text-xs">{props.hidden} hidden (Closed Lists)</p>
+            </Show>
           </>
         )}
       </For>

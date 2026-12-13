@@ -155,6 +155,12 @@ describe("sidesOf", () => {
     expect(own.groups.reserved[0]?.supply).toBe(1);
   });
 
+  it("counts the Units Closed Lists hide", () => {
+    const shown = { ...view(units), players: [{}, { reserves_hidden: 2 }] } as unknown as GameView;
+    const [own, enemy] = sides(shown, null);
+    expect([own.reserves_hidden, enemy.reserves_hidden]).toEqual([0, 2]);
+  });
+
   it("names a burrowed Unit with its status", () => {
     const burrowed = { ...unit(1, 0, 7), statuses: { burrowed: true } } as unknown as Unit;
     const [own] = sides(view([burrowed]), engine_says);

@@ -65,6 +65,8 @@ export interface SideModel {
   available_supply: number | null;
   cards: CardModel[];
   groups: { deployed: UnitModel[]; reserved: UnitModel[]; destroyed: UnitModel[] };
+  /** The opponent's Units in Reserves the view leaves out under Closed Lists. */
+  reserves_hidden: number;
 }
 
 export const phase_labels: Record<Phase, string> = {
@@ -168,6 +170,7 @@ function sideOf(
   }
   const seat = supply?.players[player];
   return {
+    reserves_hidden: view.players?.[player]?.reserves_hidden ?? 0,
     active: body?.player === player,
     fielded_supply: seat?.fielded ?? null,
     available_supply: seat?.available == null ? null : Math.max(seat.available, 0),

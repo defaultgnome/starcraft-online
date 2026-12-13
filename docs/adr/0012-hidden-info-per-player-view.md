@@ -11,3 +11,7 @@ The only secret in the game is the opponent's undeployed roster under Closed Lis
 ## Amendment: abilities used in Reserves
 
 A Unit in Reserves may use an ability that says it works there (Raiders Roll). Under Closed Lists the engine first emits `unit_revealed` for it, with `Unit.revealed` set, so the events of the use may name it. From then on the Unit is no longer hidden, though it is still in Reserves.
+
+## Amendment: tables, resumes and exports
+
+The table option `closed_lists` sets `Setup.roster`. A resumed Closed Lists table seats only the saved game's other player, and a Closed Lists saved game is resumed at most once. A Closed Lists game lost on time is not exported until its play-on has ended.
