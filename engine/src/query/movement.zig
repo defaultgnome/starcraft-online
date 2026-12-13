@@ -177,6 +177,8 @@ pub fn followersOf(
 pub const FollowersCheck = struct {
     /// Null when `followers` are legal.
     problem: ?Problem,
+    /// The Followers out of Coherency: a move that goes ahead anyway removes them (R-201).
+    out_of_coherency: []const ids.ModelIndex = &.{},
 
     pub const Problem = enum {
         /// Not one position per Follower, off the battlefield, or not a legal end.
@@ -216,6 +218,7 @@ pub fn followersCheckOf(
         .path = path,
         .rule = legal.rule,
         .manual = followers,
+        .removes_out_of_coherency = true,
     };
     const leader = &legal.leader;
     const judged_spots = try followers_action.manualSpots(
@@ -226,12 +229,21 @@ pub fn followersCheckOf(
         request,
         follower_facings,
     );
-    return switch (judged_spots) {
-        .spots => .{ .problem = null },
-        .rejected => |rejection| .{ .problem = switch (rejection) {
-            .not_in_coherency => .not_in_coherency,
-            else => .end_illegal,
-        } },
+    const spots = switch (judged_spots) {
+        .spots => |spots| spots,
+        // Not being In Coherency is no rejection here: it takes the Model's spot.
+        .rejected => |rejection| {
+            std.debug.assert(rejection == .end_illegal);
+            return .{ .problem = .end_illegal };
+        },
+    };
+    var removed: std.ArrayList(ids.ModelIndex) = .empty;
+    for (spots) |spot| {
+        if (spot.at == null) try removed.append(arena, spot.model);
+    }
+    return .{
+        .problem = if (removed.items.len > 0) .not_in_coherency else null,
+        .out_of_coherency = removed.items,
     };
 }
 

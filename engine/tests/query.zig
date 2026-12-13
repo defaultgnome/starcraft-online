@@ -112,10 +112,11 @@ test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
 test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
     const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
-    try expectContains(abi.checkFollowersJson, view_json, legal, "{\"ok\":{\"problem\":null}}");
+    const kept = "{\"ok\":{\"problem\":null,\"out_of_coherency\":[]}}";
+    try expectContains(abi.checkFollowersJson, view_json, legal, kept);
     // A facing for each Follower is judged with them (R-192); a round Base takes any.
     const turned = legal ++ ",\"follower_facings\":[8]";
-    try expectContains(abi.checkFollowersJson, view_json, turned, "{\"ok\":{\"problem\":null}}");
+    try expectContains(abi.checkFollowersJson, view_json, turned, kept);
     const surplus = legal ++ ",\"follower_facings\":[8,8]";
     try expectContains(abi.checkFollowersJson, view_json, surplus, "\"problem\":\"end_illegal\"");
     // On the Leading Model: not a legal end.
@@ -123,7 +124,8 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     try expectContains(abi.checkFollowersJson, view_json, on_leader, "\"problem\":\"end_illegal\"");
     // A legal end, but too far from the Leading Model to link.
     const apart = move ++ ",\"followers\":[{\"x\":2000,\"y\":1400}]";
-    const lonely = "\"problem\":\"not_in_coherency\"";
+    // It is the Model a Confirm that goes ahead anyway would remove (R-201).
+    const lonely = "\"problem\":\"not_in_coherency\",\"out_of_coherency\":[1]";
     try expectContains(abi.checkFollowersJson, view_json, apart, lonely);
     // One Follower to place, none given.
     const none = move ++ ",\"followers\":[]";

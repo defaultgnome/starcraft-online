@@ -572,3 +572,5 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
 are not in use; the numbers are not reused.
+- R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
+  Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
