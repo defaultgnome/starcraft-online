@@ -1,4 +1,4 @@
-import type { Limits, Table, TableSettings } from "../../gen/api";
+import type { EngagementScale, Limits, Table, TableSettings } from "../../gen/api";
 import {
   list_gas_max,
   list_minerals_max,
@@ -95,12 +95,28 @@ export function savedSideLine(faction: Faction | undefined): string {
   return `${name}the saved game's list`;
 }
 
-/** The lists a table offers: its scale's, or, at a Custom table, all. */
-export function listsFor<List extends { limits: Limits }>(
-  lists: readonly List[],
-  limits: Limits,
-): List[] {
-  if ("custom" in limits) return [...lists];
+/** The Engagement Scale of a Custom table's map, and the scale of each card (R-011). */
+export interface MapFit {
+  scale: EngagementScale;
+  of: (card_id: string) => EngagementScale | undefined;
+}
+
+/**
+ * The lists a table offers: its scale's, or, at a Custom table, those whose cards are the scale of
+ * the table's map (`fit`; scale unknown: none).
+ */
+export function listsFor<
+  List extends {
+    limits: Limits;
+    mission_cards?: readonly string[];
+    deployment_cards?: readonly string[];
+  },
+>(lists: readonly List[], limits: Limits, fit?: MapFit): List[] {
+  if ("custom" in limits) {
+    if (!fit) return [];
+    const cards = (list: List) => [...(list.mission_cards ?? []), ...(list.deployment_cards ?? [])];
+    return lists.filter((list) => cards(list).every((id) => fit.of(id) === fit.scale));
+  }
   return lists.filter((list) => "scale" in list.limits && list.limits.scale === limits.scale);
 }
 

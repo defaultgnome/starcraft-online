@@ -1,5 +1,5 @@
 // Which maps a table offers. A game's map must be the size its Deployment Cards print.
-import type { Limits } from "../../gen/api";
+import type { EngagementScale, Limits } from "../../gen/api";
 import type { ContentMap, DeploymentCard, MapId } from "../../gen/data";
 import { units_per_inch } from "../../maps/limits";
 
@@ -24,6 +24,16 @@ export function mapsFor<M extends Size>(
         card.battlefield_height_inches * units_per_inch === map.height,
     ),
   );
+}
+
+/** The Engagement Scale of a map: the scale of the Deployment Cards that print its size. */
+export function mapScale(map: Size, cards: readonly CardSize[]): EngagementScale | null {
+  const card = cards.find(
+    (each) =>
+      each.battlefield_width_inches * units_per_inch === map.width &&
+      each.battlefield_height_inches * units_per_inch === map.height,
+  );
+  return card?.engagement_scale ?? null;
 }
 
 /** The table's map once `offered` is what it can choose from; with none, it stays. */

@@ -6,7 +6,7 @@ import { SCALE_NAMES } from "../../ui/values";
 import { AddRemove } from "./AddRemove";
 import { CatalogPanel, SectionHead } from "./CatalogPanel";
 import { matches } from "./catalog";
-import { draft_cards_per_kind, pickable, toggleCard } from "./list-limits";
+import { chosenScale, draft_cards_per_kind, shown, toggleCard } from "./list-limits";
 
 /** Rules 9.2: 2 Mission and 2 Deployment Cards. A scale list is offered its own scale's cards. */
 export function PreGameStep(props: {
@@ -16,8 +16,19 @@ export function PreGameStep(props: {
 }) {
   const note = (chosen: readonly unknown[]) =>
     `Choose ${draft_cards_per_kind} · ${chosen.length}/${draft_cards_per_kind}`;
-  const missions = () => pickable(props.content.mission_cards, props.draft.limits);
-  const deployments = () => pickable(props.content.deployment_cards, props.draft.limits);
+  // A Custom list's cards share one scale: the first card chosen sets it.
+  const scale = () =>
+    chosenScale(props.content.mission_cards, props.draft.mission_cards) ??
+    chosenScale(props.content.deployment_cards, props.draft.deployment_cards);
+  const missions = () =>
+    shown(props.content.mission_cards, props.draft.limits, scale(), props.draft.mission_cards);
+  const deployments = () =>
+    shown(
+      props.content.deployment_cards,
+      props.draft.limits,
+      scale(),
+      props.draft.deployment_cards,
+    );
   const [mission, setMission] = createSignal<MissionCard | null>(null);
   const [deployment, setDeployment] = createSignal<DeploymentCard | null>(null);
   return (

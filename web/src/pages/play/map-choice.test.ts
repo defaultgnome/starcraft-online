@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { mapAfter, mapsFor, sizeLabel } from "./map-choice";
+import { mapAfter, mapScale, mapsFor, sizeLabel } from "./map-choice";
 
 const standard = { id: "seed", width: 5400, height: 3600 } as const;
 const small = { id: "hollowmere_divide", width: 3600, height: 3600 } as const;
@@ -28,4 +28,10 @@ test("the chosen map stays while it is offered, else the first offered takes ove
 
 test("a map's size reads in inches", () => {
   expect(sizeLabel(standard)).toBe("54″ × 36″");
+});
+
+test("a map's scale is that of the Deployment Cards of its size", () => {
+  expect(mapScale(standard, cards)).toBe("standard");
+  expect(mapScale(small, cards)).toBe("skirmish");
+  expect(mapScale({ width: 1, height: 1 }, cards)).toBeNull();
 });
