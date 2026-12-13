@@ -9,12 +9,12 @@ import {
   addAccessPoint,
   addPolygon,
   addRectangle,
+  addWall,
   moveVertex,
   movePieces,
   type OpResult,
   rotatePieces,
 } from "../editor/ops";
-import { addWall } from "../editor/wall";
 import { expandSelection, groupMembers } from "../editor/stack";
 import { type EditorState, type PieceId, type PieceProps, pieceById } from "../editor/state";
 import type { Point } from "../schema";

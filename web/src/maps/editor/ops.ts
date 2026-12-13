@@ -21,12 +21,14 @@ import {
   normalizeFootprint,
   rotateDegrees,
   rotateQuarter,
+  samePoint,
   snapToGrid,
   translate,
 } from "./geometry";
 import { splitConvex } from "./split";
 import { brokenStacks, expandGroups, expandSelection, pieceIndex, stackProblem } from "./stack";
 import type { EditorState, Piece, PieceId, PieceProps } from "./state";
+import { dragWallEnd, wallCorners } from "./wall";
 
 export type OpResult =
   | { ok: true; state: EditorState; ids: PieceId[] }
@@ -92,6 +94,10 @@ export function addRectangle(state: EditorState, a: Point, b: Point, props: Piec
     { x: left, y: bottom },
   ];
   return addPolygon(state, corners, props);
+}
+
+export function addWall(state: EditorState, from: Point, to: Point, props: PieceProps): OpResult {
+  return addPolygon(state, wallCorners(state, from, to), props);
 }
 
 export function movePieces(
@@ -190,8 +196,14 @@ export function moveVertex(state: EditorState, id: PieceId, index: number, to: P
   }
   if (!isWhole(to)) return refuse("Corners are whole numbers");
   if (!inBattlefield(state, to)) return refuse("Outside the battlefield");
+  if (samePoint(to, at(piece.footprint, index))) return accept(state, [id]);
   const moved_to = { x: to.x, y: to.y };
-  const footprint = piece.footprint.map((p, at_index) => (at_index === index ? moved_to : p));
+  const wall = piece.kind === "wall" ? dragWallEnd(state, piece.footprint, index, moved_to) : null;
+  const footprint =
+    wall === null
+      ? piece.footprint.map((p, at_index) => (at_index === index ? moved_to : p))
+      : normalizeFootprint(wall);
+  if (footprint === null) return refuse("The wall has no length");
   if (!hasPositiveWinding(footprint)) return refuse("The piece must stay convex");
   const access_points = reprojectAccessPoints(piece.footprint, footprint, piece.access_points);
   const moved = mapPieces(state, [id], () => ({ ...piece, footprint, access_points }));
