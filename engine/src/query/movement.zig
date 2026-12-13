@@ -28,6 +28,9 @@ const snap_distance_max = 3000;
 /// Soft limit: the engaging ends a Charge's snap finds the way to, nearest the click first. Past
 /// it the move is not snapped.
 const charge_tries_max = 256;
+/// Soft limit: the ends a PLACE's snap judges, nearest the click first. Past it the move is not
+/// snapped.
+const place_tries_max = 256;
 
 pub const Error = scene.Error || error{
     UnknownModel,
@@ -146,7 +149,7 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
 
 /// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
 /// `snap_step` within the move's distance. Null when such a move is not snapped (drawn
-/// waypoints, a PLACE or MORPH) or has no legal end.
+/// waypoints or a MORPH) or has no legal end.
 pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
     if (move.waypoints != null) return null;
     switch (problem) {
@@ -157,10 +160,12 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     const asked: ?u32 = switch (way) {
         .ordinary => move.distance,
         .move => |distance| @intCast(distance),
-        .place, .no_path, .unchecked => return null,
+        .place => null,
+        .no_path, .unchecked => return null,
     };
     const board = try reader.scratch.?.boardOf(reader.view);
     const leader = try leaderFor(reader, board, move, way);
+    if (way == .place) return nearestPlaced(reader, &leader, move, way);
     const ending = try endingOf(reader, &leader, move, way);
     const distance = try distanceOf(reader, &leader, asked);
     return nearestLegalEnd(reader.arena, &leader, ending, move.to, distance);
@@ -582,6 +587,34 @@ fn nearestLegalEnd(
     if (ending.engaged.len == 0) return best;
     std.mem.sort(Point, engaging.items, to, nearer);
     return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
+}
+
+/// `snappedEnd` for a PLACE: the Model is set, not moved, so no way to it is asked for.
+fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!?Point {
+    const span = std.math.clamp(way.place.distance, 0, snap_distance_max);
+    const map = leader.obstacles.board.battlefield;
+    var ends: std.ArrayList(Point) = .empty;
+    var y = gridFirst(leader.start.y - span);
+    while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
+        var x = gridFirst(leader.start.x - span);
+        while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
+            const end: Point = .{ .x = x, .y = y };
+            const away = geometry.int_math.distanceSquared(leader.start, end);
+            if (away <= @as(u64, @intCast(span)) * @as(u64, @intCast(span))) {
+                try ends.append(reader.arena, end);
+            }
+        }
+    }
+    std.mem.sort(Point, ends.items, move.to, nearer);
+    // ponytail: the nearest `place_tries_max` ends only, each judged as the move is.
+    for (ends.items[0..@min(ends.items.len, place_tries_max)]) |end| {
+        var tried = move;
+        tried.to = end;
+        const ending = try endingOf(reader, leader, tried, way);
+        const check = try judge(reader, leader, tried, way, ending);
+        if (check.problem == null) return end;
+    }
+    return null;
 }
 
 /// The first of `ends` a Charge may end on by the way there.
