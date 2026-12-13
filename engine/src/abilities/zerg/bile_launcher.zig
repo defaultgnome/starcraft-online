@@ -25,6 +25,7 @@ pub const bombard_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = bombardCheck,
+    .target_kind = .point,
     .resolve = bombardResolve,
     .triggers = &.{.attack_resolved},
     .on = bombardResolved,

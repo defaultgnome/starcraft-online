@@ -29,6 +29,7 @@ pub const aftershock_rounds: Ability = .{ .kind = .passive, .answer = aftershock
 pub const coordinated_strike: Ability = .{
     .kind = .active,
     .check = coordinatedStrikeCheck,
+    .target_kind = .unit,
     .resolve = coordinatedStrikeResolve,
     .answer = coordinatedStrikeAnswer,
 };

@@ -55,6 +55,7 @@ pub const carapace: Ability = .{
 pub const creep_spread_written: Ability = .{
     .kind = .active,
     .check = spreadCheck,
+    .target_kind = .point,
     .resolve = spreadResolve,
     .open_aim = true,
 };
@@ -62,6 +63,7 @@ pub const creep_spread = Ability.sizedBy(&.{.creep_tumor}, creep_spread_written)
 pub const excrete_creep_written: Ability = .{
     .kind = .active,
     .check = spreadCheck,
+    .target_kind = .point,
     .resolve = spreadResolve,
     .open_aim = true,
 };
@@ -97,6 +99,7 @@ pub const oversight_mode_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = oversightCheck,
+    .target_kind = .point,
     .resolve = oversightResolve,
     .aura = true,
     .answer = oversightAnswer,
@@ -131,6 +134,7 @@ pub const ravager_morph: Ability = .{
     .open_aim = true,
     .gate = morphGate,
     .check = morphCheck,
+    .target_kind = .model,
     .resolve = morphResolve,
 };
 pub const spawn_larva: Ability = .{

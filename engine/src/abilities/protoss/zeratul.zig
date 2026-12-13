@@ -37,6 +37,7 @@ pub const prophetic_vision: Ability = .{
 pub const sentenced_to_death: Ability = .{
     .kind = .active,
     .check = sentencedToDeathCheck,
+    .target_kind = .unit,
     .resolve = sentencedToDeathResolve,
     .answer = sentencedToDeathAnswer,
 };
@@ -59,6 +60,7 @@ pub const void_prison_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = voidPrisonCheck,
+    .target_kind = .point,
     .resolve = indicatorResolve,
     .aura = true,
     .answer = voidPrisonAnswer,

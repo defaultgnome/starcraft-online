@@ -60,6 +60,7 @@ pub const comsat_station: Ability = .{
     // A stretch of edge cannot be tried out by the listing.
     .open_aim = true,
     .check = comsatCheck,
+    .target_kind = .edge,
     .resolve = comsatResolve,
 };
 pub const crystalline_alloy: Ability = .{
@@ -111,6 +112,7 @@ pub const ready_for_dust_off_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = dustOffCheck,
+    .target_kind = .point,
     .resolve = dustOffResolve,
     .triggers = &.{.round_ending},
     .eligible = mayDustOff,
@@ -122,6 +124,7 @@ pub const scanner_sweep_written: Ability = .{
     // A point cannot be tried out; while the token has no size every point is refused.
     .open_aim = true,
     .check = scannerCheck,
+    .target_kind = .point,
     .resolve = scannerResolve,
     .aura = true,
     .answer = scannerAnswer,

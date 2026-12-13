@@ -42,6 +42,7 @@ const anti_armour_missile_debuff = 1;
 pub const anti_armour_missile: Ability = .{
     .kind = .active,
     .check = antiArmourMissileCheck,
+    .target_kind = .unit,
     .resolve = antiArmourMissileResolve,
 };
 pub const corvid_reactor: Ability = .{ .kind = .passive, .answer = corvidAnswer };
@@ -63,6 +64,7 @@ pub const internal_tech_module: Ability = .{ .kind = .passive, .arrive = interna
 pub const seeker_missile: Ability = .{
     .kind = .active,
     .check = seekerCheck,
+    .target_kind = .unit,
     .resolve = seekerResolve,
     .triggers = &.{.phase_ending},
     .on = seekerOn,

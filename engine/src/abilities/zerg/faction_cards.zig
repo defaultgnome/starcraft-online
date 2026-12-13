@@ -49,6 +49,7 @@ pub const omega_network: Ability = .{
 pub const rapid_burrowing: Ability = .{
     .kind = .active,
     .check = rapidBurrowingCheck,
+    .target_kind = .unit,
     .resolve = rapidBurrowingResolve,
 };
 pub const scourge_queen: Ability = .{

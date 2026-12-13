@@ -108,11 +108,19 @@ fn savedByTough(profile: data.UnitProfileId, card: data.TacticalCardId, id: data
 }
 
 fn listed(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !bool {
+    return try optionOf(s, unit, ability) != null;
+}
+
+fn optionOf(
+    s: *GameScenario,
+    unit: engine.UnitId,
+    ability: data.AbilityId,
+) !?engine.query.AbilityOption {
     const usable = try engine.query.usableAbilities(s.arena.allocator(), s.view(), unit);
     for (usable) |option| {
-        if (option.ability == ability) return true;
+        if (option.ability == ability) return option;
     }
-    return false;
+    return null;
 }
 
 fn comsat(unit: engine.UnitId, edge: *const [1]engine.Target) GameScenario.Use {
@@ -432,7 +440,9 @@ test "ComSat Station: the Enemy cannot Deploy from the selected edge" {
     const watcher = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
     const marine = try s.unit(0, .marine, 1, &.{});
     try s.decide(.{ .unit_turn = .{ .player = 1, .unit = watcher, .stage = .before_action } });
-    try expect(try listed(&s, watcher, .comsat_station));
+    const offered = (try optionOf(&s, watcher, .comsat_station)).?;
+    try expectEqual(.edge, offered.target_kind.?);
+    try expect(!offered.takes_path);
     const entry: [1]engine.Target = .{.{ .edge = .{ .side = .top, .from = 0, .to = 900 } }};
     try expectEqual(.target_illegal, (try s.use(comsat(watcher, &entry))).rejected);
     const outside: [1]engine.Target = .{.{ .edge = .{ .side = .left, .from = 0, .to = 3700 } }};

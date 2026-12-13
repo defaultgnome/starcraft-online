@@ -42,6 +42,7 @@ pub const ventral_sacs_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = sacsCheck,
+    .target_kind = .point,
     .resolve = sacsResolve,
     .triggers = &.{.round_ending},
     .eligible = sacsDue,

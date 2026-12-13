@@ -27,6 +27,7 @@ pub const orders: Ability = .{
     .option_count = @typeInfo(OrdersOption).@"enum".field_names.len,
     .cost = ordersCost,
     .check = ordersCheck,
+    .target_kind = .unit,
     .resolve = ordersResolve,
 };
 
