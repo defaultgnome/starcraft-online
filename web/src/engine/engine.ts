@@ -149,9 +149,15 @@ export interface Engine {
   autoCoherency(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<AutoCoherency>;
   /**
    * Where a Unit in Reserves starts a Deploy to a spot by a way, and whether the spot is in
-   * reach.
+   * reach. `facing` turns the Leading Model at a Faction Indicator.
    */
-  checkDeploy(view: GameView, unit: number, to: Point, via: DeployVia): EngineResult<DeployCheck>;
+  checkDeploy(
+    view: GameView,
+    unit: number,
+    to: Point,
+    via: DeployVia,
+    facing?: number | null,
+  ): EngineResult<DeployCheck>;
   /**
    * Where an ability aimed at a point may be aimed next: '#' over the whole battlefield where it
    * accepts `aim.targets` and that point.
@@ -221,7 +227,8 @@ export function engineFrom(exports: EngineExports): Engine {
     followerReach: (view, move, placed, model) =>
       ask("followerReach", view, { move, placed, model }),
     autoCoherency: (view, move, placed) => ask("autoCoherency", view, { move, placed }),
-    checkDeploy: (view, unit, to, via) => ask("checkDeploy", view, { unit, to, via }),
+    checkDeploy: (view, unit, to, via, facing = null) =>
+      ask("checkDeploy", view, { unit, to, via, facing }),
     pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
     freeEdges: (view, player) => ask("freeEdges", view, { player }),
     deployWays: (view, unit) => ask("deployWays", view, { unit }),

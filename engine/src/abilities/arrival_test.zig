@@ -901,7 +901,7 @@ fn checkedDeploy(
 ) !struct { check: deploy_query.DeployCheck, command: engine.Command } {
     s.useAbilities(&lookup);
     var ctx = s.ctx(0, .burrow_ambush);
-    const check = try deploy_query.checkDeployOf(&ctx.reader, unit, to, via);
+    const check = try deploy_query.checkDeployOf(&ctx.reader, unit, to, via, null);
     return .{ .check = check, .command = .{ .deploy = .{
         .unit = unit,
         .from = check.from,

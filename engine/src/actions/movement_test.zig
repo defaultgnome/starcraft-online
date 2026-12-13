@@ -509,7 +509,7 @@ test "a Deploy is within reach by the floored length, as Confirm measures it" {
     const view = &game.state.public;
     const arena = game.arena.allocator();
     // 400.14 at a Speed of 4": floored to 400, so legal.
-    const near = try query.checkDeploy(arena, view, marines, at(1850, 334), .entry_edge);
+    const near = try query.checkDeploy(arena, view, marines, at(1850, 334), .entry_edge, null);
     try std.testing.expectEqual(@as(?Point, at(1800, -63)), near.from);
     try std.testing.expectEqual(400, near.length);
     try std.testing.expect(near.within);
@@ -527,7 +527,7 @@ test "a Deploy beyond its Speed is not within reach" {
     const marines = try game.reserve(0, .marine, 6);
     const arena = game.arena.allocator();
     const far =
-        try query.checkDeploy(arena, &game.state.public, marines, at(1850, 335), .entry_edge);
+        try query.checkDeploy(arena, &game.state.public, marines, at(1850, 335), .entry_edge, null);
     try std.testing.expect(!far.within);
 }
 
@@ -539,7 +539,14 @@ test "a Deploy starts from the nearest of several Entry Edge stretches" {
     // Red's top stretch is listed first; the bottom one is the near one.
     const arena = game.arena.allocator();
     const check =
-        try query.checkDeploy(arena, &game.state.public, marines, at(3700, 3300), .entry_edge);
+        try query.checkDeploy(
+            arena,
+            &game.state.public,
+            marines,
+            at(3700, 3300),
+            .entry_edge,
+            null,
+        );
     try std.testing.expectEqual(@as(?Point, at(3700, 3663)), check.from);
     try std.testing.expectEqual(363, check.length);
     try std.testing.expect(check.within);

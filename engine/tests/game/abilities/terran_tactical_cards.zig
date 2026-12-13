@@ -508,7 +508,7 @@ test "Ready for Dust-Off: at the End of the Round a Ground Unit Deploys at the i
     const arena = s.arena.allocator();
     const drawn = try engine.query.checkDeploy(arena, s.view(), marine, at(1900, 1500), .{
         .faction_indicator = .{ .token = indicator },
-    });
+    }, null);
     try expect(drawn.placed and drawn.within);
     const contact_at = 1500 + token_radius + radius;
     try expect(drawn.to.x >= contact_at and drawn.to.x <= contact_at + 2 and drawn.to.y == 1500);

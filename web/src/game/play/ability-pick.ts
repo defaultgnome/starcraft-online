@@ -104,7 +104,8 @@ function snapped(options: AbilityPickOptions, draft: Draft): Draft {
   const arriving = arrivingAt(options.view(), draft);
   if (arriving !== null && draft.path !== null) {
     const via = { faction_indicator: { token: arriving.token } };
-    const found = options.engine()?.checkDeploy(options.view(), arriving.unit, draft.path.to, via);
+    const { to, facing = null } = draft.path;
+    const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
     if (found === undefined || !("ok" in found)) return draft;
     return { ...draft, path: { ...draft.path, to: found.ok.to } };
   }
@@ -119,7 +120,23 @@ function pointAimOf(options: AbilityPickOptions, draft: Draft): PointAim | null 
   const { aim, mode, unit, owner, ability, option, targets, facings } = draft;
   if (aim !== "point" || mode !== "use" || unit === null) return null;
   const turns = [...facings.slice(0, targets.length), startFacing(options, draft)];
-  return { unit, owner, ability, option, targets, facings: turns };
+  const next = { unit, owner, ability, option, targets, facings: turns };
+  if (targets.length === 0 || opens(options, next)) return next;
+  // Full: the next tap moves the last point, so shade as if it were not named. An ability that
+  // wants an exact count of points opens neither way until it has them all but one.
+  // ponytail: the whole battlefield asked again; keep the answer if it shows in a profile.
+  const last = {
+    ...next,
+    targets: targets.slice(0, -1),
+    facings: facings.slice(0, targets.length),
+  };
+  return opens(options, last) ? last : next;
+}
+
+/** Whether the ability accepts any point at all as its next. */
+function opens(options: AbilityPickOptions, aim: PointAim): boolean {
+  const found = options.engine()?.pointTargets(options.view(), aim);
+  return found !== undefined && "ok" in found && found.ok.cells.includes("#");
 }
 
 /** The stretches the table edge being picked may be on. */
@@ -361,9 +378,19 @@ function pointAt(options: AbilityPickOptions, draft: Draft, world: Point): Point
   return shading.kind === "ok" ? (nearestOpen(shading.value, to) ?? to) : to;
 }
 
+/** A tapped point: named again it is taken back; where the ability is full it moves the last. */
+function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit {
+  const point = pointAt(options, draft, world);
+  const named = draft.targets.some(
+    (target) => "point" in target && target.point.x === point.x && target.point.y === point.y,
+  );
+  const shaded = pointAimOf(options, draft)?.targets.length ?? draft.targets.length;
+  return { target: { point }, replaces: !named && shaded < draft.targets.length };
+}
+
 /** What a tap names when a Unit under it makes no difference; null when the aim is on Units. */
 function spotted(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
-  if (draft.aim === "point") return { target: { point: pointAt(options, draft, world) } };
+  if (draft.aim === "point") return pointed(options, draft, world);
   if (draft.aim !== "edge") return null;
   const found = nearestEdge(edgesOf(options), world);
   return found === null ? null : { target: { edge: found.edge } };

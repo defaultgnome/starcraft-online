@@ -65,7 +65,8 @@ export interface Draft extends Opening {
 
 export type Edit =
   | { aim: Aim }
-  | { target: Target; facing?: number }
+  /** `replaces`: in the last target's place, turned as it was. */
+  | { target: Target; facing?: number; replaces?: boolean }
   | { facings: number[] }
   | { pay: number }
   | { discount: Discount }
@@ -113,6 +114,10 @@ export function edit(draft: Draft, change: Edit): Draft {
       const facings = list.map((one) => one.facing);
       return { ...draft, targets, facings, aim: restingAim(draft, targets) };
     };
+    if (change.replaces) {
+      const facing = named.at(-1)?.facing ?? 0;
+      return split([...named.slice(0, -1), { target: change.target, facing }]);
+    }
     let kept = named.filter((other) => !same(other.target, change.target));
     if (kept.length < named.length) {
       // A pushed wall's start facing is the wall's own, by its place in the list: only the last

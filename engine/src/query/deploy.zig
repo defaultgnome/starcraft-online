@@ -124,11 +124,13 @@ pub fn checkDeploy(
     unit_id: ids.UnitId,
     to: Point,
     via: DeployVia,
+    /// Which way the player turned the Leading Model; only a Faction Indicator spot reads it.
+    facing: ?geometry.Facing,
 ) Error!DeployCheck {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const check = try checkDeployOf(&reader, unit_id, to, via);
+    const check = try checkDeployOf(&reader, unit_id, to, via, facing);
     try scratch.check();
     return check;
 }
@@ -139,6 +141,7 @@ pub fn checkDeployOf(
     unit_id: ids.UnitId,
     to: Point,
     via: DeployVia,
+    facing: ?geometry.Facing,
 ) Error!DeployCheck {
     const view = reader.view;
     const unit = try inReserves(view, unit_id);
@@ -156,7 +159,7 @@ pub fn checkDeployOf(
     };
     // An ability's answer, not a `deploy` command: `arrival` has no way of its own for it.
     if (via == .faction_indicator) {
-        indicatorCheck(view, unit, via.faction_indicator.token, &check);
+        indicatorCheck(view, unit, via.faction_indicator.token, facing, &check);
         return check;
     }
     var place: ?i32 = null;
@@ -215,10 +218,18 @@ fn add(
 }
 
 /// The Leading Model in base contact with the Faction Indicator, as near `to` as that allows.
-fn indicatorCheck(view: *const GameView, unit: *const Unit, id: u16, check: *DeployCheck) void {
+fn indicatorCheck(
+    view: *const GameView,
+    unit: *const Unit,
+    id: u16,
+    facing: ?geometry.Facing,
+    check: *DeployCheck,
+) void {
     const token = view.findToken(id) orelse return;
     check.placed = true;
-    check.to = touching(token.circle, check.radius, check.to);
+    const clear = touching(token.circle, check.radius, check.to);
+    const base = arrival.baseAt(view, unit.id, clear, facing);
+    check.to = drawnIn(token.circle, base);
     check.within = token.kind == .faction_indicator and token.owner == unit.owner;
 }
 
@@ -299,6 +310,33 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
         }
     }
     return best;
+}
+
+/// The centre of `base`, set clear of `circle`, moved toward it until it touches: a Base that is
+/// not round reaches less far side-on than `touching` allows for.
+fn drawnIn(circle: geometry.Circle, base: geometry.Circle) Point {
+    const centre = circle.centre;
+    const clear = base.centre;
+    // Steps of about 1/100 inch: at `low` the two overlap, at `high` they do not.
+    var low: i64 = 0;
+    var high: i64 = circle.reach() + base.reach() + geometry.limits.base_contact_gap_max;
+    const steps = high;
+    var moved = base;
+    while (high - low > 1) {
+        const mid = @divTrunc(low + high, 2);
+        moved.centre = between(centre, clear, mid, steps);
+        if (geometry.circlesOverlap(moved, circle)) low = mid else high = mid;
+    }
+    return between(centre, clear, high, steps);
+}
+
+fn between(from: Point, to: Point, step: i64, steps: i64) Point {
+    const east = @divTrunc((@as(i64, to.x) - from.x) * step, steps);
+    const south = @divTrunc((@as(i64, to.y) - from.y) * step, steps);
+    return .{
+        .x = from.x + @as(i32, @intCast(east)),
+        .y = from.y + @as(i32, @intCast(south)),
+    };
 }
 
 /// The centre of a Base of `radius` touching `circle` on the side nearest `to`.

@@ -282,3 +282,29 @@ test "Ventral Sacs sets its indicator more than 10 inches from every Enemy Model
     try expect((try s.command(0, clear)) == .accepted);
     try expectEqual(.faction_indicator, s.view().tokens[0].kind);
 }
+
+test "Ventral Sacs: an oval Base is drawn in until it touches the indicator, however it lies" {
+    for ([_]?engine.geometry.Facing{ null, 16 }) |facing| {
+        for ([_]Point{ at(spot.x + 900, spot.y), at(spot.x, spot.y + 900) }) |asked| {
+            var s = GameScenario.init(table);
+            defer s.deinit();
+            s.dataBaseSizes();
+            s.sizeTokens(token_radius);
+            const hydralisk = try s.unit(0, .hydralisk, 1, &.{});
+            try sacsAsked(&s);
+            const drawn = try engine.query.checkDeploy(
+                s.arena.allocator(),
+                s.view(),
+                hydralisk,
+                asked,
+                .{ .faction_indicator = .{ .token = 0 } },
+                facing,
+            );
+            const answered = try answer(&s, .{
+                .targets = &.{.{ .unit = hydralisk }},
+                .path = .{ .to = drawn.to, .facing = facing },
+            });
+            try expect(answered == .accepted);
+        }
+    }
+}

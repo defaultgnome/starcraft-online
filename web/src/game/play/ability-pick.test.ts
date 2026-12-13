@@ -104,6 +104,11 @@ const free = [stretch("left", { x: 0, y: 2000 }), stretch("top", { x: 2000, y: 0
 const engine = {
   previewMove: () => ({ ok: { check: { problem: null }, snapped: null } }),
   freeEdges: () => ({ ok: free }),
+  // A Storm takes one point; the walls take two.
+  pointTargets: (_: GameView, { ability, targets }: { ability: string; targets: unknown[] }) => {
+    const takes = ability === "psionic_storm" ? 1 : 2;
+    return { ok: { cells: targets.length < takes ? "#" : "." } };
+  },
   // Every Deploy at an indicator is drawn up to the same spot.
   checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
   legalActions: () => ({ ok: [] }),
@@ -371,6 +376,21 @@ describe("aiming an ability", () => {
     expect(made.play.staged()).toMatchObject({ targets: [] });
     made.act(made.play.back);
     expect(made.board.setPointAim).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
+  it("moves the point of an ability that takes one, on a second tap", () => {
+    const kind = { owner: { unit: 1 }, ability: "psionic_storm", ...only, ...aims("point") };
+    const made = setup(activation(), [], false, [{ ...kind, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("psionic_storm");
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.board.setPointAim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targets: [] }),
+    );
+    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 700, y: 300 } }] });
     made.dispose();
   });
 

@@ -108,6 +108,8 @@ pub const DeployInput = struct {
     unit: ids.UnitId,
     to: geometry.Point,
     via: @import("command.zig").DeployVia = .entry_edge,
+    /// The Leading Model's facing, for a Faction Indicator spot; null: as it stands.
+    facing: ?geometry.Facing = null,
 };
 
 pub const MoveReachInput = struct {
