@@ -31,6 +31,9 @@ import { previewedCard } from "./prompt";
 import { unitName } from "../unit-name";
 import { commandOf, defaultStaged, isDefault, type Staged } from "./staged";
 
+/** Rules 2.4: the standard Coherency distance, 1/100 inch. It only sizes the ring. */
+const coherency_distance_world = 300;
+
 export interface PlayOptions {
   view: () => GameView;
   /** `null`: a spectator, with nothing to stage. */
@@ -52,6 +55,8 @@ export interface Warning {
   count: number;
   /** The Models go because a Disengage fails (R-063), not for Coherency. */
   failed: boolean;
+  /** A move the player may send anyway, losing them, or mend with Auto coherency (#79). */
+  choice: boolean;
 }
 
 /** What a click can arm and then fire: the Pass, an option, an Action, a pick's entry. */
@@ -78,11 +83,11 @@ export function createPlay(options: PlayOptions) {
     leave,
   });
   glowAble(options.board, decision, yours, activation);
-  const sender = createSender(options, memory.declare, () => {
+  const sender = createSender(options, memory.declare, (remove) => {
     const top = decision();
     const picked = staged();
     if (top === null || picked === null || !yours()) return null;
-    return commandOf(activation.sent(picked), top);
+    return commandOf(activation.sent(picked, remove), top);
   });
   // `preview`: a memo, as each read of a staged Deploy's preview would ask the engine again.
   const preview = createMemo(
@@ -90,7 +95,8 @@ export function createPlay(options: PlayOptions) {
   );
   const confirmable = () => preview().ready && !sender.pending() && options.open();
   const restage = createRestaging(options, { activation, sender, memory, setStaged, setWarning });
-  const confirmation = createConfirmation(options, { preview, confirmable, sender, setWarning });
+  const asked = { staged, warning, preview, confirmable, sender, setWarning };
+  const confirmation = createConfirmation(options, { ...asked, activation });
   const pass = createPass(decision, () => warning() === null, activation, stage);
   const menu = createMemo(() =>
     yours() ? menuOf(options, decision(), { activation, staged: staged(), stage, pass }) : null,
@@ -231,6 +237,8 @@ function pathControlsOf(
     formation: activation.formation,
     setFormation: activation.setFormation,
     resetPlaced: activation.resetPlaced,
+    autoCoherency: () => void activation.autoCoherency(),
+    endGhost: () => endGhostOf(options.view(), staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
       const unit = activation.pathUnit();
@@ -240,6 +248,16 @@ function pathControlsOf(
     /** Some Model was put down by hand (Keep shape's own placements do not count). */
     hasPlaced: () => activation.handed() > 0,
   };
+}
+
+/** Where a staged move ends, for the ring to go round, clear of where the others may go. */
+function endGhostOf(view: GameView, staged: Staged | null) {
+  if (staged === null || !isPathStaged(staged)) return null;
+  const models = byId(view.units, staged.unit)?.models ?? [];
+  const base = models[staged.leader]?.base;
+  if (base === undefined) return null;
+  const clear = models.length > 1 ? coherency_distance_world : 0;
+  return { at: staged.to, base, clear };
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
@@ -332,17 +350,6 @@ function createFiring(parts: Firing) {
   };
   return {
     armed,
-    // A second tap on the staged move's ghost (or on the end a first tap just staged) sends it in
-    // one gesture, by design: it still needs `confirmable`, and the C7 warning still shows.
-    /** A second tap on the staged move's ghost sends it, as a petal's second click does. */
-    doubleTap(world: Point): boolean {
-      const picked = staged();
-      if (picked === null || !activation.onGhost(picked, world)) return false;
-      const action = activation.action();
-      if (action === null) parts.confirm();
-      else fire({ kind: "action", action });
-      return true;
-    },
     /** A tap on the board; the staged attack's target again sends it, as a petal does. */
     tap(unit: number | null, world: Point) {
       if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
@@ -496,6 +503,9 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
 }
 
 interface Confirmation {
+  staged: () => Staged | null;
+  warning: () => Warning | null;
+  activation: Activation;
   preview: () => Preview;
   confirmable: () => boolean;
   sender: ReturnType<typeof createSender>;
@@ -504,9 +514,9 @@ interface Confirmation {
 
 /** Confirm, asking first when Models would be removed. */
 function createConfirmation(options: PlayOptions, parts: Confirmation) {
-  const { preview, confirmable, sender, setWarning } = parts;
-  const send = () => {
-    if (confirmable()) sender.send();
+  const { staged, preview, confirmable, sender, setWarning, activation } = parts;
+  const send = (remove = false) => {
+    if (confirmable()) sender.send(remove);
   };
   return {
     confirm() {
@@ -514,11 +524,20 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
       if (lost.length === 0 || !confirmable()) return send();
       const unit = mover ?? options.board.selected();
       const name = unitName(options.content(), options.view(), unit);
-      setWarning({ unit: name, count: lost.length, failed });
+      const kind = staged()?.kind;
+      const choice = !failed && (kind === "move" || kind === "run" || kind === "disengage");
+      setWarning({ unit: name, count: lost.length, failed, choice });
     },
     accept() {
-      send();
+      send(parts.warning()?.choice === true);
       setWarning(null);
+    },
+    /** Auto coherency from the warning: all fit and the move is sent, else it is handed back. */
+    mend() {
+      const fitted = activation.autoCoherency();
+      setWarning(null);
+      // Not `confirmable`: the preview read here is of the placement before.
+      if (fitted && !sender.pending()) sender.send();
     },
     dismiss: () => void setWarning(null),
   };
@@ -617,6 +636,7 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
     unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
+  if (unit !== null && activation.tapOwn(unit, world)) return;
   if (unit === null && activation.tapEnd(world)) return;
   if (unit === null || unit !== selected) activation.select(unit);
 }
@@ -629,7 +649,7 @@ function isYours(decision: Decision | null, seat: number | null): boolean {
 function createSender(
   options: PlayOptions,
   declared: (unit: number, leader: number) => void,
-  command: () => Command | null,
+  command: (remove?: boolean) => Command | null,
 ) {
   const flight = createFlight();
   return {
@@ -646,8 +666,8 @@ function createSender(
       if (client_id === 0 && unavailable) flight.land();
       else flight.landed(client_id);
     },
-    send() {
-      const next = command();
+    send(remove = false) {
+      const next = command(remove);
       if (next === null) return;
       const sent = options.send(next);
       if (sent === null) {

@@ -59,7 +59,8 @@ export function drawPreview(
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
     if (refused.some((hand) => hand.model === spot.model)) continue;
-    ghost(ctx, camera, spot.at, model.base, spot.facing, colour);
+    const tint = spot.in_coherency ? colour : palette.bad;
+    ghost(ctx, camera, spot.at, model.base, spot.facing, tint);
   }
   for (const { model, at, facing } of refused) {
     const placed = unit.models[model];
@@ -70,12 +71,16 @@ export function drawPreview(
   // ponytail: one verdict for the whole set, so every Model reads bad together; per-Model red
   // needs a per-Model engine verdict.
   for (const { model, at } of preview.placed) {
-    const base = unit.models[model]?.base;
-    if (base !== undefined) pin(ctx, camera, palette, at, baseReach(base));
+    const stood = unit.models[model];
+    // A Model still where it stood was not put there by hand.
+    if (stood === undefined || (stood.position.x === at.x && stood.position.y === at.y)) continue;
+    pin(ctx, camera, palette, at, baseReach(stood.base));
   }
   for (const index of lost) {
     const model = unit.models[index];
-    if (model !== undefined) cross(ctx, camera, model, palette.bad);
+    const at = followers.find((spot) => spot.model === index)?.at;
+    if (model !== undefined)
+      cross(ctx, camera, { ...model, position: at ?? model.position }, palette.bad);
   }
 }
 

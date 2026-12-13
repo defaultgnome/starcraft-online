@@ -77,6 +77,8 @@ const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
   lost?: number[];
+  /** What Auto coherency answers; true by default. */
+  fits?: boolean;
   handProblem?: "end_illegal" | "not_in_coherency";
   problem?: MovePreview["check"]["problem"];
   seat?: number;
@@ -111,6 +113,13 @@ function setup(options: Setup = {}) {
       },
     }),
     // Model 1 has no spot; the engine checks the hand placement once it is placed.
+    followerReach: () => ({ failure: "no shading" }),
+    autoCoherency: () => ({
+      ok: {
+        spots: [{ model: 1, at: { x: 620, y: 600 }, in_coherency: true, facing: 0 }],
+        in_coherency: options.fits !== false,
+      },
+    }),
     previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
       ok: {
         check: { problem: null, path: [], length: 540 },
@@ -142,6 +151,7 @@ function setup(options: Setup = {}) {
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
+      setFollowerAim: vi.fn(),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
@@ -186,12 +196,18 @@ function setup(options: Setup = {}) {
   return { ...made, sent, act, pick };
 }
 
-const drag = (to: number, leading_model = 0, phase: "move" | "cancel" = "move") => ({
+const drag = (to: number, leading_model = 0, phase: "move" | "end" | "cancel" = "end") => ({
   phase,
   unit: 5,
   leading_model,
   to: { x: to, y: to },
 });
+
+const crew: [number, number][] = [
+  [500, 500],
+  [560, 500],
+  [500, 560],
+];
 
 describe("activation", () => {
   it("lists the selected Unit's actions only when the decision is yours", () => {
@@ -230,25 +246,28 @@ describe("activation", () => {
     dispose();
   });
 
-  it("shades the reach once, and again only for another Leading Model before an end", () => {
+  it("shades the leader's reach, then nothing once it is down; another may lead before", () => {
     const { play, board, pick, act, dispose } = setup();
     pick(5);
     act(() => play.chooseAction("move"));
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: null }));
     board.setReach.mockClear();
-    act(() => play.drag(drag(600)));
-    act(() => play.drag(drag(700)));
-    // After an end, another Model is put down by hand: it does not lead.
-    act(() => play.drag(drag(700, 1)));
-    expect(board.setReach).not.toHaveBeenCalled();
-    act(() => play.drag(drag(700, 0, "cancel")));
-    act(() => play.drag(drag(700, 1)));
+    act(() => play.drag(drag(600, 0, "move")));
+    act(() => play.drag(drag(700, 0, "move")));
+    act(() => play.drag(drag(700, 1, "move")));
     expect(board.setReach.mock.calls).toEqual([
+      [{ unit: 5, leader: 0, distance: null, facing: null }],
+      // Another Model leads: the pick starts over, any Model until this one is named.
+      [{ unit: 5, leader: null, distance: null, facing: null }],
       [{ unit: 5, leader: 1, distance: null, facing: null }],
     ]);
+    act(() => play.drag(drag(700, 1)));
+    expect(board.setReach).toHaveBeenLastCalledWith(null);
     expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 1, to: { x: 700, y: 700 } });
     expect(play.preview()).toEqual({ lines: ['Move 5.40"'], ready: true, lost: [] });
-    act(() => play.drag(drag(700, 1, "cancel")));
-    expect(play.staged()).toBeNull();
+    // With the Leading Model down, a drag of it does nothing.
+    act(() => play.drag(drag(900, 1)));
+    expect(play.staged()).toMatchObject({ to: { x: 700, y: 700 } });
     dispose();
   });
 
@@ -292,53 +311,81 @@ describe("activation", () => {
     act(() => play.chooseAction("move"));
     act(() => play.drag(drag(600)));
     act(play.confirm);
-    expect(play.warning()).toEqual({ unit: "a Unit", count: 2, failed: false });
+    const warned = { unit: "a Unit", count: 2, failed: false, choice: true };
+    expect(play.warning()).toEqual(warned);
     expect(sent).toEqual([]);
     act(play.dismiss);
     expect(play.warning()).toBeNull();
     act(play.confirm);
     act(play.accept);
-    expect(sent).toHaveLength(1);
+    expect(sent).toMatchObject([{ move: { remove_out_of_coherency: true } }]);
     expect(play.warning()).toBeNull();
     dispose();
   });
 
-  it("drags a Model with no place by hand and sends it as the followers (R-001)", () => {
-    const { play, board, sent, pick, act, dispose } = setup({ lost: [1] });
+  it("sends the warned move once Auto coherency fits everyone, else hands it back", () => {
+    for (const fits of [true, false]) {
+      const { play, board, sent, pick, act, dispose } = setup({ crew, lost: [1], fits });
+      pick(5);
+      act(() => play.chooseAction("move"));
+      act(() => play.drag(drag(600)));
+      act(play.confirm);
+      act(play.mend);
+      expect(play.warning()).toBeNull();
+      expect(board.setPlaced.mock.lastCall?.[0]).toContainEqual({
+        model: 1,
+        at: { x: 620, y: 600 },
+      });
+      expect(sent).toHaveLength(fits ? 1 : 0);
+      dispose();
+    }
+  });
+
+  it("places the other Models with taps once the Leading Model is down (#79)", () => {
+    const { play, board, sent, pick, act, dispose } = setup({ crew });
     pick(5);
     act(() => play.chooseAction("move"));
-    act(() => play.drag(drag(600)));
-    board.setReach.mockClear();
-    act(() => play.drag(drag(650, 1)));
-    // Model 1 is trailing, so it is placed: the Leading Model stays 0 and the reach is kept.
-    expect(board.setReach).not.toHaveBeenCalled();
-    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 650, y: 650 } }]);
-    // The followers are read from the board's answer when the move is sent.
-    expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
-    act(() => play.drag(drag(650, 1, "cancel")));
-    expect(play.staged()).toEqual({ kind: "move", unit: 5, leader: 0, to: { x: 600, y: 600 } });
-    act(() => play.drag(drag(650, 1)));
-    act(() => play.drag(drag(700)));
-    // The end moved by (100, 100), and the Model put by hand went with it.
-    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 750, y: 750 } }]);
-    act(() => play.drag(drag(650, 1)));
-    // This board fake keeps Model 1 lost, so Confirm asks first; the real one does not.
+    act(() => play.tap(null, { x: 900, y: 900 }));
+    // The Model nearest the tap leads; the others stand where they were.
+    expect(play.staged()).toMatchObject({ leader: 1, to: { x: 900, y: 900 } });
+    act(() => play.tap(null, { x: 1000, y: 900 }));
+    act(() => play.tap(null, { x: 900, y: 1000 }));
+    expect(play.staged()).toMatchObject({ leader: 1, to: { x: 900, y: 900 } });
+    // A tap on a placed Model selects it, and the next tap moves it.
+    act(() => play.tap(null, { x: 1000, y: 900 }));
+    act(() => play.tap(null, { x: 800, y: 900 }));
+    expect(sent).toEqual([]);
+    const at = [
+      { model: 2, at: { x: 900, y: 1000 } },
+      { model: 0, at: { x: 800, y: 900 } },
+    ];
+    expect(board.setPlaced).toHaveBeenLastCalledWith(at);
     act(play.confirm);
-    act(play.accept);
-    expect(sent).toMatchObject([{ move: { followers: [{ x: 650, y: 650 }] } }]);
+    expect(sent).toMatchObject([
+      {
+        move: {
+          followers: [
+            { x: 800, y: 900 },
+            { x: 900, y: 1000 },
+          ],
+          remove_out_of_coherency: false,
+        },
+      },
+    ]);
     dispose();
   });
 
-  it("lets the player accept the removal when a hand placement is refused", () => {
-    const { play, sent, pick, act, dispose } = setup({ lost: [1], handProblem: "end_illegal" });
+  it("refuses a move with a Model on an illegal end, and says so", () => {
+    const { play, sent, pick, act, dispose } = setup({ crew, handProblem: "end_illegal" });
     pick(5);
     act(() => play.chooseAction("move"));
     act(() => play.drag(drag(600)));
-    expect(play.preview()).toMatchObject({ ready: true, lost: [1] });
-    expect(play.preview().lines).toContain("A Model cannot end there.");
+    expect(play.preview()).toMatchObject({ ready: false, lost: [] });
+    expect(play.preview().lines).toContain(
+      "A Model cannot end there. Move it or use Auto coherency.",
+    );
     act(play.confirm);
-    act(play.accept);
-    expect(sent).toMatchObject([{ move: { followers: [] } }]);
+    expect(sent).toEqual([]);
     dispose();
   });
 
@@ -350,7 +397,7 @@ describe("activation", () => {
     expect(play.staged()).toEqual(in_place);
     expect(play.preview()).toMatchObject({ ready: true, lost: [0] });
     act(play.confirm);
-    expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: true });
+    expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: true, choice: false });
     expect(sent).toEqual([]);
     act(play.accept);
     expect(sent).toMatchObject([{ disengage: { unit: 5, to: { x: 500, y: 500 } } }]);
@@ -405,7 +452,8 @@ describe("activation", () => {
     act(() => play.stage({ kind: "use_ability", ...priced, owner: { unit: 5 }, option: 0, path }));
     expect(play.preview().lost).toEqual([1]);
     act(play.confirm);
-    expect(play.warning()).toEqual({ unit: "a Unit", count: 1, failed: false });
+    const warned = { unit: "a Unit", count: 1, failed: false, choice: false };
+    expect(play.warning()).toEqual(warned);
     expect(sent).toEqual([]);
     act(play.accept);
     expect(sent).toHaveLength(1);
@@ -533,7 +581,7 @@ describe("turning (R-192)", () => {
   );
   const options = { extra: [own], legal: { 9: ["move"] as ActionKind[] } };
   const dragged = (to: number, leading_model = 0) => ({
-    phase: "move" as const,
+    phase: "end" as const,
     unit: 9,
     leading_model,
     to: { x: to, y: to },
@@ -703,12 +751,6 @@ describe("turning (R-192)", () => {
 });
 
 describe("moving by dragging", () => {
-  const crew: [number, number][] = [
-    [500, 500],
-    [560, 500],
-    [500, 560],
-  ];
-
   it("takes an own Unit that can Move: selects it, arms Move, stages the drop", () => {
     const { play, board, pick, act, dispose } = setup({ crew });
     act(() => play.drag(drag(600, 2)));
@@ -752,16 +794,22 @@ describe("moving by dragging", () => {
     dispose();
   });
 
-  it("places any other Model by hand once an end is staged, and moves it with the end", () => {
+  it("places any other Model by hand once the end is down, and Reset puts it back", () => {
     const { play, board, act, dispose } = setup({ crew });
     act(() => play.drag(drag(600)));
+    const stood = [
+      { model: 1, at: { x: 560, y: 500 } },
+      { model: 2, at: { x: 500, y: 560 } },
+    ];
+    expect(board.setPlaced).toHaveBeenLastCalledWith(stood);
     act(() => play.drag(drag(650, 1)));
-    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 650, y: 650 } }]);
+    expect(board.setPlaced).toHaveBeenLastCalledWith([
+      { model: 1, at: { x: 650, y: 650 } },
+      stood[1],
+    ]);
     expect(play.staged()).toMatchObject({ leader: 0, to: { x: 600, y: 600 } });
-    act(() => play.drag(drag(700)));
-    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 750, y: 750 } }]);
     act(play.resetPlaced);
-    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    expect(board.setPlaced).toHaveBeenLastCalledWith(stood);
     dispose();
   });
 
@@ -784,37 +832,24 @@ describe("moving by dragging", () => {
       act(play.resetPlaced);
       expect(play.hasPlaced()).toBe(false);
       expect(board.setPlaced).toHaveBeenLastCalledWith(kept);
-      // Back to Auto drops every placement.
+      // Back to "By hand" the others stand where they were.
       act(() => play.setFormation("auto"));
-      expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(board.setPlaced.mock.lastCall?.[0][0]).toEqual({ model: 1, at: { x: 560, y: 500 } });
     } finally {
       play.setFormation("auto");
       dispose();
     }
   });
 
-  it("fires the staged move on a double tap of its ghost, not on a single tap", () => {
-    const { play, sent, act, dispose } = setup();
-    act(() => play.drag(drag(600)));
-    act(() => play.tap(null, { x: 610, y: 600 }));
-    expect(play.staged()).toMatchObject({ to: { x: 600, y: 600 } });
-    expect(sent).toEqual([]);
-    expect(play.doubleTap({ x: 2000, y: 2000 })).toBe(false);
-    expect(sent).toEqual([]);
-    expect(play.doubleTap({ x: 610, y: 600 })).toBe(true);
-    expect(sent).toMatchObject([{ move: { unit: 5, to: { x: 600, y: 600 } } }]);
-    dispose();
-  });
-
   it("restores the shape after an end dragged against the edge and back", () => {
     const { play, board, act, dispose } = setup({ crew });
     try {
       act(() => play.setFormation("keep"));
-      act(() => play.drag(drag(600)));
+      act(() => play.drag(drag(600, 0, "move")));
       const kept = board.setPlaced.mock.lastCall;
       // The map is 4000 wide: the Model 60 ahead of the leader is clamped at the edge.
-      act(() => play.drag(drag(3990)));
-      act(() => play.drag(drag(600)));
+      act(() => play.drag(drag(3990, 0, "move")));
+      act(() => play.drag(drag(600, 0, "move")));
       expect(board.setPlaced.mock.lastCall).toEqual(kept);
       // Keep shape's own Models are not hand placements.
       expect(play.hasPlaced()).toBe(false);
@@ -822,17 +857,6 @@ describe("moving by dragging", () => {
       play.setFormation("auto");
       dispose();
     }
-  });
-
-  it("brings a hand placement back to its offset after an edge clamp", () => {
-    const { play, board, act, dispose } = setup({ crew });
-    act(() => play.drag(drag(600)));
-    act(() => play.drag(drag(660, 1)));
-    const placed = board.setPlaced.mock.lastCall;
-    act(() => play.drag(drag(3990)));
-    act(() => play.drag(drag(600)));
-    expect(board.setPlaced.mock.lastCall).toEqual(placed);
-    dispose();
   });
 
   it("says the reach beside the length", () => {

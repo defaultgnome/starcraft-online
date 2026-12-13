@@ -1,13 +1,12 @@
-// Asked before a path that removes Models is sent: no Coherency (C7), or no way out (R-063).
+// Asked before a move that removes Models is sent: out of Coherency (#79), a Charge Model with no
+// legal position (C7), or no way out (R-063).
+import { Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { counted } from "../../ui/values";
 import type { Play, Warning } from "./play-state";
 
 export function CoherencyWarning(props: { play: Play }) {
-  const count = () => props.play.warning()?.count ?? 0;
-  const models = () => counted(count(), "Model");
-  const failed = () => props.play.warning()?.failed ?? false;
   return (
     <Dialog
       open={props.play.warning() !== null}
@@ -16,21 +15,50 @@ export function CoherencyWarning(props: { play: Play }) {
     >
       <p>{reason(props.play.warning())}</p>
       <div class="mt-5 flex flex-wrap justify-end gap-2">
-        {/* First in focus: Enter on a fresh pop-up must not remove anything. */}
-        <Button size="small" color="secondary" autofocus onClick={() => props.play.dismiss()}>
-          Go back
-        </Button>
-        <Button size="small" color="danger" onClick={() => props.play.accept()}>
-          Remove {models()} and {failed() ? "Disengage" : "move"}
-        </Button>
+        <Show when={props.play.warning()?.choice} fallback={<RemoveAnyway play={props.play} />}>
+          <Button size="small" color="danger" onClick={() => props.play.accept()}>
+            Proceed
+          </Button>
+          {/* First in focus: Enter on a fresh pop-up must not remove anything. */}
+          <Button size="small" autofocus onClick={() => props.play.mend()}>
+            Auto coherency
+          </Button>
+          <Button
+            size="small"
+            color="secondary"
+            aria-label="Go back"
+            onClick={() => props.play.dismiss()}
+          >
+            X
+          </Button>
+        </Show>
       </div>
     </Dialog>
   );
 }
 
+function RemoveAnyway(props: { play: Play }) {
+  const models = () => counted(props.play.warning()?.count ?? 0, "Model");
+  const failed = () => props.play.warning()?.failed ?? false;
+  return (
+    <>
+      <Button size="small" color="secondary" autofocus onClick={() => props.play.dismiss()}>
+        Go back
+      </Button>
+      <Button size="small" color="danger" onClick={() => props.play.accept()}>
+        Remove {models()} and {failed() ? "Disengage" : "move"}
+      </Button>
+    </>
+  );
+}
+
 export function reason(warning: Warning | null): string {
   if (warning === null) return "";
-  const { unit, count, failed } = warning;
+  const { unit, count, failed, choice } = warning;
+  if (choice) {
+    const are = count === 1 ? "Model is" : "Models are";
+    return `${count} of ${unit}'s ${are} out of coherency and will be killed.`;
+  }
   if (failed) {
     return (
       `${unit}'s Leading Model has nowhere legal to Disengage to. ` +

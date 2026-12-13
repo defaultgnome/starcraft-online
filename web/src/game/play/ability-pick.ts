@@ -16,6 +16,7 @@ import type {
   TokenKind,
   Unit,
 } from "../../gen/engine";
+import { judgedEnd } from "../board/board-queries";
 import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import {
@@ -87,6 +88,14 @@ function moveOf(view: GameView, draft: Draft): Move | null {
   return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
 }
 
+/** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
+function snapped(options: AbilityPickOptions, draft: Draft): Draft {
+  const move = moveOf(options.view(), draft);
+  if (move === null || draft.path === null) return draft;
+  const { to } = judgedEnd(options.engine(), options.view(), move);
+  return { ...draft, path: { ...draft.path, to } };
+}
+
 export function createAbilityPick(options: AbilityPickOptions) {
   const held = createHeld<Held>();
   const draft = (): Draft | null => {
@@ -97,7 +106,8 @@ export function createAbilityPick(options: AbilityPickOptions) {
     const now = held.read();
     return now !== null && "draft" in now ? now.draft : null;
   };
-  const put = (next: Draft) => {
+  const put = (asked: Draft) => {
+    const next = snapped(options, asked);
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);

@@ -1,6 +1,7 @@
 // What the engine says of a path: the move it judges, the preview line, and the followers to send.
 import { byId } from "../../data/ids";
-import type { Move, MoveKind, Point } from "../../gen/engine";
+import type { FollowersCheckProblem, Move, MoveKind, Point } from "../../gen/engine";
+import { counted } from "../../ui/values";
 import { previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
@@ -83,11 +84,27 @@ export function previewOf(staged: PathStaged, board: BoardModel, blind: boolean)
   if (check.problem !== null) {
     return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [], bad: true };
   }
+  if (staged.kind !== "charge_move") return followersPreview(lines, lost, hand_problem);
   if (hand_problem !== null) {
     // Still sendable: the player may accept the removal instead of placing again.
     return { lines: [...lines, hand_words[hand_problem]], ready: true, lost, bad: true };
   }
   return { lines, ready: true, lost };
+}
+
+// Move, Run, Disengage (#79): an illegal end refuses the move; Models out of Coherency die.
+function followersPreview(
+  lines: string[],
+  lost: number[],
+  problem: FollowersCheckProblem | null,
+): Preview {
+  if (problem !== null) {
+    const why = `${hand_words[problem]} Move it or use Auto coherency.`;
+    return { lines: [...lines, why], ready: false, lost: [], bad: true };
+  }
+  if (lost.length === 0) return { lines, ready: true, lost };
+  const out = `${counted(lost.length, "Model")} out of Coherency.`;
+  return { lines: [...lines, out], ready: true, lost, bad: true };
 }
 
 /** The staged path as sent: with the Models placed by hand, once the engine takes them all. */
@@ -97,6 +114,7 @@ export function withFollowers(
   staged: PathStaged,
 ): PathStaged {
   if (pick === null || pick.placed.length === 0) return staged;
+  if (pick.kind !== "charge_move") return allFollowers(options, pick, staged);
   const answer = options.board.preview();
   // The board's answer, unless it is not about this end and placement yet (read before flush).
   const fresh =
@@ -113,6 +131,18 @@ export function withFollowers(
     return { ...staged, followers: manual };
   }
   return { ...staged, followers: manual, follower_facings: manual_facings };
+}
+
+// Every Follower is where the player has it, placed or still standing: all are sent.
+function allFollowers(options: PathPickOptions, pick: PathPick, staged: PathStaged): PathStaged {
+  const placed = [...pick.placed].sort((a, b) => a.model - b.model);
+  const followers = placed.map((hand) => hand.at);
+  // Facings go only where the player turned a Model by hand; else they follow the leader.
+  if (!placed.some((hand) => hand.facing !== undefined)) return { ...staged, followers };
+  const unit = byId(options.view().units, pick.unit);
+  const facing = pick.facing ?? unit?.models[pick.leader]?.facing ?? 0;
+  const follower_facings = placed.map((hand) => hand.facing ?? facing);
+  return { ...staged, followers, follower_facings };
 }
 
 function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
