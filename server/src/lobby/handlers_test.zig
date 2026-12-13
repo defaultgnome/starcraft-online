@@ -180,6 +180,23 @@ test "a started table is a live game with its Setup" {
     try std.testing.expect(setup.cards == .draft);
 }
 
+test "a Closed Lists table starts a game with a closed roster" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    var closed = table_request;
+    closed.settings.closed_lists = true;
+    try expectEqual(200, (try fixture.host.put(fixture.table_path, closed)).status);
+    try fixture.bothReady();
+    const started = try fixture.start(&fixture.host);
+    try expectEqual(200, started.status);
+    const game = try started.json(api.TableStarted, arena);
+    const stored = (try games.loadForRoom(&fixture.app.store, arena, game.game_id)).?;
+    const json = stored.setup_json.?;
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"roster\":\"closed\"") != null);
+}
+
 test "lists whose cards do not fit the map do not start, and no game is made" {
     var fixture: Fixture = undefined;
     try fixture.init();
