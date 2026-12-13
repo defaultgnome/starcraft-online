@@ -19,11 +19,11 @@ const edge_px = 8;
 const petal_gap_px = 4;
 /** Keeps the ring off the bottom edge, where the card floats; the dock row sits this high. */
 export const dock_bottom_px = 76;
-/** Clears the turn pill at the top edge, two rows of it (`PlayControls`). */
-export const pill_clear_px = 96;
+/** Clears the turn pill at the top edge: two lines of text over its buttons (`PlayControls`). */
+export const pill_clear_px = 112;
 /** A board too narrow for the pill beside the tools (44rem) puts it under them. */
 const pill_beside_tools_board_px = 704;
-const pill_clear_under_tools_px = 156;
+const pill_clear_under_tools_px = 172;
 const card_room_min_px = 160;
 
 export interface Box {

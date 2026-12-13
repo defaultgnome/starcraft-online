@@ -91,14 +91,14 @@ function Pill(props: Strip & { decision: Decision }) {
       <Show
         when={props.play.yours()}
         fallback={
-          <p role="status" class="tl min-w-0 truncate">
+          <p role="status" class="tl line-clamp-2 min-w-0 text-center whitespace-normal">
             {decisionLine(props.decision, props.names, props.content, props.view)}
           </p>
         }
       >
         <p
           role="status"
-          class="t0 min-w-0 truncate font-semibold"
+          class="t0 line-clamp-2 min-w-0 text-center font-semibold whitespace-normal"
           title={turnLine(props.decision, props.content, props.view)}
         >
           {turnLine(props.decision, props.content, props.view)}

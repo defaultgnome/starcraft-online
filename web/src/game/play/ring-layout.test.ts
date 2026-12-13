@@ -27,10 +27,10 @@ const clearOf = (models: { position: { x: number; y: number }; radius: number }[
   );
 
 describe("ringLayout", () => {
-  // The pill's bottom edge, measured: two rows level with the tools, or under them.
+  // The pill's bottom edge with a two-line instruction: level with the tools, or under them.
   it.each([
-    { width: 742, pill_bottom_px: 92 },
-    { width: 700, pill_bottom_px: 150 },
+    { width: 742, pill_bottom_px: 108 },
+    { width: 700, pill_bottom_px: 168 },
   ])("keeps clear of the pill on a $width px board", ({ width, pill_bottom_px }) => {
     for (const y of [60, 100, 140, 180, 220]) {
       for (const petal of centres(ringLayout(at(350, y), camera, { width, height: 800 }, 5))) {
