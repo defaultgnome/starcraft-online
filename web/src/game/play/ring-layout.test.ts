@@ -25,6 +25,15 @@ const clearOf = (models: { position: { x: number; y: number }; radius: number }[
   );
 
 describe("ringLayout", () => {
+  it("keeps clear of the pill where a narrow board puts it under the tools", () => {
+    for (const y of [100, 140, 180]) {
+      const narrow = { width: 700, height: 800 };
+      for (const petal of centres(ringLayout(at(350, y), camera, narrow, 5))) {
+        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(128);
+      }
+    }
+  });
+
   it("keeps every petal below the turn pill at the top edge", () => {
     for (const y of [20, 100, 160]) {
       for (const petal of centres(ringLayout(at(500, y), camera, size, 5))) {

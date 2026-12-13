@@ -83,9 +83,9 @@ function Pill(props: Strip & { decision: Decision }) {
     <div
       class={[
         // Level with the tools, short of them on both sides; a narrow board puts it under them.
-        "panel pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 @max-[44rem]:top-18",
-        "flex w-max max-w-[calc(100%-31rem)] flex-wrap items-center justify-center gap-2",
-        "px-3 py-1.5 text-sm whitespace-nowrap @max-[44rem]:max-w-[calc(100%-1rem)]",
+        "panel pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 @max-[60rem]:top-18",
+        "flex w-max max-w-[calc(100%-32rem)] flex-wrap items-center justify-center gap-2",
+        "px-3 py-1.5 text-sm whitespace-nowrap @max-[60rem]:max-w-[calc(100%-1rem)]",
       ]}
     >
       <Show
