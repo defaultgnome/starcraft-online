@@ -32,6 +32,7 @@ const content = {
       base_diameter_mm: 50,
       base_shape: { oval: { width_mm: 20 } },
     },
+    { id: "ravager", name: "Ravager", base_diameter_mm: 50, base_shape: { round: {} } },
   ],
   faction_cards: [
     { id: "khalai", name: "Khalai", resource: 2, abilities: [text("daeuhl")] },
@@ -97,7 +98,13 @@ const engine = {
   eligibleReactions: () => ({ ok: [{ ...daeuhl, payers: [1], named: [2, 1] }] }),
 } as unknown as Engine;
 
-function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
+/** The engine, listing `extra` beside its own abilities. */
+function listing(extra: unknown[]): Engine {
+  const own = engine.usableAbilities as unknown as () => { ok: unknown[] };
+  return { ...engine, usableAbilities: () => ({ ok: [...own().ok, ...extra] }) } as Engine;
+}
+
+function setup(decision: Decision, tokens: unknown[] = [], shaped = false, extra: unknown[] = []) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   const board = {
     selected,
@@ -122,7 +129,7 @@ function setup(decision: Decision, tokens: unknown[] = [], shaped = false) {
     const play = createPlay({
       view,
       seat: () => 0,
-      engine: () => engine,
+      engine: () => (extra.length > 0 ? listing(extra) : engine),
       content: () => content,
       open: () => true,
       send: (command) => sent.push(command),
@@ -208,6 +215,24 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it.each([
+    ["deep_tunnel", "ravager_burrow"],
+    ["psionic_transfer", "shade"],
+  ])("draws where %s sets its Leading Model: at its token until named", (ability, kind) => {
+    const input = {
+      ability_input: { player: 0, owner: { unit: 1 }, ability, kind: "generic" },
+    } as unknown as Decision;
+    const centre = { x: 900, y: 900 };
+    const token = { kind, from_unit: 1, circle: { centre } };
+    const { act, choose, play, board, dispose } = setup(input, [token]);
+    const spot = { base: { circle: { radius: 40 } } };
+    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
+    choose("Move to");
+    act(() => play.tap(null, { x: 300, y: 500 }));
+    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: { x: 300, y: 500 }, ...spot }]);
+    dispose();
+  });
+
   it("opens the picker for an ability input, and Decline declines it", () => {
     const input = {
       ability_input: { player: 0, owner: { unit: 1 }, ability: "orders", kind: "targets" },
@@ -237,6 +262,20 @@ describe("aiming an ability", () => {
       .menu()
       ?.rows.flat()
       .map((entry) => entry.label) ?? [];
+
+  it("draws the new Ravager where Ravager Morph would set it", () => {
+    const morph = { owner: { card: 0 }, ability: "ravager_morph", discounts: [], option_count: 1 };
+    const made = setup(activation(), [], false, [{ ...morph, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("ravager_morph (Khalai)");
+    made.choose("Move to");
+    made.act(() => made.play.tap(null, { x: 300, y: 500 }));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      { at: { x: 300, y: 500 }, base: { circle: { radius: 98 } }, facing: 0 },
+    ]);
+    made.dispose();
+  });
 
   it("names a whole table edge", () => {
     const made = aimed();
