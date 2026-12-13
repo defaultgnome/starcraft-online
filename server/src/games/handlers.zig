@@ -4,7 +4,7 @@ const api = @import("api");
 const App = @import("../App.zig");
 const Exchange = @import("../http.zig").Exchange;
 const access = @import("access.zig");
-const replay_of = @import("replay.zig").replayOf;
+const replays = @import("replay.zig");
 const rate_limit = @import("../auth/rate_limit.zig");
 
 const too_long_message = "This game is too long to export or replay.";
@@ -37,11 +37,15 @@ pub fn exportJson(app: *App, ex: *Exchange) anyerror!void {
     try ex.ok(found);
 }
 
-/// Signed in, like `info`: the screen needs the players' names from it anyway.
+/// Signed in, like `info`: the screen needs the players' names from it anyway. It reads what an
+/// export reads, so it spends the same allowance per address.
 pub fn replay(app: *App, ex: *Exchange) anyerror!void {
+    if (!app.rate_limit.allow(.game_export, ex.clientAddress(), ex.now_s)) {
+        return ex.fail(.rate_limited, rate_limit.refusal, null);
+    }
     _ = try app.requireUser(ex);
     const id = try ex.paramId("id");
-    const found = replay_of(&app.store, ex.arena, id) catch |err| switch (err) {
+    const found = replays.replayOf(&app.store, ex.arena, id) catch |err| switch (err) {
         error.ExportTooLarge => return ex.fail(.unavailable, too_long_message, null),
         error.Corrupt => return ex.fail(.unavailable, "This game can't be replayed.", null),
         else => return err,

@@ -181,6 +181,7 @@ function createPlayback(
   };
   const jump = (position: number) => {
     setPlaying(false);
+    feedback.clear();
     props.setPosition(position);
   };
   createEffect(
@@ -203,7 +204,7 @@ function createPlayback(
     onJump: jump,
     onPlayPause() {
       // Play at the end starts over.
-      if (!playing() && props.position >= length()) props.setPosition(0);
+      if (!playing() && props.position >= length()) jump(0);
       setPlaying(!playing());
     },
   };

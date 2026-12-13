@@ -91,6 +91,8 @@ test "an address that exports too often gets a 429; others and its sign-ins do n
     client.address = "2001:db8:1:2::9";
     const refused = try client.get("/api/games/7/export.json");
     try std.testing.expectEqual(429, refused.status);
+    // A replay reads as much, so it spends the same allowance.
+    try std.testing.expectEqual(429, (try client.get("/api/games/7/replay")).status);
     const failure = try refused.json(api.Failure, arena);
     try std.testing.expectEqual(api.FailureCode.rate_limited, failure.code);
     try std.testing.expect(app.rate_limit.allow(.address, client.address, client.now_s));

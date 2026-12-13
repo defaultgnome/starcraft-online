@@ -63,7 +63,11 @@ pub fn open(
         setup_arena,
         text,
         .{ .allocate = .alloc_always },
-    ) catch return error.Corrupt;
+    ) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        log.warn("game {d}: its stored Setup does not parse: {t}", .{ game_id, err });
+        return error.Corrupt;
+    };
     const version = for (std.enums.values(engine.RulesVersion)) |version| {
         if (std.mem.eql(u8, version.label(), stored.rules_version)) break version;
     } else return error.Corrupt;

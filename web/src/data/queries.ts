@@ -74,14 +74,18 @@ export function useGameInfo(game_id: () => number) {
   });
 }
 
-/** A finished game's first view and every action's events; it never changes. */
+/**
+ * A finished game's first view and every action's events. Not kept once left: a game may be
+ * played on after a loss on time, and the screen takes what it opens with.
+ */
 export function useReplay(game_id: () => number) {
   return useQuery(() => {
     const id = game_id();
     return {
       queryKey: keys.replay(id),
       queryFn: () => api<Replay>("GET", `/api/games/${id}/replay`),
-      staleTime: Number.POSITIVE_INFINITY,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
     };
   });
 }

@@ -246,6 +246,20 @@ test "a finished game replays from its first Decision to its final view" {
     );
 }
 
+test "a replay of a log that no longer parses is corrupt" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expect(try fixture.send(room, 101, 1, .concede) == .accepted);
+    try fixture.store.db.exec("UPDATE game_commands SET events_json = 'x'");
+    const arena = fixture.arena.allocator();
+    try expectError(error.Corrupt, replayOf(&fixture.store, arena, 1));
+}
+
 test "a Closed Lists replay starts with every Unit shown" {
     var fixture: Fixture = undefined;
     try fixture.init(null);

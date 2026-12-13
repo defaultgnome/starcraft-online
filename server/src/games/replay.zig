@@ -8,6 +8,7 @@ const Store = @import("../store/Store.zig");
 const games = @import("../store/games.zig");
 const game_setup = @import("../rooms/setup.zig");
 const Allocator = std.mem.Allocator;
+const log = std.log.scoped(.replay);
 
 /// Null unless `export.json` would answer: finished, and not withheld (ADR-0029, ADR-0012).
 /// `error.ExportTooLarge`, or `error.Corrupt` when the stored game no longer loads.
@@ -25,7 +26,12 @@ pub fn replayOf(store: *Store, arena: Allocator, game_id: api.GameId) !?envelope
             arena,
             row.events_json,
             .{},
-        ) catch return error.Corrupt;
+        ) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            const what = "game {d}: row {d} of its log does not parse: {t}";
+            log.warn(what, .{ game_id, row.seq, err });
+            return error.Corrupt;
+        };
         try steps.append(arena, events);
     }
     // Not redacted: a finished game hides nothing (ADR-0012).

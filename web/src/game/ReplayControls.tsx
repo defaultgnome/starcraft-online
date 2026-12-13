@@ -40,7 +40,7 @@ export function ReplayControls(props: {
         disabled={props.position === 0}
         onClick={() => props.onJump(props.position - 1)}
       />
-      <Button size="small" onClick={() => props.onPlayPause()}>
+      <Button size="small" disabled={props.length === 0} onClick={() => props.onPlayPause()}>
         {props.playing ? "Pause" : "Play"}
       </Button>
       <IconButton
