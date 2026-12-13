@@ -3,9 +3,10 @@ import { For } from "solid-js";
 import { paths } from "../router";
 import { Icon } from "../ui/Icon";
 import { sectionOf } from "./guard";
+import { usePlayTabHref } from "./use-my-table";
 
 const tabs = [
-  { section: "play", icon: "play", label: "Play", href: () => paths.play() },
+  { section: "play", icon: "play", label: "Play", href: (play: string) => play },
   { section: "lists", icon: "lists", label: "Lists", href: () => paths.lists() },
   { section: "leaderboard", icon: "ranks", label: "Ranks", href: () => paths.leaderboard() },
   { section: "history", icon: "history", label: "History", href: () => paths.history() },
@@ -15,12 +16,13 @@ const tabs = [
 /** Phone only. Sticky and in flow, 78px tall: it never covers the end of a page. */
 export function TabBar() {
   const location = useLocation();
+  const playHref = usePlayTabHref();
   return (
     <nav class="tbar" aria-label="Main">
       <For each={tabs}>
         {(tab) => (
           <a
-            href={tab.href()}
+            href={tab.href(playHref())}
             aria-current={sectionOf(location.pathname) === tab.section ? "page" : undefined}
             class={{ on: sectionOf(location.pathname) === tab.section }}
           >
