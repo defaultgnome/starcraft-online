@@ -1,14 +1,16 @@
 import { For } from "solid-js";
 import { settings, updateSettings } from "../../data/settings";
+import { settings_default } from "../../data/settings-schema";
 import type { SettingsGameplay } from "../../gen/api";
+import { settings_dice_hold_ms_max } from "../../gen/limits";
 import { Checkbox } from "../../ui/Checkbox";
-import { Label } from "./rows";
+import { Label, SliderRow } from "./rows";
 
 interface Option {
   label: string;
   description?: string;
   /** Without one the option is not built yet: shown, off and disabled. */
-  key?: keyof SettingsGameplay;
+  key?: Exclude<keyof SettingsGameplay, "dice_hold_ms">;
 }
 
 const options: Option[] = [
@@ -53,6 +55,18 @@ export default function Gameplay() {
           );
         }}
       </For>
+      <SliderRow
+        label="Dice time on screen"
+        min={0}
+        max={settings_dice_hold_ms_max}
+        step={100}
+        value={settings().gameplay.dice_hold_ms}
+        onInput={(value) => updateSettings({ gameplay: { dice_hold_ms: value } })}
+        format={(value) => (value === 0 ? "Not shown" : `${(value / 1000).toFixed(1)} sec`)}
+        onReset={() =>
+          updateSettings({ gameplay: { dice_hold_ms: settings_default.gameplay.dice_hold_ms } })
+        }
+      />
     </div>
   );
 }

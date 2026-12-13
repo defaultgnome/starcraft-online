@@ -6,7 +6,16 @@ import type { Event, GameView } from "../../gen/engine";
 import { type Glide, glideMs } from "../board/glide";
 import { atGameSpeed } from "../game-speed";
 import { type Banner, bannersOf } from "./banner";
-import { addRolls, advance, empty_tray, rollMs, rolling, settle, type Tray } from "./dice-timing";
+import {
+  addRolls,
+  advance,
+  diceShown,
+  empty_tray,
+  rollMs,
+  rolling,
+  settle,
+  type Tray,
+} from "./dice-timing";
 import { linesWith, type Telling } from "./event-line";
 import { reportOnce } from "./report-once";
 import { rollsOf } from "./rolls";
@@ -205,7 +214,7 @@ function arrivalOf(
 ): Arrival {
   const settings = options.settings();
   const { gameplay } = settings;
-  const faces_hidden = gameplay.show_dice_rolls && !instantDice(settings);
+  const faces_hidden = diceShown(gameplay) && !instantDice(settings);
   const telling = { view, content: options.content(), names: options.names(), faces_hidden };
   // A view with no events is a new subscription: nothing happened that could be shown.
   const glide = from === undefined ? null : glideFor(options, from, events);
@@ -234,7 +243,8 @@ function createDice(options: FeedbackOptions) {
       if (!on) return;
       const timer = setInterval(() => {
         setTick((count) => count + 1);
-        setTray((held) => advance(held, options.now_ms(), roll_ms()));
+        const { dice_hold_ms } = options.settings().gameplay;
+        setTray((held) => advance(held, options.now_ms(), roll_ms(), dice_hold_ms));
       }, tray_tick_ms);
       return () => clearInterval(timer);
     },
@@ -248,7 +258,7 @@ function createDice(options: FeedbackOptions) {
       return rolling(tray(), options.now_ms(), roll_ms());
     },
     add(events: Event[], settings: Settings) {
-      if (!settings.gameplay.show_dice_rolls) return;
+      if (!diceShown(settings.gameplay)) return;
       const instant = instantDice(settings);
       const now_ms = options.now_ms();
       setTray((held) => addRolls(held, rollsOf(events), now_ms, instant));

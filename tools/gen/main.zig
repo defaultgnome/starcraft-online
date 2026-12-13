@@ -128,6 +128,7 @@ const limits_typescript = header ++ limits: {
         "settings_game_speed_percent_min",
         "settings_game_speed_percent_max",
         "settings_hover_delay_ms_max",
+        "settings_dice_hold_ms_max",
         "settings_key_code_bytes_max",
     }) ++ constants(geometry, &.{
         "units_per_inch",

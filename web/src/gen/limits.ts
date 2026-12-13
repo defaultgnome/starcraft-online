@@ -11,6 +11,7 @@ export const settings_volume_percent_max = 100;
 export const settings_game_speed_percent_min = 25;
 export const settings_game_speed_percent_max = 400;
 export const settings_hover_delay_ms_max = 2000;
+export const settings_dice_hold_ms_max = 2000;
 export const settings_key_code_bytes_max = 24;
 export const units_per_inch = 100;
 export const battlefield_side_max = 8192;

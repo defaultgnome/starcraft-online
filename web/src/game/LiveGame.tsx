@@ -21,6 +21,7 @@ import { Tooltip } from "./board/Tooltip";
 import { ActionRing } from "./play/ActionRing";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
+import { diceShown } from "./play/dice-timing";
 import { createFeedback } from "./play/feedback";
 import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
@@ -144,7 +145,7 @@ function LiveScreen(props: LiveScreenProps) {
       overlay={
         <>
           <Banners feedback={feedback} />
-          <Show when={settings().gameplay.show_dice_rolls}>
+          <Show when={diceShown(settings().gameplay)}>
             <DiceTray feedback={feedback} names={names()} />
           </Show>
         </>

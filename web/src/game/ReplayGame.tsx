@@ -27,6 +27,7 @@ import { Tooltip } from "./board/Tooltip";
 import { GameScreen } from "./GameScreen";
 import { Banners } from "./play/Banners";
 import { DiceTray } from "./play/DiceTray";
+import { diceShown } from "./play/dice-timing";
 import { createFeedback, type Feedback } from "./play/feedback";
 import { ReplayControls } from "./ReplayControls";
 import { createReplay, roundStarts } from "./replay";
@@ -132,7 +133,7 @@ function Table(
       overlay={
         <>
           <Banners feedback={feedback} />
-          <Show when={settings().gameplay.show_dice_rolls}>
+          <Show when={diceShown(settings().gameplay)}>
             <DiceTray feedback={feedback} names={names()} />
           </Show>
         </>

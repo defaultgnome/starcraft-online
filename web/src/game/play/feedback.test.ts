@@ -133,6 +133,31 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("treats a dice time of 0 as dice rolls off", () => {
+    const gameplay = { ...settings_default.gameplay, dice_hold_ms: 0 };
+    const { feedback, update, dispose } = setup({ ...settings_default, gameplay });
+    update(events.slice(0, 1));
+    expect(feedback.tray()).toEqual(empty_tray);
+    expect(feed(feedback)).toBe("Mira, Hit Roll: 6 (4+, 1 success).");
+    dispose();
+  });
+
+  it("holds the faces for the player's dice time", () => {
+    vi.useFakeTimers();
+    const gameplay = { ...settings_default.gameplay, instant_dice: true, dice_hold_ms: 500 };
+    const { feedback, update, dispose } = setup({ ...settings_default, gameplay });
+    update(events);
+    now_ms += 499;
+    vi.advanceTimersByTime(80);
+    flush();
+    expect(feedback.tray().settled).toHaveLength(1);
+    now_ms += 1;
+    vi.advanceTimersByTime(80);
+    flush();
+    expect(feedback.tray()).toEqual(empty_tray);
+    dispose();
+  });
+
   it("keeps the last 3 lines in the feed", () => {
     const { feedback, update, dispose } = setup();
     update([1, 2, 3, 4].map((player) => ({ player_passed: { player: player % 2 } })));
