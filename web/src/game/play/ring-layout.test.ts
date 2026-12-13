@@ -4,6 +4,7 @@ import { ring_gap_px } from "../board/draw-units";
 import { tap_slop_world } from "../board/hit";
 import {
   cardSpot,
+  deployAnchor,
   dock_bottom_px,
   dockLayout,
   petal_px,
@@ -162,5 +163,21 @@ describe("ringedModels", () => {
   it("rings the Models on the board, and nothing for a Unit in Reserves", () => {
     expect(ringedModels([model], null)).toEqual([{ position: model.position, radius: 40 }]);
     expect(ringedModels([], null)).toBeNull();
+  });
+});
+
+describe("deployAnchor", () => {
+  const ghost = { at: { x: 30, y: 40 }, base: { circle: { radius: 40 } } };
+  const held = deployAnchor(null, { unit: 3, ghost, passing: false });
+
+  it("keeps the ring at the spot while End activation is armed, which drops the Deploy", () => {
+    expect(held).toEqual({ unit: 3, ...ghost });
+    expect(deployAnchor(held, { unit: 3, ghost: null, passing: true })).toEqual(held);
+  });
+
+  it("lets the spot go when the Deploy is dropped or another Unit is selected", () => {
+    expect(deployAnchor(held, { unit: 3, ghost: null, passing: false })).toBeNull();
+    expect(deployAnchor(held, { unit: 4, ghost: null, passing: true })).toBeNull();
+    expect(deployAnchor(held, { unit: null, ghost: null, passing: true })).toBeNull();
   });
 });

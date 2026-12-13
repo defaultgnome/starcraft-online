@@ -65,10 +65,7 @@ export function createActivation(options: ActivationOptions) {
     options.board.select(unit);
     drop();
     const [only, ...others] = actionsIn(legalOf(unit));
-    if (unit === null || only === undefined || others.length > 0) return;
-    // Abilities from two sources are two petals: the player picks one.
-    if (only === "ability" && abilities.split(unit)) return;
-    choose(unit, only);
+    if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
   };
   // The own Units with a legal Action now.
   const able = createMemo(() => ableOf(options, legalOf), { equals: sameIds });
@@ -116,8 +113,6 @@ function createAbilityList(options: ActivationOptions, picks: ReturnType<typeof 
   return {
     source,
     forget: () => void setSource(null),
-    /** Both sources have something to use. */
-    split: (unit: number) => sourcesOf(usableOf(options, unit)).length > 1,
     list(unit: number, from: AbilitySource | null) {
       const usable = usableOf(options, unit);
       const picked = from ?? sourcesOf(usable)[0] ?? null;

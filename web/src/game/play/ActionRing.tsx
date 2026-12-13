@@ -17,8 +17,10 @@ import { PickMenu } from "./PickMenu";
 import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
 import {
+  type Anchor,
   cardSpot,
   card_w_px,
+  deployAnchor,
   dockLayout,
   type Petal,
   petalsOf,
@@ -93,14 +95,23 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
     }),
   );
+  const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
+    deployAnchor(last ?? null, {
+      unit: props.board.selected(),
+      ghost: props.board.deployPick()?.ghost ?? null,
+      passing: props.play.armed({ kind: "pass" }),
+    }),
+  );
   // `null`: nothing to place petals round (no petals, or the Unit is off the board).
   const layout = createMemo((): RingLayout | null => {
     const size = props.board.size();
     const count = petals().length;
+    // Read before any early return, so no spot is missed.
+    const spot = anchor();
     if (count === 0 || size.width === 0) return null;
     const observer = props.board.observer();
     const unit = observer === null ? undefined : byId(props.view.units, observer);
-    const models = ringedModels(unit?.models ?? [], props.board.deployPick()?.ghost ?? null);
+    const models = ringedModels(unit?.models ?? [], spot);
     if (models === null) return dockLayout(size, count);
     const ring = ringLayout(models, props.board.camera(), size, count);
     return ring === "dock" ? dockLayout(size, count) : ring;

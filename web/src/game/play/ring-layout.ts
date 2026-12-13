@@ -134,6 +134,25 @@ export function ringedModels(
   return models.map(({ position, base }) => ({ position, radius: baseReach(base) }));
 }
 
+interface Ghost {
+  at: Point;
+  base: Base;
+}
+
+/** The spot the ring goes round for a staged Deploy, and whose it is. */
+export type Anchor = Ghost & { unit: number };
+
+/** Held while End activation is armed: arming it drops the Deploy, and its ghost with it. */
+export function deployAnchor(
+  last: Anchor | null,
+  now: { unit: number | null; ghost: Ghost | null; passing: boolean },
+): Anchor | null {
+  const { unit, ghost, passing } = now;
+  if (unit === null) return null;
+  if (ghost !== null) return { unit, at: ghost.at, base: ghost.base };
+  return passing && last?.unit === unit ? last : null;
+}
+
 /** A Unit in Reserves has no place on the board: its petals sit in a row at the bottom. */
 export function dockLayout(size: Size, count: number): RingLayout {
   const step = petal_px + 8;
