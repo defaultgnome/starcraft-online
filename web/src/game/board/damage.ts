@@ -1,7 +1,7 @@
 // Damage on the board: the number that floats up when a Unit takes it, and the marker its Base
 // keeps. Damage is a Unit's one pool, so one Model stands for it: the last Leading Model.
 import { byId } from "../../data/ids";
-import type { Event, GameView, Point, Unit } from "../../gen/engine";
+import type { Decision, Event, GameView, Point, Unit } from "../../gen/engine";
 import { baseReach } from "./base-shape";
 
 export interface DamageFloat {
@@ -88,13 +88,19 @@ export interface DamageMark {
   amount: number;
 }
 
-/** `shield`: the Unit Card's. The first Model carries it, until that Model is removed. */
+/**
+ * `shield`: the Unit Card's. The first Model carries it, until that Model is removed.
+ * `top`: the Decision being waited on. While it asks for this Unit's casualties, the Unit's
+ * Damage is all still to be assigned, some of it to Models about to die, so nothing is marked.
+ */
 export function damageMarkOf(
   unit: Unit,
   shield: number | null,
   leader: number | undefined,
+  top: Decision | undefined,
 ): DamageMark | null {
   if (unit.damage === 0) return null;
+  if (top !== undefined && "casualties" in top && top.casualties.unit === unit.id) return null;
   const model = leader !== undefined && leader < unit.models.length ? leader : 0;
   const shielded = unit.first_model_removed ? 0 : (shield ?? 0);
   if (unit.damage <= shielded) return { model, kind: "shield", amount: shielded - unit.damage };
