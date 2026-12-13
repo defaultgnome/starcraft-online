@@ -386,6 +386,18 @@ test "a settings change unseats a list that no longer fits; other changes leave 
     try expect(change.table.?.seats[1].?.list != null);
 }
 
+test "a settings change unseats a list with no verdict" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const arena = f.arena.allocator();
+    const id = (try f.create(1, false)).table_id;
+    _ = try f.lobby.setSeat(arena, id, 1, summary(10), 0, false);
+    var table = request(false);
+    table.settings.limits = .{ .custom = .{ .minerals_max = 100, .gas_max = 10 } };
+    const change = try f.lobby.update(arena, id, 1, table, &.{});
+    try expectEqual(null, change.table.?.seats[0].?.list);
+}
+
 test "an edited list that no longer fits the table is unseated" {
     var f: Fixture = .init();
     defer f.deinit();
