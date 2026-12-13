@@ -54,6 +54,36 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("holds rolls, lines and banners while something covers the board", () => {
+    const made = createRoot((dispose) => {
+      const [view, setView] = createSignal(viewOf());
+      const [held, setHeld] = createSignal(true);
+      const feedback = createFeedback({
+        view,
+        content: () => ({ units: [] }) as unknown as ContentData,
+        names: () => ["Mira", "Vex"],
+        settings: () => settings_default,
+        now_ms: () => 1000,
+        seat: () => 0,
+        held,
+      });
+      return { feedback, setView, setHeld, dispose };
+    });
+    flush();
+    made.setView(viewOf());
+    made.feedback.received([...events, { round_started: { round: 2 } } as Event]);
+    flush();
+    expect(made.feedback.tray()).toEqual(empty_tray);
+    expect(made.feedback.feed()).toEqual([]);
+    expect(made.feedback.banners()).toEqual([]);
+    made.setHeld(false);
+    flush();
+    expect(made.feedback.tray().queue).toHaveLength(1);
+    expect(made.feedback.feed()).not.toEqual([]);
+    expect(made.feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
+    made.dispose();
+  });
+
   it("forgets the rolls, lines and banners when cleared", () => {
     const { feedback, update, dispose } = setup();
     update([...events, { round_started: { round: 2 } } as Event]);

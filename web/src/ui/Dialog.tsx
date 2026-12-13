@@ -27,7 +27,15 @@ export function Dialog(props: {
       }}
       class="text-t2 backdrop:bg-bg0/80 m-auto w-[min(480px,calc(100vw-32px))] bg-transparent p-1"
       aria-labelledby={title_id}
-      onClose={() => props.open && props.onClose()}
+      // Escape closes natively. An owner that stays `open` (still waiting for the server to take
+      // the answer) gets the dialog back.
+      onClose={() => {
+        if (!props.open) return;
+        props.onClose();
+        queueMicrotask(() => {
+          if (props.open && !dialog?.open) dialog?.showModal();
+        });
+      }}
       // The panel fills the dialog, so a click on the dialog itself is a backdrop click.
       onPointerDown={(event) => {
         pressed_backdrop = event.target === event.currentTarget;

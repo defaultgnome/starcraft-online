@@ -601,6 +601,19 @@ test "a concede or a save during the score review closes it" {
     try expectEqual(rows, again.next_seq);
 }
 
+test "a game saved during the score review is not paused by a server stop" {
+    var fixture: Fixture = undefined;
+    try fixture.init(10);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    const at_s = (try playToReview(&fixture, room)).at_s;
+    try expectEqual(null, try room.save(at_s + 1, 1, propose));
+    const rows = room.next_seq;
+    try room.pause(at_s + 2);
+    try expectEqual(rows, room.next_seq);
+}
+
 fn seconds(at_s: u32) i64 {
     return @as(i64, at_s) * std.time.ms_per_s;
 }

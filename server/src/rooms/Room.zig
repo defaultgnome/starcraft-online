@@ -281,7 +281,7 @@ pub fn save(
 
 /// The server is stopping: the time until the room is loaded again is nobody's.
 pub fn pause(room: *Room, now_s: u32) !void {
-    if (room.dead or room.clock.total_ms == null) return;
+    if (room.dead or room.isOver() or room.clock.total_ms == null) return;
     // A score review stops the clocks, but its downtime must not be charged once it ends.
     if (room.clock.running == null and room.review == null) return;
     if (room.clock.paused) return;
