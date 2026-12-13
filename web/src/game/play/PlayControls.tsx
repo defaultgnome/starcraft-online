@@ -1,4 +1,4 @@
-// What floats over the board: the turn pill at the bottom centre, and above it the card that
+// What floats over the board: the turn pill at the top centre, and at the bottom the card that
 // holds the question or a pick that has no Unit. Nothing here takes board room.
 import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
@@ -82,8 +82,11 @@ function Pill(props: Strip & { decision: Decision }) {
   return (
     <div
       class={[
-        "panel pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2",
+        "panel pointer-events-auto absolute top-18 left-1/2 -translate-x-1/2",
         "flex max-w-[calc(100%-1rem)] items-center gap-2 px-3 py-1.5 text-sm whitespace-nowrap",
+        // Level with the tools (#75) where the board leaves room on both sides of them; under
+        // them on a narrower one. ring-layout's `pill_level_min_px` keeps the petals clear.
+        "@min-[55rem]:top-3 @min-[55rem]:max-w-[calc(100%-33rem)]",
       ]}
     >
       <Show
@@ -136,7 +139,7 @@ function Card(props: Strip & { decision: Decision }) {
   return (
     <div
       class={[
-        "panel pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2",
+        "panel pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2",
         "flex max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] flex-col",
         "gap-2 overflow-y-auto p-3",
       ]}

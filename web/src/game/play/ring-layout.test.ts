@@ -8,6 +8,7 @@ import {
   dockLayout,
   petal_px,
   petalsOf,
+  pillBottomPx,
   ringLayout,
 } from "./ring-layout";
 
@@ -73,6 +74,21 @@ describe("ringLayout", () => {
         }
       }
     }
+  });
+
+  it("keeps every petal below the turn pill at the top edge, wide and narrow", () => {
+    const narrow = { width: 390, height: 700 };
+    for (const [board, x] of [
+      [size, 500],
+      [narrow, 195],
+    ] as const) {
+      const ring = centres(ringLayout(at(x, 150), camera, board, 4));
+      expect(ring).toHaveLength(4);
+      for (const petal of ring) {
+        expect(petal.y - petal_px / 2).toBeGreaterThanOrEqual(pillBottomPx(board.width));
+      }
+    }
+    expect(pillBottomPx(narrow.width)).toBeGreaterThan(pillBottomPx(size.width));
   });
 
   it("keeps the ring round about the Unit near an edge, on the arc that fits", () => {
