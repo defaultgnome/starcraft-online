@@ -23,13 +23,15 @@ pub const loadForRoom = games.loadForRoom;
 /// What a table that resumes a saved game is made from.
 pub const Resumable = struct {
     host_side: u8,
+    opponent_id: api.UserId,
     /// The host's first.
     factions: [2]api.Faction,
     settings: api.TableSettings,
 };
 
 /// Only a player of a saved game resumes it. `error.GameMissing`, `error.NotAPlayer`,
-/// `error.NotSaved`, `error.ResumeGone` (its settings no longer parse).
+/// `error.NotSaved`, `error.ResumeGone` (its settings no longer parse, or it is a Closed Lists
+/// save already resumed).
 pub fn resumable(
     store: *Store,
     arena: Allocator,
@@ -44,6 +46,7 @@ pub fn resumable(
         return error.ResumeGone;
     return .{
         .host_side = side,
+        .opponent_id = saved.players[1 - side].user.id,
         .factions = .{ saved.players[side].faction, saved.players[1 - side].faction },
         .settings = settings,
     };

@@ -41,6 +41,7 @@ pub const Error = error{
     ClockInvalid,
     SettingsLocked,
     ResumeFixed,
+    SeatReserved,
 };
 
 /// What happened to one table, and who knew it before.
@@ -202,6 +203,12 @@ pub fn join(
     if (table.settings.private) {
         const given = code orelse return error.WrongCode;
         if (!std.ascii.eqlIgnoreCase(given, &table.invite_code)) return error.WrongCode;
+    }
+    if (table.resumed) |resumed| {
+        // Anyone else would read that side's hidden roster (ADR-0012).
+        if (table.settings.closed_lists and user.id != resumed.opponent_id) {
+            return error.SeatReserved;
+        }
     }
     if (table.seats[1] != null) return error.TableFull;
     const before = table.before();
