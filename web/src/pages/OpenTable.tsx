@@ -103,7 +103,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
         open={picking()}
         onClose={() => setPicking(false)}
         picked={state.picked}
-        limits={state.options().settings.limits}
+        table={state.options().settings}
         onPick={(list_id) => state.takeList(list_id, false)}
       />
     </Panel>

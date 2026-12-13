@@ -124,6 +124,14 @@ describe("the open table page", () => {
     expect(listsFor(all, custom.limits)).toEqual(all);
   });
 
+  it("offers a Custom table the lists whose cards are its map's scale", () => {
+    const scales: Record<string, "skirmish" | "standard"> = { s: "skirmish", t: "standard" };
+    const fit = { scale: "standard" as const, of: (id: string) => scales[id] };
+    const cards = (id: string) => ({ ...custom, mission_cards: [id], deployment_cards: [id] });
+    const lists = [cards("s"), cards("t")];
+    expect(listsFor(lists, custom.limits, fit)).toEqual([lists[1]]);
+  });
+
   it("leaves only when a table it showed is gone and did not start", () => {
     expect(tableClosed(3, null, null)).toBe(true);
     expect(tableClosed(3, null, 2)).toBe(true);
