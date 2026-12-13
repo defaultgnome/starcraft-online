@@ -11,6 +11,7 @@ import type {
   Base,
   Event,
   FollowersCheck,
+  FreeEdge,
   GameView,
   LineOfSight,
   LineOfSightInput,
@@ -23,6 +24,7 @@ import type {
   Move,
   MoveCheck,
   Point,
+  PointAim,
   Reach,
   Shading,
   Spot,
@@ -150,6 +152,13 @@ export interface Engine {
    * reach.
    */
   checkDeploy(view: GameView, unit: number, to: Point, via: DeployVia): EngineResult<DeployCheck>;
+  /**
+   * Where an ability aimed at a point may be aimed next: '#' over the whole battlefield where it
+   * accepts `aim.targets` and that point.
+   */
+  pointTargets(view: GameView, aim: PointAim): EngineResult<Shading>;
+  /** The stretches of table edge that are no Entry Edge and not denied to `player`. */
+  freeEdges(view: GameView, player: number): EngineResult<FreeEdge[]>;
   /** Every way a Unit in Reserves may Deploy now, its own Entry Edge first. */
   deployWays(view: GameView, unit: number): EngineResult<DeployWay[]>;
   /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
@@ -213,6 +222,8 @@ export function engineFrom(exports: EngineExports): Engine {
       ask("followerReach", view, { move, placed, model }),
     autoCoherency: (view, move, placed) => ask("autoCoherency", view, { move, placed }),
     checkDeploy: (view, unit, to, via) => ask("checkDeploy", view, { unit, to, via }),
+    pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
+    freeEdges: (view, player) => ask("freeEdges", view, { player }),
     deployWays: (view, unit) => ask("deployWays", view, { unit }),
     tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),

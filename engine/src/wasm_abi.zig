@@ -258,7 +258,7 @@ pub const queries = .{
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
     \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
     \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
-    \\(not with waypoints, a PLACE or MORPH): `snapped` is it, and the rest is of the move there.
+    \\(not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
     },

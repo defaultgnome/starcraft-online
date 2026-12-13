@@ -254,6 +254,10 @@ test("unitWeapons on the fixture: the Marines' slots, by index", () => {
 });
 
 test("the ability queries answer on the fixture", () => {
+  const aim = { unit: 1, owner: { unit: 1 }, ability: "orders" as const, option: 0 };
+  const shading = okOf(engine.pointTargets(view, { ...aim, targets: [], facings: [] }));
+  expect(shading.cells).toHaveLength(shading.columns * shading.rows);
+  expect(engine.freeEdges(view, 1)).toHaveProperty("ok");
   expect(engine.usableAbilities(view, 1)).toHaveProperty("ok");
   expect(engine.eligibleReactions(view, 1, { unspecified: {} })).toEqual({ ok: [] });
 });

@@ -64,6 +64,8 @@ function fakeExports(
     autoCoherency: answer,
     checkDeploy: answer,
     deployWays: answer,
+    pointTargets: answer,
+    freeEdges: answer,
     visibleModelsAll: answer,
     tokenBase: answer,
     measure: answer,
