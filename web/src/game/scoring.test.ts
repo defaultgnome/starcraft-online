@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ScoreEntry } from "../gen/engine";
-import { objectivesOf, tableOf, unlogged } from "./scoring";
+import { blocksOf, objectivesOf, tableOf, unlogged } from "./scoring";
 
 const entry = (round: number, amount: number, supply = false): ScoreEntry => ({
   round,
@@ -43,4 +43,28 @@ test("Mission points are summed by Marker, Other last, supply left out", () => {
     { marker: 3, points: [3, 0] },
     { marker: null, points: [1, 4] },
   ]);
+});
+
+test("the table has a block for every Round so far, scoreless ones too", () => {
+  const totals = (score_log: ScoreEntry[]) => ({
+    victory_points: score_log.reduce((sum, each) => sum + each.amount, 0),
+    victory_points_supply: score_log.filter((e) => e.supply).reduce((sum, e) => sum + e.amount, 0),
+    score_log,
+  });
+  const players = [totals([entry(2, 3)]), totals([entry(2, 1, true)])];
+  expect(blocksOf(players, 3)).toEqual([
+    { round: "1", supply: [0, 0], objective: [0, 0] },
+    { round: "2", supply: [0, 1], objective: [3, 0] },
+    { round: "3", supply: [0, 0], objective: [0, 0] },
+  ]);
+});
+
+test("points the log does not explain get their own block, after the Rounds", () => {
+  const old = { victory_points: 4, victory_points_supply: 1, score_log: [] };
+  const none = { victory_points: 0, victory_points_supply: 0, score_log: [] };
+  expect(blocksOf([old, none], 1).at(-1)).toEqual({
+    round: "Earlier",
+    supply: [1, 0],
+    objective: [3, 0],
+  });
 });

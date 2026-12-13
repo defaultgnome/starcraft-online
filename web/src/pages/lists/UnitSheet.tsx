@@ -1,25 +1,42 @@
 import { For, Show } from "solid-js";
-import type { AbilityText, UnitProfile, Upgrade, Weapon } from "../../gen/data";
+import type { AbilityText, UnitProfile, Upgrade } from "../../gen/data";
 import { DataErrorLink } from "../../ui/DataErrorLink";
 import { counted, RESOURCE_NAMES } from "../../ui/values";
 import { baseWords } from "./base-words";
 import {
   abilityGroups,
+  carriedBy,
   effectText,
   keywordText,
   rangeText,
   rateText,
   upgradeWeapons,
+  type WeaponRow,
   words,
 } from "./unit-sheet";
 
-/** Everything a Unit Card prints. `in_game` leaves out the list-building costs. */
-export function UnitSheet(props: { profile: UnitProfile; in_game?: boolean }) {
+/**
+ * Everything a Unit Card prints. `in_game` leaves out the list-building costs. `taken` are the
+ * Upgrades a fielded Unit carries, `models` how many it has left: the sheet then shows it as they
+ * leave it, and no others.
+ */
+export function UnitSheet(props: {
+  profile: UnitProfile;
+  in_game?: boolean;
+  taken?: readonly Upgrade[];
+  models?: number;
+}) {
   const profile = () => props.profile;
+  const carried = () => carriedBy(profile(), props.taken ?? [], props.models ?? 0);
+  const upgrades = () => props.taken ?? profile().upgrades;
+  const weapons = (): WeaponRow[] => {
+    if (props.taken) return carried().weapons;
+    return [...carried().weapons, ...upgradeWeapons(profile().upgrades)];
+  };
   return (
     <div class="t1 flex flex-col gap-4 text-sm">
-      <Facts profile={profile()} in_game={props.in_game} />
-      <Weapons profile={profile()} />
+      <Facts profile={profile()} hit_points={carried().hit_points} in_game={props.in_game} />
+      <Weapons rows={weapons()} />
       <For each={abilityGroups(profile().abilities)}>
         {(group) => (
           <section>
@@ -30,10 +47,10 @@ export function UnitSheet(props: { profile: UnitProfile; in_game?: boolean }) {
           </section>
         )}
       </For>
-      <Show when={profile().upgrades.length > 0}>
+      <Show when={upgrades().length > 0}>
         <section>
           <h3 class="cap tl mb-1">Upgrades</h3>
-          <For each={profile().upgrades}>
+          <For each={upgrades()}>
             {(upgrade) => (
               <UpgradeLine upgrade={upgrade} profile={profile()} in_game={props.in_game} />
             )}
@@ -45,7 +62,7 @@ export function UnitSheet(props: { profile: UnitProfile; in_game?: boolean }) {
   );
 }
 
-function Facts(props: { profile: UnitProfile; in_game?: boolean }) {
+function Facts(props: { profile: UnitProfile; hit_points: number; in_game?: boolean }) {
   const stats = () => {
     const card = props.profile;
     const inches = (value: number | null) => (value === null ? null : `${value}"`);
@@ -54,7 +71,7 @@ function Facts(props: { profile: UnitProfile; in_game?: boolean }) {
       ["Alone", inches(card.speed_alone_inches)],
       ["Armour", card.armour],
       ["Evade", card.evade],
-      ["HP", card.hit_points],
+      ["HP", props.hit_points],
       ["Shield", card.shield],
       ["Size", card.size],
       ["Base", baseWords(card)],
@@ -94,25 +111,15 @@ function Facts(props: { profile: UnitProfile; in_game?: boolean }) {
   );
 }
 
-interface Row {
-  weapon: Weapon;
-  /** The Upgrade that gives it; null for a printed weapon. */
-  from: string | null;
-}
-
-function note({ weapon, from }: Row): string {
+function note({ weapon, from }: WeaponRow): string {
   const upgrade = from ? [`Upgrade: ${from}`] : [];
   return [...upgrade, ...weapon.keywords.map(keywordText)].join(", ");
 }
 
-function Weapons(props: { profile: UnitProfile }) {
+function Weapons(props: { rows: WeaponRow[] }) {
   const headings = ["Weapon", "Phase", "Range", "Target", "RoA", "Hit", "Damage", "Surge"];
-  const rows = (): Row[] => [
-    ...props.profile.weapons.map((weapon) => ({ weapon, from: null })),
-    ...upgradeWeapons(props.profile.upgrades),
-  ];
   return (
-    <Show when={rows().length > 0}>
+    <Show when={props.rows.length > 0}>
       <section class="overflow-x-auto">
         <table class="w-full text-left whitespace-nowrap">
           <thead>
@@ -121,7 +128,7 @@ function Weapons(props: { profile: UnitProfile }) {
             </tr>
           </thead>
           <tbody>
-            <For each={rows()}>
+            <For each={props.rows}>
               {({ weapon, from }) => (
                 <>
                   <tr>

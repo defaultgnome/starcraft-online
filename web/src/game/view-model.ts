@@ -10,6 +10,7 @@ import type {
   FactionCard,
   TacticalCard,
   UnitProfile,
+  Upgrade,
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
@@ -46,8 +47,8 @@ export interface UnitModel {
   models_max: number;
   /** The Current Supply Value, from the engine; null until it has answered. */
   supply: number | null;
-  /** Names of the Upgrades the Unit carries. */
-  upgrades: string[];
+  /** The Upgrades the Unit carries. */
+  upgrades: Upgrade[];
   damage: number;
   /** The whole profile, for the info popover's Unit sheet. */
   profile: UnitProfile;
@@ -188,9 +189,9 @@ function profileOf(content: ContentData, unit: Unit): UnitProfile {
   return profile;
 }
 
-// A Unit in Reserves lists no Models: it shows at its starting Models, or at full strength when
-// the view has none. A deployed Unit with none is destroyed. The view does not carry the List's
-// upgrades: full strength is the profile's largest Composition Option.
+// A Unit in Reserves lists no Models: it shows at its starting Models. A deployed Unit with none
+// is destroyed. Full strength is what the List fields; a view without that count (the preview
+// catalogue) stands at the profile's largest Composition Option.
 function unitModel(
   unit: Pick<Unit, "id" | "deployed" | "models"> &
     Partial<Pick<Unit, "statuses" | "effects">> & {
@@ -203,24 +204,22 @@ function unitModel(
   supply: number | null,
 ): UnitModel {
   const in_reserves = !unit.deployed && unit.models.length === 0;
-  const starting = unit.model_count_starting || largest(profile).models;
-  const alive = in_reserves ? starting : unit.models.length;
+  const full = unit.model_count_starting || largest(profile).models;
+  const alive = in_reserves ? full : unit.models.length;
   return {
     id: unit.id,
     name: nameWithStatus(profile.name, unit),
     faction: profile.faction,
     models_alive: alive,
-    models_max: largest(profile).models,
+    models_max: full,
     supply,
-    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)).map(nameOf),
+    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)),
     damage: unit.damage ?? 0,
     profile,
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
     activated: false,
   };
 }
-
-const nameOf = (each: { name: string }) => each.name;
 
 /** What the Mission chip's ⓘ shows: the card's name and its text, a line each. */
 export interface ChipInfo {
@@ -302,7 +301,6 @@ export function allUnitModels(content: ContentData, engine: Engine | null): Unit
   });
 }
 
-// Gap: the view does not carry the List's Composition Option, so the largest stands in.
 function largest(profile: UnitProfile) {
   const option = profile.composition.at(-1);
   if (!option) throw new Error(`${profile.name} has no Composition Option.`);
