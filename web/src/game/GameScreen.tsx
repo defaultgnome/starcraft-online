@@ -17,7 +17,6 @@ import { supplyReport } from "./supply-report";
 import { UnitInfoHost } from "./UnitInfo";
 import type { UnitPicking } from "./UnitsView";
 import {
-  missionChip,
   type PlayerInfo,
   reactionNamed,
   seatsLeftToRight,
@@ -63,8 +62,7 @@ function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
 }
 
 function missionOf(props: GameScreenProps) {
-  const card = props.content.mission_cards.find((each) => each.id === props.view.mission);
-  return card ? missionChip(card) : null;
+  return props.content.mission_cards.find((each) => each.id === props.view.mission);
 }
 
 function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefined {

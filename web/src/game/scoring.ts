@@ -26,6 +26,33 @@ export function tableOf(players: { score_log: ScoreEntry[] }[]): ScoreRow[] {
   return [...rows.values()].sort((a, b) => a.round - b.round);
 }
 
+export interface ScoreBlock {
+  /** The Round's number; "Earlier" for points the log does not explain. */
+  round: string;
+  /** Points of each seat for destroyed Supply, and for objectives. */
+  supply: Pair;
+  objective: Pair;
+}
+
+/** A block for every Round up to `round_now`, then what `unlogged` finds. */
+export function blocksOf(players: Totals[], round_now: number): ScoreBlock[] {
+  const rows = tableOf(players);
+  const last = Math.max(round_now, rows.at(-1)?.round ?? 0);
+  const block = (round: string, row: ScoreRow | undefined): ScoreBlock => ({
+    round,
+    supply: row?.supply ?? [0, 0],
+    objective: row?.mission ?? [0, 0],
+  });
+  const blocks = Array.from({ length: last }, (_, index) =>
+    block(
+      String(index + 1),
+      rows.find((row) => row.round === index + 1),
+    ),
+  );
+  const rest = unlogged(players);
+  return rest ? [...blocks, block("Earlier", rest)] : blocks;
+}
+
 export interface Objective {
   /** Index of the Mission Marker; null for points that belong to none. */
   marker: number | null;
