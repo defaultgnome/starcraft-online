@@ -33,6 +33,16 @@ export function clockAt(
   return [left(0), left(1)];
 }
 
+/** The score review's time left at `now_ms`, counted from what the server last said. */
+export function reviewLeftMs(
+  held: Pick<HeldView, "room" | "received_at_ms">,
+  now_ms: number,
+): number | null {
+  const { review } = held.room;
+  if (review === null) return null;
+  return Math.max(review.remaining_ms - Math.max(now_ms - held.received_at_ms, 0), 0);
+}
+
 /** `waiting`: this seat has agreed. `opponent_waits`: only the other one has. */
 export type PlayOnOffer = "offer" | "opponent_waits" | "waiting";
 
@@ -104,6 +114,7 @@ const room_refusals: Record<RoomRefusal, string> = {
   offer_withdrawn: "That offer to save was withdrawn.",
   save_offers_spent: "You have no offers to save left in this game.",
   game_too_long: "This game is too long to take more commands.",
+  score_review: "Both players are looking at the scoring.",
   unavailable: "The game could not take that. Try again.",
 };
 

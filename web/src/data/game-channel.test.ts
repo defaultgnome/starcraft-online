@@ -11,6 +11,7 @@ const room: RoomStatus = {
   save_offer: 0,
   untimed: false,
   closed: false,
+  review: null,
 };
 // The fake engine: an event adds one to the round, and the hash names the round.
 const view = (round: number) => ({ round }) as GameView;
