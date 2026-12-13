@@ -261,6 +261,49 @@ describe("createFeedback", () => {
     dispose();
   });
 
+  it("drops a waiting Your activation once something else has happened", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "movement" } },
+      { activation_started: { player: 0 } },
+    ]);
+    update([{ player_passed: { player: 0 } }]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(feedback.banners()).toEqual([]);
+    dispose();
+  });
+
+  it("drops a waiting Your activation that a later big banner overtakes", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "movement" } },
+      { activation_started: { player: 0 } },
+      { phase_started: { round: 2, phase: "assault" } },
+    ]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(feedback.banners().map((banner) => banner.title)).toEqual(["Assault Phase"]);
+    dispose();
+  });
+
+  it("is announcing until the last big banner has gone", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    expect(feedback.announcing()).toBe(false);
+    feedback.announce([
+      { kind: "big", title: "one", ms: 100 },
+      { kind: "big", title: "two", ms: 100 },
+    ]);
+    vi.advanceTimersByTime(199);
+    expect(feedback.announcing()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(feedback.announcing()).toBe(false);
+    dispose();
+  });
+
   it("tells a spectator the round but not an activation", () => {
     const { feedback, update, dispose } = setup(settings_default, null);
     update([

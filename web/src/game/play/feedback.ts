@@ -101,6 +101,7 @@ export function createFeedback(options: FeedbackOptions) {
     tumbling: dice.tumbling,
     settle: dice.settle,
     banners: banners.shown,
+    announcing: banners.announcing,
     /** Shows banners made elsewhere: the fixture page's sample. */
     announce: banners.show,
     feed: feed.lines,
@@ -115,7 +116,7 @@ function createBanners() {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let next = 0;
   // The big banners share the board's middle: the next waits until the one there has gone.
-  let banding = false;
+  let big_showing = false;
   let waiting: ShownBanner[] = [];
   const put = (one: ShownBanner) => {
     setShown((held) => [...held, one]);
@@ -124,7 +125,7 @@ function createBanners() {
       setShown((held) => held.filter((other) => other.id !== one.id));
       if (one.kind !== "big") return;
       const after = waiting.shift();
-      banding = after !== undefined;
+      big_showing = after !== undefined;
       if (after) put(after);
     }, one.ms);
     timers.add(timer);
@@ -133,19 +134,27 @@ function createBanners() {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     waiting = [];
-    banding = false;
+    big_showing = false;
+  };
+  const dropLapsed = () => {
+    waiting = waiting.filter((one) => !one.lapses);
   };
   onCleanup(stop);
   return {
     shown,
+    /** A big banner is up, or waits its turn. */
+    announcing: () => big_showing,
     clear() {
       stop();
       setShown([]);
     },
+    /** Each call is news: what waits and is stale by now goes. */
     show(made: Banner[]) {
+      dropLapsed();
       for (const banner of made) {
         const one = { ...banner, id: next++ };
-        if (one.kind === "big" && banding) {
+        if (one.kind === "big" && big_showing) {
+          dropLapsed();
           waiting.push(one);
           if (waiting.length > big_queued_max) {
             waiting.shift();
@@ -153,7 +162,7 @@ function createBanners() {
           }
           continue;
         }
-        if (one.kind === "big") banding = true;
+        if (one.kind === "big") big_showing = true;
         put(one);
       }
     },

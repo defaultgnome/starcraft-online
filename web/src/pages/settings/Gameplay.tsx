@@ -60,6 +60,7 @@ export default function Gameplay() {
         min={0}
         max={settings_dice_hold_ms_max}
         step={100}
+        disabled={!settings().gameplay.show_dice_rolls}
         value={settings().gameplay.dice_hold_ms}
         onInput={(value) => updateSettings({ gameplay: { dice_hold_ms: value } })}
         format={(value) => (value === 0 ? "Not shown" : `${(value / 1000).toFixed(1)} sec`)}

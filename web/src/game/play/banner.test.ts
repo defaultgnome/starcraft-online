@@ -32,6 +32,29 @@ describe("bannersOf", () => {
     expect(bannersOf(events, told).map((banner) => banner.title)).toEqual(["Round 3", "Round 3"]);
   });
 
+  it("leaves the round off a phase that started before it", () => {
+    const events: Event[] = [
+      { phase_started: { round: 2, phase: "scoring" } },
+      { round_started: { round: 3 } } as Event,
+      { phase_started: { round: 3, phase: "movement" } },
+    ];
+    expect(bannersOf(events, told)).toMatchObject([
+      { title: "Scoring Phase" },
+      { title: "Round 3", sub: "Movement Phase" },
+    ]);
+  });
+
+  it("announces a round that no phase follows, after what came before", () => {
+    const events: Event[] = [
+      { phase_started: { round: 2, phase: "scoring" } },
+      { round_started: { round: 3 } } as Event,
+    ];
+    expect(bannersOf(events, told).map((banner) => banner.title)).toEqual([
+      "Scoring Phase",
+      "Round 3",
+    ]);
+  });
+
   it("announces a phase alone", () => {
     expect(bannersOf(round.slice(1), told)[0]).toMatchObject({ title: "Movement Phase" });
   });
