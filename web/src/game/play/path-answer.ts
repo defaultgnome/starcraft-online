@@ -8,6 +8,13 @@ import { action_labels, hand_words, problem_words } from "./action-words";
 import type { PathPick, PathPickOptions } from "./path-stage";
 import type { PathKind, Staged } from "./staged";
 
+const move_kinds: Record<PathPick["kind"], MoveKind> = {
+  move: "move",
+  run: "run",
+  disengage: "disengage",
+  charge_move: "charge",
+};
+
 export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
 
 export interface Preview {
@@ -23,13 +30,6 @@ export interface Preview {
   /** The Unit whose Models go, where it is not the selected one (an ability's move). */
   mover?: number;
 }
-
-const move_kinds: Record<PathPick["kind"], MoveKind> = {
-  move: "move",
-  run: "run",
-  disengage: "disengage",
-  charge_move: "charge",
-};
 
 /** The move the engine judges for the pick's Leading Model going to `to`. */
 export function moveOf(

@@ -10,6 +10,12 @@ import { keptShape, offsetBy, onMap } from "./path-shape";
 import type { PathKind, Staged } from "./staged";
 import { turnable } from "./turn";
 
+/**
+ * Soft limit: the longest reach `moveReach` is asked to shade, in world units. A longer Charge
+ * Roll is shaded only this far; its end is still previewed and checked at the full distance.
+ */
+const reach_distance_world_max = 3000;
+
 export interface PathPickOptions {
   view: () => GameView;
   engine: () => Engine | null;
@@ -44,12 +50,6 @@ interface Hand {
   /** The way the player turned it (R-192); absent: the Leading Model's end facing. */
   facing?: number;
 }
-
-/**
- * Soft limit: the longest reach `moveReach` is asked to shade, in world units. A longer Charge
- * Roll is shaded only this far; its end is still previewed and checked at the full distance.
- */
-const reach_distance_world_max = 3000;
 
 /** How the Models after the Leading Model are placed. Session-only, like the board's tools. */
 export type Formation = "auto" | "keep";
