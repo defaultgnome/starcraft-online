@@ -2,10 +2,13 @@
 // two draggable viewpoints, and the gap clearance layer. Results reach the canvas as overlays
 // through the page's hooks.
 import { createEffect, createMemo, createSignal, onSettled, type Setter } from "solid-js";
+import { useContentData } from "../../data/content";
 import type { Answer } from "../../engine/answer";
 import type { ClearanceObstacles, LineOfSight } from "../../gen/engine";
+import { engine_versions } from "../../gen/versions";
 import type { EditorPage } from "../page/page-state";
 import { ask, waiting } from "../page/rules";
+import { deploymentPreview } from "./deployment";
 import { createGrabber } from "./grabber";
 import {
   clampSight,
@@ -48,6 +51,8 @@ export function createPreview(page: EditorPage) {
     return ask(engine(), (e) => e.clearanceObstacles(battlefield()));
   });
 
+  const deployment = createDeploymentChoice(page);
+
   // Only while the points are drawn and listed: hidden ones must not swallow clicks.
   grabViewpoints(page, sight, setSight, () => los_on() && loads());
   createEffect(
@@ -57,6 +62,7 @@ export function createPreview(page: EditorPage) {
         mode: clearance_mode(),
         sight: sight(),
         line_of_sight: line_of_sight(),
+        deployment: deployment.drawn(),
       }),
     (overlays) => {
       page.setOverlays(overlays);
@@ -85,7 +91,17 @@ export function createPreview(page: EditorPage) {
     clearance_mode,
     setClearanceMode,
     clearance,
+    deployment,
   };
+}
+
+/** The Deployment Card picked to preview, from the newest Content Data (no server needed). */
+function createDeploymentChoice(page: EditorPage) {
+  const content = useContentData(() => Object.keys(engine_versions).at(-1));
+  const [choice, setChoice] = createSignal("");
+  const cards = () => (content.isSuccess ? (content.data?.deployment_cards ?? []) : []);
+  const drawn = createMemo(() => deploymentPreview(cards(), choice(), page.present()));
+  return { choice, setChoice, cards, drawn, failed: () => content.isLoadingError };
 }
 
 /** Lets the pointer drag the two viewpoints while `shown`. */
