@@ -19,9 +19,7 @@ describe("eventLine", () => {
       "Vex deploys Marine.",
     );
     expect(line({ model_removed: { unit: 1, model: 0 } })).toBe("Marine lost a Model.");
-    expect(line({ damage_added: { unit: 1, amount: 3, non_lethal: false } })).toBe(
-      "Marine took 3 Damage.",
-    );
+    expect(line({ damage_dealt: { unit: 1, amount: 3 } })).toBe("Marine took 3 Damage.");
     expect(line({ wound_applied: { unit: 1, model: 0, damage: 2 } })).toBe("Marine took 2 Damage.");
     expect(line({ charge_declared: { unit: 1, targets: [7] } })).toBe(
       "Marine declares a Charge at a Unit.",

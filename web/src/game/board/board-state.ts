@@ -21,6 +21,7 @@ import type {
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
 import { deployedUnits, selectableUnits, terrainAt } from "./battlefield";
+import { type Marks, no_marks } from "./damage";
 import type { Glide } from "./glide";
 import {
   type FollowerAim,
@@ -73,6 +74,10 @@ export interface BoardOptions {
   seat?: () => number | null;
   /** The slide from the view before, drawn while it runs. */
   glide?: () => Glide | null;
+  /** The Damage numbers in the air, and each Unit's last Leading Model. */
+  marks?: () => Marks;
+  /** The Unit Card's Shield, for its wounded marker. */
+  shield?: (unit: Unit) => number | null;
 }
 
 /** Where a pushed-aside token or Unit is to be set: its Base, as it would lie. */
@@ -166,6 +171,8 @@ export function createBoard(options: BoardOptions) {
     ruler: ruler.reading(),
     dragging: input.dragging(),
     glide: options.glide?.() ?? null,
+    marks: options.marks?.() ?? no_marks,
+    shield: options.shield ?? (() => null),
   }));
   return {
     ...picks,

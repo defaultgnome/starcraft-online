@@ -107,7 +107,8 @@ export type Event =
   | { edge_denied: EventEdgeDenied }
   | { next_activation_set: EventNextActivation }
   | { activations_owed_set: EventActivationsOwed }
-  | { weapons_fired_cut: EventWeaponsFiredCut };
+  | { weapons_fired_cut: EventWeaponsFiredCut }
+  | { damage_dealt: EventDamageDealt };
 
 export type Decision =
   | { activation: DecisionActivation }
@@ -815,6 +816,11 @@ export interface EventActivationsOwed {
 export interface EventWeaponsFiredCut {
   unit: number;
   count: number;
+}
+
+export interface EventDamageDealt {
+  unit: number;
+  amount: number;
 }
 
 export interface DecisionActivation {

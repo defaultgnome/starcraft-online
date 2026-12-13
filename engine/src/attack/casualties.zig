@@ -57,6 +57,11 @@ pub const CasualtyResolution = struct {
 pub fn start(exec: *Exec, spec: CasualtySpec) Exec.Error!void {
     const unit = exec.view().findUnit(spec.unit).?;
     if (!unit.onBattlefield()) return;
+    // What the total holds beyond the carried Damage is new.
+    const dealt = spec.total_damage -| unit.damage;
+    if (dealt > 0) {
+        try exec.emit(.{ .damage_dealt = .{ .unit = spec.unit, .amount = dealt } });
+    }
     // Reductions count against the carried Damage too (8.7.4 step 5).
     if (spec.total_damage == 0) return setDamage(exec, spec.unit, 0);
     const reader = exec.reader();
