@@ -50,6 +50,7 @@ pub const all = [_]http.Route{
     get("/api/games/:id", games.info),
     post("/api/games/:id/resume", tables.resumeGame),
     get("/api/games/:id/export.json", games.exportJson),
+    get("/api/games/:id/replay", games.replay),
     get("/ws", http.upgradeSocket),
 };
 

@@ -77,12 +77,23 @@ function aimRow(input: AbilityMenuInput, draft: Draft) {
   const aims = Object.keys(aim_labels) as Aim[];
   const offered: Partial<Record<Aim, boolean>> = {
     // A Reaction takes no path.
-    path: draft.mode !== "react",
+    path: draft.mode !== "react" && !heldAtToken(input.view, draft),
     consume: canConsume(input, draft),
   };
   return aims
     .filter((aim) => offered[aim] ?? true)
     .map((aim) => entry(aim_labels[aim], draft.aim === aim, () => input.edit({ aim })));
+}
+
+/**
+ * The engine sets the Leading Model on the token and nowhere else: a Psionic Transfer always, a
+ * Deep Tunnel while the Followers are left to it (`setAtTokenAs`, `setNearToken`).
+ */
+function heldAtToken(view: GameView, { mode, ability, unit }: Draft): boolean {
+  if (mode !== "input") return false;
+  if (ability === "psionic_transfer") return true;
+  const models = view.units.find((other) => other.id === unit)?.models.length ?? 0;
+  return ability === "deep_tunnel" && models > 1;
 }
 
 // An `ability_input` was paid for when the ability was used.

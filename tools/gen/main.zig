@@ -23,6 +23,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "ClientEnvelope", .type = envelope.ClientEnvelope },
     .{ .name = "ServerEnvelope", .type = envelope.ServerEnvelope },
     .{ .name = "NoticeEnvelope", .type = envelope.NoticeEnvelope },
+    .{ .name = "Replay", .type = envelope.Replay },
     .{ .name = "List", .type = engine.lists.List },
     .{ .name = "TableSettings", .type = engine.lists.TableSettings },
     .{ .name = "ListReport", .type = engine.lists.ListReport },

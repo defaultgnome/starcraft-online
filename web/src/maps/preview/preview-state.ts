@@ -1,30 +1,31 @@
 // The preview's reactive state: the page's engine and load check, the line of sight with its
 // two draggable viewpoints, and the gap clearance layer. Results reach the canvas as overlays
 // through the page's hooks.
-import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, type Setter } from "solid-js";
+import { useContentData } from "../../data/content";
 import type { Answer } from "../../engine/answer";
 import type { ClearanceObstacles, LineOfSight } from "../../gen/engine";
-import { ask, type EditorPage, waiting } from "../page/page-state";
+import { engine_versions } from "../../gen/versions";
+import type { EditorPage } from "../page/page-state";
+import { ask, waiting } from "../page/rules";
+import { deploymentPreview } from "./deployment";
 import { createGrabber } from "./grabber";
-import { shapesOverlay } from "./draw-shapes";
 import {
+  clampSight,
   clampToBattlefield,
+  firstFailure,
   lineOfSightInput,
-  loadFailure,
-  type LoadFailure,
+  loadsCleanly,
   type Sight,
   sightStart,
 } from "./model";
-import { type ClearanceSize, clearanceShapes, sightShapes } from "./shapes";
-
-export type ClearanceMode = "off" | ClearanceSize;
+import { type ClearanceMode, previewOverlays } from "./overlays";
 
 /** Soft limit: how close a press must land to a viewpoint to grab it. */
 const grab_px = 12;
 
 export type Preview = ReturnType<typeof createPreview>;
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createPreview(page: EditorPage) {
   const { engine, battlefield, check } = page;
   const [los_on, setLosOn] = createSignal(false);
@@ -36,27 +37,10 @@ export function createPreview(page: EditorPage) {
     flying: false,
   });
 
-  // A new map may be smaller: keep the viewpoints on the battlefield the engine sees.
-  const sight = createMemo((): Sight => {
-    const state = page.present();
-    const raw = sight_raw();
-    return {
-      ...raw,
-      a: clampToBattlefield(state, raw.a),
-      b: clampToBattlefield(state, raw.b),
-    };
-  });
+  const sight = createMemo(() => clampSight(page.present(), sight_raw()));
 
-  // The panel names the first problem; the problems list shows them all.
-  const failure = (): LoadFailure | null => {
-    const answer = check();
-    const problem = answer.kind === "ok" ? answer.value.problems[0] : undefined;
-    return problem === undefined ? null : loadFailure(page.present(), problem);
-  };
-  const loads = () => {
-    const answer = check();
-    return answer.kind === "ok" && answer.value.problems.length === 0;
-  };
+  const failure = () => firstFailure(page.present(), check());
+  const loads = () => loadsCleanly(check());
 
   const line_of_sight = createMemo((): Answer<LineOfSight> => {
     if (!los_on() || !loads()) return waiting;
@@ -67,38 +51,19 @@ export function createPreview(page: EditorPage) {
     return ask(engine(), (e) => e.clearanceObstacles(battlefield()));
   });
 
-  const grabber = createGrabber({
-    sight,
-    reach: () => grab_px / page.view().scale,
-    place: (world) => clampToBattlefield(page.present(), world),
-    move: (which, to) => setSight((current) => ({ ...current, [which]: to })),
-  });
+  const deployment = createDeploymentChoice(page);
+
   // Only while the points are drawn and listed: hidden ones must not swallow clicks.
+  grabViewpoints(page, sight, setSight, () => los_on() && loads());
   createEffect(
-    () => los_on() && loads(),
-    (shown) => {
-      grabber.cancel();
-      if (shown) page.setWorldPointer(grabber.handle, grabber.cancel);
-      else page.setWorldPointer(null);
-    },
-  );
-  createEffect(
-    () => {
-      const state = page.present();
-      const overlays = [];
-      const clearance_answer = clearance();
-      const mode = clearance_mode();
-      if (mode !== "off" && clearance_answer.kind === "ok") {
-        const shapes = clearanceShapes(state, clearance_answer.value, mode);
-        overlays.push(shapesOverlay("preview-clearance", shapes));
-      }
-      const sight_answer = line_of_sight();
-      if (sight_answer.kind === "ok") {
-        const shapes = sightShapes(state, sight(), sight_answer.value);
-        overlays.push(shapesOverlay("preview-sight", shapes));
-      }
-      return overlays;
-    },
+    () =>
+      previewOverlays(page.present(), {
+        clearance: clearance(),
+        mode: clearance_mode(),
+        sight: sight(),
+        line_of_sight: line_of_sight(),
+        deployment: deployment.drawn(),
+      }),
     (overlays) => {
       page.setOverlays(overlays);
     },
@@ -126,5 +91,35 @@ export function createPreview(page: EditorPage) {
     clearance_mode,
     setClearanceMode,
     clearance,
+    deployment,
   };
+}
+
+/** The Deployment Card picked to preview, from the newest Content Data (no server needed). */
+function createDeploymentChoice(page: EditorPage) {
+  const content = useContentData(() => Object.keys(engine_versions).at(-1));
+  const [choice, setChoice] = createSignal("");
+  const cards = () => (content.isSuccess ? (content.data?.deployment_cards ?? []) : []);
+  const drawn = createMemo(() => deploymentPreview(cards(), choice(), page.present()));
+  return { choice, setChoice, cards, drawn, failed: () => content.isLoadingError };
+}
+
+/** Lets the pointer drag the two viewpoints while `shown`. */
+function grabViewpoints(
+  page: EditorPage,
+  sight: () => Sight,
+  setSight: Setter<Sight>,
+  shown: () => boolean,
+) {
+  const grabber = createGrabber({
+    sight,
+    reach: () => grab_px / page.view().scale,
+    place: (world) => clampToBattlefield(page.present(), world),
+    move: (which, to) => setSight((current) => ({ ...current, [which]: to })),
+  });
+  createEffect(shown, (on) => {
+    grabber.cancel();
+    if (on) page.setWorldPointer(grabber.handle, grabber.cancel);
+    else page.setWorldPointer(null);
+  });
 }

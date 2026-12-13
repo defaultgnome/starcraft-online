@@ -31,6 +31,7 @@ pub const CardState = @import("player.zig").CardState;
 pub const CardRef = @import("player.zig").CardRef;
 pub const CardIndex = @import("player.zig").CardIndex;
 pub const EdgeRef = @import("player.zig").EdgeRef;
+pub const RoundEffect = @import("flow/phases.zig").RoundEffect;
 pub const edges_denied_max = @import("player.zig").edges_denied_max;
 pub const Effect = @import("effect.zig").Effect;
 pub const Statuses = @import("effect.zig").Statuses;

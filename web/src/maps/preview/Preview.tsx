@@ -5,8 +5,10 @@ import { Checkbox } from "../../ui/Checkbox";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
 import { Toggle } from "../../ui/Toggle";
+import { all_markers, cardFits } from "./deployment";
 import type { EditorPage } from "../page/page-state";
-import { type ClearanceMode, createPreview, type Preview as PreviewState } from "./preview-state";
+import type { ClearanceMode } from "./overlays";
+import { createPreview, type Preview as PreviewState } from "./preview-state";
 
 /** Base radius in 1/100 inch for common base diameters (25 mm is 0.98 in across). */
 const radius_options = [
@@ -32,12 +34,44 @@ export function Preview(props: { page: EditorPage }) {
     <Panel head={<h2 class="h2">Preview</h2>} label="Preview">
       <div class="flex flex-col gap-4 p-4 text-[13px]">
         <LoadCheck page={props.page} preview={preview} />
+        <DeploymentControls page={props.page} preview={preview} />
         <Show when={preview.loads()}>
           <SightControls page={props.page} preview={preview} />
           <ClearanceControls preview={preview} />
         </Show>
       </div>
     </Panel>
+  );
+}
+
+function DeploymentControls(props: { page: EditorPage; preview: PreviewState }) {
+  const deployment = props.preview.deployment;
+  return (
+    <label class="flex flex-col gap-1">
+      <span class="cap t1">Deployment card</span>
+      <select
+        class="inp text-t0 outline-none"
+        value={deployment.choice()}
+        onChange={(event) => deployment.setChoice(event.currentTarget.value)}
+      >
+        <option class="bg-bg1" value="">
+          None
+        </option>
+        <option class="bg-bg1" value={all_markers}>
+          All mission markers
+        </option>
+        <For each={deployment.cards()}>
+          {(card) => (
+            <option class="bg-bg1" value={card.id} disabled={!cardFits(card, props.page.present())}>
+              {card.name} ({card.battlefield_width_inches} x {card.battlefield_height_inches})
+            </option>
+          )}
+        </For>
+      </select>
+      <Show when={deployment.failed()}>
+        <span class="text-bad">Can't load the deployment cards.</span>
+      </Show>
+    </label>
   );
 }
 

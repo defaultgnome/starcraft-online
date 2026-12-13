@@ -315,6 +315,13 @@ test "R-061 a player orders their own Start of Round effects, the First Player's
     try std.testing.expectEqual(1, asked.player);
     try std.testing.expectEqual(2, asked.option_count);
     try std.testing.expectEqual(0, asked.option_default);
+    // Only the chooser's view names each option.
+    const game = @import("../game.zig");
+    const named = (try game.view(arena.allocator(), &state, 1)).effect_options;
+    try std.testing.expectEqual(2, named.len);
+    try std.testing.expectEqual(.medpack, named[1].ability);
+    const other = try game.view(arena.allocator(), &state, 0);
+    try std.testing.expectEqual(0, other.effect_options.len);
     try std.testing.expectEqual(.wrong_decision, (try handleChoose(&exec, 1, 2)).?);
     try std.testing.expectEqual(null, try handleChoose(&exec, 1, 1));
     const rest = state.resolving[0].kind.round_start.effects;

@@ -29,6 +29,13 @@ pub fn isChannelValid(channel: []const u8) bool {
     return true;
 }
 
+/// `GET /api/games/:id/replay`: a finished game from its first Decision, nothing hidden.
+pub const Replay = struct {
+    start: engine.GameView,
+    /// Each command's events, in log order; a resumed game's earlier games first.
+    steps: []const []const engine.Event,
+};
+
 /// A parsed envelope's `channel`, and any string in its payload, borrow the parse arena.
 pub fn Envelope(comptime Message: type) type {
     return struct {
@@ -188,6 +195,8 @@ pub const ServerMessage = union(enum) {
         hash: []const u8,
         /// The `client_id` of the command that caused these events, for its sender.
         ack: ?u32 = null,
+        /// The receiving player's `GameView.effect_options` after these events.
+        effect_options: []const engine.RoundEffect = &.{},
         room: RoomStatus,
     };
 

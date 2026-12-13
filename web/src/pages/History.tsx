@@ -102,16 +102,24 @@ function Row(props: { entry: HistoryEntry }) {
       <span class="t1 w-28 text-sm max-md:hidden">
         {date_format.format(props.entry.created_at_s * 1000)}
       </span>
-      <Show
-        when={props.entry.status === "saved"}
-        fallback={
-          <Button size="small" disabled title="Replays arrive later" class="max-md:!px-3">
-            Replay
-          </Button>
-        }
-      >
+      <Show when={props.entry.status === "saved"} fallback={<ReplayButton entry={props.entry} />}>
         <ResumeButton game_id={props.entry.game_id} />
       </Show>
     </div>
+  );
+}
+
+function ReplayButton(props: { entry: HistoryEntry }) {
+  const watchable = () => props.entry.status === "finished" && props.entry.readable;
+  return (
+    <Button
+      size="small"
+      href={paths.game(props.entry.game_id).replay()}
+      disabled={!watchable()}
+      title={watchable() ? undefined : "No replay for this game"}
+      class="max-md:!px-3"
+    >
+      Replay
+    </Button>
   );
 }

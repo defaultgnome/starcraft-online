@@ -28,6 +28,7 @@ import { Footer } from "./Footer";
 import { chromeFor, footerFor, headerFor, isPublic, next_key, redirectFor } from "./guard";
 import { Header } from "./Header";
 import { TabBar } from "./TabBar";
+import { TableBanner } from "./TableBanner";
 
 /** The root layout: guard, header, page, tab bar, and the app's one-time wiring. */
 export function Shell(props: { children: JSX.Element }) {
@@ -61,6 +62,7 @@ export function Shell(props: { children: JSX.Element }) {
       <ConnectionBanner />
       <Show when={!guard.waiting()}>
         <ActiveGameBanner />
+        <TableBanner />
       </Show>
       <Switch fallback={<Page>{props.children}</Page>}>
         <Match when={guard.failed()}>

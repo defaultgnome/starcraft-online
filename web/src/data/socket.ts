@@ -81,6 +81,11 @@ function isRefusedReason(value: unknown): value is RefusedReason {
   return typeof value === "string" && Object.hasOwn(refusal_ends_subscription, value);
 }
 
+interface LinkEvents {
+  opened(): void;
+  received(envelope: Envelope): void;
+}
+
 interface Subscription {
   handler: ChannelHandler;
   last_seq: number;
@@ -88,61 +93,69 @@ interface Subscription {
   asking: boolean;
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split tracked in follow-up
 export function createSocket(options: SocketOptions): Socket {
   const subscriptions = new Map<string, Subscription>();
+  const link = createLink(options, {
+    opened: () => {
+      for (const [name, subscription] of subscriptions) ask(name, subscription);
+    },
+    received: (envelope) => deliver(envelope),
+  });
+
+  const ask = (name: string, subscription: Subscription) => {
+    subscription.asking = true;
+    link.transmit(name, "subscribe", { last_seq: subscription.last_seq });
+  };
+
+  const refuse = (envelope: Envelope, subscription: Subscription) => {
+    const { reason } = envelope.payload as { reason?: unknown };
+    if (!isRefusedReason(reason)) return;
+    const ended = endsSubscription(reason, subscription);
+    if (ended) {
+      subscriptions.delete(envelope.channel);
+      // The server ignores this for a channel it never subscribed.
+      link.transmit(envelope.channel, "unsubscribe", {});
+    }
+    subscription.handler.refused(reason, ended);
+  };
+  const deliver = (envelope: Envelope) => {
+    const subscription = subscriptions.get(envelope.channel);
+    if (subscription === undefined) return;
+    if (envelope.type === "refused") refuse(envelope, subscription);
+    else if (accept(subscription, envelope)) receive(subscription, envelope);
+  };
+
+  link.start();
+
+  return {
+    subscribe(handler) {
+      if (subscriptions.has(handler.name)) throw new Error(`channel ${handler.name} is subscribed`);
+      const subscription = { handler, last_seq: 0, asking: false };
+      subscriptions.set(handler.name, subscription);
+      ask(handler.name, subscription);
+      return () => {
+        if (subscriptions.get(handler.name) !== subscription) return;
+        subscriptions.delete(handler.name);
+        link.transmit(handler.name, "unsubscribe", {});
+      };
+    },
+    send: (channel, type, payload) => link.transmit(channel, type, payload),
+    resubscribe(channel) {
+      const subscription = subscriptions.get(channel);
+      if (subscription !== undefined) ask(channel, subscription);
+    },
+    close: () => link.close(),
+  };
+}
+
+/** One socket at a time, reconnecting with backoff until closed. */
+function createLink(options: SocketOptions, on: LinkEvents) {
   let socket: SocketLike | null = null;
   let is_open = false;
   let cancel_retry: (() => void) | null = null;
   let attempt = 0;
   let opened_at_ms = 0;
   let stopped = false;
-
-  const transmit = (channel: string, type: string, payload: object): boolean => {
-    if (!is_open || socket === null) return false;
-    socket.send(JSON.stringify({ channel, seq: 0, type, payload }));
-    return true;
-  };
-  const ask = (name: string, subscription: Subscription) => {
-    subscription.asking = true;
-    transmit(name, "subscribe", { last_seq: subscription.last_seq });
-  };
-
-  const refuse = (envelope: Envelope, subscription: Subscription) => {
-    const reason = (envelope.payload as { reason?: unknown }).reason;
-    if (!isRefusedReason(reason)) return;
-    // `room_unavailable` also answers a command: then the subscription stands.
-    const answers_command = reason === "room_unavailable" && !subscription.asking;
-    const ended = refusal_ends_subscription[reason] && !answers_command;
-    if (ended) {
-      subscriptions.delete(envelope.channel);
-      // The server ignores this for a channel it never subscribed.
-      transmit(envelope.channel, "unsubscribe", {});
-    }
-    subscription.handler.refused(reason, ended);
-  };
-  const deliver = (envelope: Envelope) => {
-    if (stopped) return;
-    const subscription = subscriptions.get(envelope.channel);
-    if (subscription === undefined) return;
-    if (envelope.type === "refused") {
-      refuse(envelope, subscription);
-      return;
-    }
-    // A `reject` answers one socket at seq 0: it is no part of the channel's stream.
-    if (envelope.type !== "reject") {
-      const old = envelope.seq <= subscription.last_seq;
-      if (old && !subscription.handler.resets.has(envelope.type)) return;
-      subscription.last_seq = envelope.seq;
-      if (subscription.handler.resets.has(envelope.type)) subscription.asking = false;
-    }
-    try {
-      subscription.handler.receive(envelope);
-    } catch (error) {
-      // One bad payload must not break the socket.
-      console.warn(`channel ${envelope.channel}: bad ${envelope.type} message`, error);
-    }
-  };
 
   const connect = () => {
     const next = options.connect();
@@ -151,11 +164,11 @@ export function createSocket(options: SocketOptions): Socket {
       is_open = true;
       opened_at_ms = options.now_ms();
       options.onConnection("open");
-      for (const [name, subscription] of subscriptions) ask(name, subscription);
+      on.opened();
     };
     next.onmessage = (event) => {
       const envelope = parseEnvelope(String(event.data));
-      if (envelope !== null) deliver(envelope);
+      if (envelope !== null && !stopped) on.received(envelope);
     };
     next.onclose = () => {
       const was_open = is_open;
@@ -173,25 +186,16 @@ export function createSocket(options: SocketOptions): Socket {
     };
   };
 
-  options.onConnection("connecting");
-  connect();
-
   return {
-    subscribe(handler) {
-      if (subscriptions.has(handler.name)) throw new Error(`channel ${handler.name} is subscribed`);
-      const subscription = { handler, last_seq: 0, asking: false };
-      subscriptions.set(handler.name, subscription);
-      ask(handler.name, subscription);
-      return () => {
-        if (subscriptions.get(handler.name) !== subscription) return;
-        subscriptions.delete(handler.name);
-        transmit(handler.name, "unsubscribe", {});
-      };
+    start() {
+      options.onConnection("connecting");
+      connect();
     },
-    send: (channel, type, payload) => transmit(channel, type, payload),
-    resubscribe(channel) {
-      const subscription = subscriptions.get(channel);
-      if (subscription !== undefined) ask(channel, subscription);
+    /** `false` unless the socket is open. */
+    transmit(channel: string, type: string, payload: object): boolean {
+      if (!is_open || socket === null) return false;
+      socket.send(JSON.stringify({ channel, seq: 0, type, payload }));
+      return true;
     },
     close() {
       stopped = true;
@@ -201,4 +205,30 @@ export function createSocket(options: SocketOptions): Socket {
       socket?.close();
     },
   };
+}
+
+function endsSubscription(reason: RefusedReason, subscription: Subscription): boolean {
+  // `room_unavailable` also answers a command: then the subscription stands.
+  const answers_command = reason === "room_unavailable" && !subscription.asking;
+  return refusal_ends_subscription[reason] && !answers_command;
+}
+
+/** False for an envelope already seen; else notes its place in the channel's stream. */
+function accept(subscription: Subscription, { type, seq }: Envelope): boolean {
+  // A `reject` answers one socket at seq 0: it is no part of the channel's stream.
+  if (type === "reject") return true;
+  const resets = subscription.handler.resets.has(type);
+  if (seq <= subscription.last_seq && !resets) return false;
+  subscription.last_seq = seq;
+  if (resets) subscription.asking = false;
+  return true;
+}
+
+function receive({ handler }: Subscription, envelope: Envelope) {
+  try {
+    handler.receive(envelope);
+  } catch (error) {
+    // One bad payload must not break the socket.
+    console.warn(`channel ${envelope.channel}: bad ${envelope.type} message`, error);
+  }
 }

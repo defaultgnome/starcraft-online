@@ -18,6 +18,7 @@ const draft = @import("flow/draft.zig");
 const lists = @import("lists.zig");
 const CardState = @import("player.zig").CardState;
 const Exec = @import("exec.zig").Exec;
+const RoundEffect = @import("flow/phases.zig").RoundEffect;
 const RulesVersion = @import("rules_version.zig").RulesVersion;
 const Setup = @import("setup.zig").Setup;
 const State = @import("state.zig").State;
@@ -81,6 +82,7 @@ pub fn view(arena: Allocator, state: *const State, player: ?ids.PlayerId) Alloca
     if (player) |id| assert(id < ids.player_count);
     var seen = try redaction.redact(arena, state.public, player);
     seen.charge = try chargeOf(arena, state, player);
+    seen.effect_options = effectOptionsOf(state, player);
     return seen;
 }
 
@@ -107,6 +109,21 @@ fn chargeOf(
         return .{ .unit = charge.unit, .leader = leader, .targets = targets.items };
     }
     return null;
+}
+
+/// The effects the top `effect_order` Choice picks among, for the player who must pick.
+fn effectOptionsOf(state: *const State, player: ?ids.PlayerId) []const RoundEffect {
+    const viewer = player orelse return &.{};
+    const top = state.public.decisionTop() orelse return &.{};
+    if (top != .choice or top.choice.player != viewer) return &.{};
+    if (top.choice.kind != .effect_order) return &.{};
+    // Unanswered, so its Resolution is the one on top.
+    const effects = switch (state.resolving[state.resolving.len - 1].kind) {
+        .round_start => |start| start.effects,
+        .scoring => |scoring| scoring.effects,
+        else => unreachable,
+    };
+    return effects[0..top.choice.option_count];
 }
 
 /// Round 1 with every Unit in Reserves and no Decision yet.
