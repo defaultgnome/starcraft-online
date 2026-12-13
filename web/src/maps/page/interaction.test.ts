@@ -236,19 +236,6 @@ describe("select tool", () => {
     ).toEqual({ x: 2600, y: 1550 });
   });
 
-  it("a move that leaves the battlefield is refused and the state is unchanged", () => {
-    const ctx = context("select", state);
-    const down = pointerDown(ctx, idle, input(2700, 1800));
-    const up = pointerUp(
-      ctx,
-      pointerMove(ctx, down.gesture, input(9000, 1800)).gesture,
-      input(9000, 1800),
-    );
-    expect(up.commit).toBeUndefined();
-    expect(up.refused).toBeDefined();
-    expect(up.gesture).toEqual(idle);
-  });
-
   it("dragging a handle of a selected piece moves a vertex; a concave result is refused", () => {
     const ctx = context("select", state, [0]);
     const down = pointerDown(ctx, idle, input(3000, 1500));
@@ -397,15 +384,13 @@ describe("pruneSelection", () => {
 
 describe("refusals never alter the input state", () => {
   it("keeps the state reference on a refused commit", () => {
-    const state = must({ ok: true as const, state: seedState() }).state;
-    const ctx = context("select", state);
-    const down = pointerDown(ctx, idle, input(2700, 1800));
-    const up = pointerUp(
-      ctx,
-      pointerMove(ctx, down.gesture, input(9000, 1800)).gesture,
-      input(9000, 1800),
-    );
-    expect(up.commit).toBeUndefined();
+    const state = stateWith([piece(0, rect(1000, 1000, 2000, 2000))]);
+    const ctx = context("select", state, [0]);
+    // Dragging one corner across the piece would dent it.
+    const step = drag(ctx, input(1000, 1000), [], input(1800, 1800));
+    expect(step.commit).toBeUndefined();
+    expect(step.refused).toBeDefined();
+    expect(step.gesture).toEqual(idle);
     expect(ctx.state).toBe(state);
   });
 });
@@ -484,5 +469,30 @@ describe("modifiers", () => {
       ctrl: true,
       meta: false,
     });
+  });
+});
+
+describe("moving out of the battlefield", () => {
+  // The battlefield is 5400 x 3600; the piece spans 1000..2000.
+  const state = stateWith([piece(0, rect(1000, 1000, 2000, 2000))]);
+  const ctx = context("select", state, [0]);
+
+  it.each([
+    ["past the left and top", input(-900, -900), rect(0, 0, 1000, 1000)],
+    ["past the right", input(9000, 1500), rect(4400, 1000, 5400, 2000)],
+    ["past the bottom", input(1500, 9000), rect(1000, 2600, 2000, 3600)],
+  ])("%s stops at the edge nearest the cursor", (_, to, footprint) => {
+    const step = drag(ctx, input(1500, 1500), [], to);
+    expect(step.refused).toBeUndefined();
+    expect(step.commit?.pieces[0]?.footprint).toEqual(footprint);
+  });
+
+  it("stops the whole selection together", () => {
+    const two = stateWith([
+      piece(0, rect(1000, 1000, 2000, 2000)),
+      piece(1, rect(3000, 1000, 4000, 2000)),
+    ]);
+    const step = drag(context("select", two, [0, 1]), input(1500, 1500), [], input(9000, 1500));
+    expect(step.commit?.pieces.map((p) => p.footprint[0]?.x)).toEqual([2400, 4400]);
   });
 });

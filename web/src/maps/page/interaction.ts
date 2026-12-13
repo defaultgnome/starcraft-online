@@ -116,10 +116,8 @@ export function pointerMove(ctx: Context, g: Gesture, input: PointerInput): Step
     case "rectangle":
       return { gesture: { ...g, to: snap(ctx, input.world, []) } };
     case "move": {
-      const delta = snapToGrid(
-        { x: input.world.x - g.from.x, y: input.world.y - g.from.y },
-        ctx.grid,
-      );
+      const moved = { x: input.world.x - g.from.x, y: input.world.y - g.from.y };
+      const delta = keepInside(ctx.state, g.ids, snapToGrid(moved, ctx.grid));
       return { gesture: { ...g, delta } };
     }
     case "vertex":
@@ -366,6 +364,21 @@ function finishPreview(ctx: Context, g: Gesture): Step {
   if (result === null) return { gesture: idle };
   if (!result.ok) return { gesture: idle, refused: result.reason };
   return { gesture: idle, commit: result.state };
+}
+
+/**
+ * `delta`, cut short where the pieces would leave the battlefield, so a drag past an edge leaves
+ * them against it. A piece already outside may still move back in, and no further out.
+ */
+function keepInside(state: EditorState, ids: readonly PieceId[], delta: Point): Point {
+  const points = expandSelection(state, ids).flatMap((id) => pieceById(state, id).footprint);
+  const { min, max } = boundingBox(points);
+  const clamp = (value: number, low: number, high: number) =>
+    Math.min(Math.max(value, Math.min(low, 0)), Math.max(high, 0)) + 0;
+  return {
+    x: clamp(delta.x, -min.x, state.width - max.x),
+    y: clamp(delta.y, -min.y, state.height - max.y),
+  };
 }
 
 // --- polygon and rectangle ------------------------------------------------------------------
