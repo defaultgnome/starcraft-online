@@ -138,7 +138,10 @@ export function useGameChannel(
       return leave;
     },
   );
-  const transmit = (type: "command" | "play_on" | "save", payload: object): boolean => {
+  const transmit = (
+    type: "command" | "play_on" | "save" | "review_ok",
+    payload: object,
+  ): boolean => {
     const socket = tabSocket();
     const id = game_id();
     if (socket === null || id === null) return false;
@@ -157,6 +160,8 @@ export function useGameChannel(
     playOn: (): boolean => transmit("play_on", {}),
     /** Saves, or proposes, accepts or withdraws a save. `false` when nothing went. */
     save: (ask: ClientMessageSave): boolean => transmit("save", ask),
+    /** This seat has seen the scoring between Rounds. `false` when nothing went. */
+    reviewOk: (): boolean => transmit("review_ok", {}),
     /** Subscribes again after `unavailable`. */
     retry: () => void setAttempt((count) => count + 1),
   };

@@ -14,11 +14,20 @@ const Rejection = @import("../rejection.zig").Rejection;
 /// "More than 10\" away from any Enemy model", in 1/100 inch.
 const enemy_distance = 1000;
 
+/// The player's `profile` is on the battlefield already, so no path sets one.
+pub fn standing(
+    reader: *const Reader,
+    use: abilities.Use,
+    profile: data.UnitProfileId,
+) ?Rejection {
+    return if (reader.hasUnitOf(use.player, profile)) .target_illegal else null;
+}
+
 /// "If there is no Friendly `profile` on the battlefield", set "anywhere on the GROUND LEVEL".
 pub fn check(reader: *const Reader, use: abilities.Use, profile: data.UnitProfileId) ?Rejection {
     if (aim.noTarget(reader, use)) |why| return why;
     const path = use.path orelse return .target_illegal;
-    if (reader.hasUnitOf(use.player, profile)) return .target_illegal;
+    if (standing(reader, use, profile)) |why| return why;
     const card = content.unitProfile(reader.view.rules_version, profile);
     const base = base_size.baseOf(card).at(path.to, 0);
     return if (reader.groundLevel(base)) null else .end_illegal;

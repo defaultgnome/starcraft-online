@@ -101,6 +101,8 @@ export function createPlay(options: PlayOptions) {
   const menu = createMemo(() =>
     yours() ? menuOf(options, decision(), { activation, staged: staged(), stage, pass }) : null,
   );
+  // After `createRestaging`, whose effect lands the Command in flight.
+  createAutoEnd(options, decision, yours, sender);
   const firing = createFiring({
     decision,
     yours,
@@ -553,6 +555,39 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
   };
 }
 
+/**
+ * With no Action and no ability left in your Unit Turn, End activation sends itself (#79). The
+ * engine ends most of these; what remains are abilities it counts but no player is offered.
+ */
+// ponytail: two tabs of one player both send, and the second is told no.
+function createAutoEnd(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  sender: Sender,
+) {
+  // The view it is spent in, so that a `room` message publishing it again sends nothing more.
+  const spent = createMemo((): GameView | null => {
+    const top = decision();
+    const engine = options.engine();
+    if (top === null || !("unit_turn" in top) || engine === null) return null;
+    if (!yours() || !options.open()) return null;
+    const view = options.view();
+    const { unit } = top.unit_turn;
+    const nothing = (found: ReturnType<Engine["legalActions" | "usableAbilities"]>) =>
+      "ok" in found && found.ok.length === 0;
+    const idle =
+      nothing(engine.legalActions(view, unit)) && nothing(engine.usableAbilities(view, unit));
+    return idle ? view : null;
+  });
+  createEffect(
+    () => spent(),
+    (view) => {
+      if (view !== null && !sender.pending()) sender.post({ end_activation: {} });
+    },
+  );
+}
+
 type Activation = ReturnType<typeof createActivation>;
 type Sender = ReturnType<typeof createSender>;
 
@@ -679,18 +714,19 @@ function createSender(
     },
     send(remove = false) {
       const next = command(remove);
-      if (next === null) return;
-      const sent = options.send(next);
-      if (sent === null) {
-        return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
-      }
-      flight.leave(sent);
-      // The Charge move's decision will not say which Model was to lead.
-      if ("declare_charge" in next) {
-        declared(next.declare_charge.unit, next.declare_charge.leader);
-      }
+      if (next !== null) post(next);
     },
+    post,
   };
+  function post(next: Command) {
+    const sent = options.send(next);
+    if (sent === null) {
+      return toast(options.unsent ?? "Not connected. Try again in a moment.", "error");
+    }
+    flight.leave(sent);
+    // The Charge move's decision will not say which Model was to lead.
+    if ("declare_charge" in next) declared(next.declare_charge.unit, next.declare_charge.leader);
+  }
 }
 
 /** The one Command sent and not yet answered. */

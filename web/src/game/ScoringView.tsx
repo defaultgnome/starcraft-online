@@ -2,7 +2,8 @@
 import { Portal } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import type { MissionCard } from "../gen/data";
-import type { GameView } from "../gen/engine";
+import type { GameView, RoomStatus } from "../gen/engine";
+import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { MenuButton } from "./GameMenu";
 import { blocksOf, objectivesOf, type ScoreBlock } from "./scoring";
@@ -117,6 +118,44 @@ export function ScoringDialog(props: ScoringProps & { open: boolean; onClose(): 
     <Dialog open={props.open} onClose={props.onClose} title="Scoring">
       <ScoringTable {...props} />
     </Dialog>
+  );
+}
+
+/**
+ * Between Rounds: the scoring, until this seat presses OK (closing it is OK too), then who is
+ * still looking. Nothing for a spectator.
+ */
+export function ScoreReview(
+  props: ScoringProps & {
+    room: RoomStatus;
+    seat: number | null;
+    left_ms: number | null;
+    onOk(): void;
+  },
+) {
+  const seen = () => props.seat !== null && props.room.review?.ok[props.seat] === true;
+  const seconds = () => Math.ceil((props.left_ms ?? 0) / 1000);
+  // The view is already in the next Round, whose rows would be empty.
+  const scored = () => ({ ...props.view, round: props.view.round - 1 });
+  return (
+    <Show when={props.seat !== null && props.room.review !== null}>
+      <Dialog open={!seen()} title={`Round ${scored().round} scored`} onClose={props.onOk}>
+        <div class="flex flex-col gap-4">
+          <ScoringTable view={scored()} names={props.names} mission={props.mission} />
+          <div class="flex items-center justify-between gap-3">
+            <span class="tl num text-sm">Goes on in {seconds()} s</span>
+            <Button autofocus onClick={() => props.onOk()}>
+              OK
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+      <Show when={seen()}>
+        <div role="status" class="panel flex-none px-3 py-2 text-center text-sm">
+          Waiting for {props.names[props.seat === 0 ? 1 : 0]} to see the scoring ({seconds()} s)
+        </div>
+      </Show>
+    </Show>
   );
 }
 

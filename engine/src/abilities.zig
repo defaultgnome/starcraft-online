@@ -125,6 +125,11 @@ pub const Ability = struct {
     /// ability listed after the action keeps the Unit Turn open. It must not read `Use.targets`
     /// or `Use.path`. Using the ability asks only `check`, so `check` must call it too.
     gate: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
+    /// Why no target or path could make a use legal now, as a `gate` would say, but asked only for
+    /// the players' list (`query.usableAbilities`): the browser then ends a Unit Turn that has
+    /// nothing else (#79). R-053 still counts it, or stored command logs would stop replaying;
+    /// at a new rules version it can become part of `gate`.
+    futile: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
     /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve

@@ -726,8 +726,13 @@ _Avoid_: timer
 Both players agree to continue untimed after a loss on time; the result stays.
 _Avoid_: overtime, resume (that is a saved game)
 
+**Score review**:
+Between Rounds, both players see the scoring; the game goes on when both press OK or after 30 s.
+No Clock runs.
+_Avoid_: pause (that is the clock pause at a server stop, or Save)
+
 **Room entry**:
-A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, clock pause or resume.
+A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, score review OK or end, clock pause or resume.
 Zig: `RoomEntry`.
 _Avoid_: system command
 

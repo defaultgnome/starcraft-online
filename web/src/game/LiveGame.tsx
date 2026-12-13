@@ -27,8 +27,8 @@ import { PlayControls } from "./play/PlayControls";
 import { createPlay } from "./play/play-state";
 import { useTurnAlert } from "./play/use-turn-alert";
 import { EndNotice, GameActions } from "./GameEnd";
-import { ScoringButton } from "./ScoringView";
-import { clockAt, rejectionMessage, takesCommands } from "./room-status";
+import { ScoreReview, ScoringButton } from "./ScoringView";
+import { clockAt, rejectionMessage, reviewLeftMs, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
 
 /** How often the running clock is redrawn. */
@@ -40,6 +40,7 @@ interface LiveScreenProps {
   held: HeldView;
   engine: () => Engine | null;
   onPlayOn(): void;
+  onReviewOk(): void;
   onSave(ask: ClientMessageSave): void;
   /** The feed is live: commands can be answered. */
   live: boolean;
@@ -84,6 +85,7 @@ export function LiveGame(props: { info: GameInfo }) {
                 held={held()}
                 engine={engine}
                 onPlayOn={() => warnUnsent(game.playOn())}
+                onReviewOk={() => warnUnsent(game.reviewOk())}
                 onSave={(ask) => warnUnsent(game.save(ask))}
                 live={game.feed() === "live"}
                 send={game.send}
@@ -98,7 +100,7 @@ export function LiveGame(props: { info: GameInfo }) {
 }
 
 function LiveScreen(props: LiveScreenProps) {
-  const now_ms = useNow(() => props.held.room.clock !== null);
+  const now_ms = useNow(() => props.held.room.clock !== null || props.held.room.review !== null);
   const lost_at_ms = useLostAt();
   const clocks = createMemo(() => clockAt(props.held, now_ms(), lost_at_ms()));
   const names = () => namesOf(props.info);
@@ -116,7 +118,10 @@ function LiveScreen(props: LiveScreenProps) {
     onSpaceTap: () => play.fire({ kind: "pass" }),
     glide: () => feedback.glide(),
   });
-  const open = () => takesCommands(props.held.room, props.held.view.result !== null);
+  // Commands wait out the score review between Rounds.
+  const open = () =>
+    props.held.room.review === null &&
+    takesCommands(props.held.room, props.held.view.result !== null);
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
@@ -169,8 +174,39 @@ function LiveScreen(props: LiveScreenProps) {
           <GameActions {...props} />
         </>
       }
-      notice={<EndNotice {...props} names={names()} mission={mission()} />}
+      notice={
+        <Notices
+          {...props}
+          names={names()}
+          mission={mission()}
+          left_ms={reviewLeftMs(props.held, now_ms())}
+        />
+      }
     />
+  );
+}
+
+/** The line under the match bar, and the score review. */
+function Notices(
+  props: LiveScreenProps & {
+    names: [string, string];
+    mission: ReturnType<typeof missionOf>;
+    left_ms: number | null;
+  },
+) {
+  return (
+    <>
+      <EndNotice {...props} />
+      <ScoreReview
+        view={props.held.view}
+        names={props.names}
+        mission={props.mission}
+        room={props.held.room}
+        seat={props.info.seat}
+        left_ms={props.left_ms}
+        onOk={props.onReviewOk}
+      />
+    </>
   );
 }
 
@@ -203,6 +239,8 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     settings,
     now_ms: () => performance.now(),
     seat: () => props.info.seat,
+    // The score review's dialog; a spectator has none.
+    held: () => props.info.seat !== null && props.held.room.review !== null,
   });
 }
 

@@ -43,6 +43,7 @@ pub const omega_network: Ability = .{
     .takes_path = true,
     // Judged only when used: the Omega Worm is a new Unit.
     .path_rule = .morph,
+    .futile = omegaStanding,
     .check = omegaCheck,
     .resolve = omegaResolve,
 };
@@ -155,6 +156,10 @@ fn wildMutationAnswer(_: *const Reader, holder: abilities.Holder, question: *Que
 
 fn omegaCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return set_structure.check(reader, use, .omega_worm);
+}
+
+fn omegaStanding(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.standing(reader, use, .omega_worm);
 }
 
 fn omegaResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
