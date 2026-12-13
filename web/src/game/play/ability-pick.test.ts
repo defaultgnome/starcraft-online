@@ -82,12 +82,30 @@ const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false, mode
   }) as unknown as GameView;
 
 // What the engine lists: who may discount and pay, the options, and the Units a Trigger names.
-const orders = { owner: { unit: 1 }, ability: "orders", discounts: [1], option_count: 3 };
-const daeuhl = { owner: { card: 0 }, ability: "daeuhl", discounts: [], option_count: 1 };
-const wall = { owner: { unit: 1 }, ability: "force_wall", discounts: [], option_count: 1 };
-const push = { owner: { unit: 1 }, ability: "telekinetic_push", discounts: [], option_count: 1 };
+const aims = (target_kind: string | null, takes_path = false) => ({ target_kind, takes_path });
+const orders = {
+  owner: { unit: 1 },
+  ability: "orders",
+  discounts: [1],
+  option_count: 3,
+  ...aims("unit"),
+};
+const only = { discounts: [], option_count: 1 };
+const daeuhl = { owner: { card: 0 }, ability: "daeuhl", ...only, ...aims(null) };
+const wall = { owner: { unit: 1 }, ability: "force_wall", ...only, ...aims("point") };
+const push = { owner: { unit: 1 }, ability: "telekinetic_push", ...only, ...aims("point") };
+const blink = { owner: { unit: 1 }, ability: "blink", ...only, ...aims(null, true) };
+const comsat = { owner: { card: 0 }, ability: "comsat_station", ...only, ...aims("edge") };
+const stretch = (side: string, b: { x: number; y: number }) => ({
+  edge: { side, from: 0, to: 2000 },
+  line: { a: { x: 0, y: 0 }, b },
+});
+const free = [stretch("left", { x: 0, y: 2000 }), stretch("top", { x: 2000, y: 0 })];
 const engine = {
   previewMove: () => ({ ok: { check: { problem: null }, snapped: null } }),
+  freeEdges: () => ({ ok: free }),
+  // Every Deploy at an indicator is drawn up to the same spot.
+  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
   legalActions: () => ({ ok: [] }),
   usableAbilities: () => ({
     ok: [
@@ -142,6 +160,8 @@ function setup(
     setDraft: vi.fn(),
     preview: vi.fn(() => ({ kind: "waiting" })),
     setDeployPick: vi.fn(),
+    setPointAim: vi.fn(),
+    shading: vi.fn(() => ({ kind: "waiting" })),
     setMarked: vi.fn(),
     setBlast: vi.fn(),
     setSpot: vi.fn(),
@@ -261,16 +281,17 @@ describe("abilities in play", () => {
     ["psionic_transfer", "shade", 1],
     ["deep_tunnel", "ravager_burrow", 2],
   ])("holds %s at its token and offers no other spot", (ability, kind, models) => {
-    const { play, board, dispose } = emerging(ability, kind, models);
+    const { act, play, board, dispose } = emerging(ability, kind, models);
     expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
-    expect(chips(play)).not.toContain("Move to");
+    act(() => play.tap(null, { x: 950, y: 900 }));
+    expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
+    expect(play.staged()).toMatchObject({ path: null });
     dispose();
   });
 
   it("draws a lone Model coming out of a Deep Tunnel where it is named", () => {
-    const { act, choose, play, board, dispose } = emerging("deep_tunnel", "ravager_burrow", 1);
+    const { act, play, board, dispose } = emerging("deep_tunnel", "ravager_burrow", 1);
     expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: centre, ...spot }]);
-    choose("Move to");
     act(() => play.tap(null, { x: 950, y: 900 }));
     expect(board.setGhosts).toHaveBeenLastCalledWith([{ at: { x: 950, y: 900 }, ...spot }]);
     dispose();
@@ -293,11 +314,11 @@ describe("abilities in play", () => {
 });
 
 describe("aiming an ability", () => {
-  const aimed = () => {
-    const made = setup(activation());
+  const aimed = (name = "orders") => {
+    const made = setup(activation(), [], false, [blink]);
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.chooseAction("ability"));
-    made.choose("orders");
+    made.choose(name);
     return made;
   };
   const labels = (made: ReturnType<typeof aimed>) =>
@@ -307,12 +328,13 @@ describe("aiming an ability", () => {
       .map((entry) => entry.label) ?? [];
 
   it("draws the new Ravager where Ravager Morph would set it", () => {
-    const morph = { owner: { card: 0 }, ability: "ravager_morph", discounts: [], option_count: 1 };
+    const kind = aims("model", true);
+    const morph = { owner: { card: 0 }, ability: "ravager_morph", ...only, ...kind };
     const made = setup(activation(), [], false, [{ ...morph, payers: [], named: [] }]);
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.chooseAction("ability", "card"));
     made.choose("ravager_morph (Khalai)");
-    made.choose("Move to");
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.tap(null, { x: 300, y: 500 }));
     expect(made.board.setGhosts).toHaveBeenLastCalledWith([
       { at: { x: 300, y: 500 }, base: { circle: { radius: 98 } }, facing: 0 },
@@ -320,35 +342,79 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
-  it("names a whole table edge", () => {
-    const made = aimed();
-    made.choose("Edge");
-    made.choose("Left edge");
+  it("names the free table edge nearest a tap, on a Unit or off it", () => {
+    const made = setup(activation(), [], false, [{ ...comsat, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability", "card"));
+    made.choose("comsat_station (Khalai)");
+    const lines = free.map(({ line }) => line);
+    const shown = (edges: unknown[]) => ({ edges, reach: null, ghost: null });
+    expect(made.board.setDeployPick).toHaveBeenLastCalledWith(shown(lines));
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    made.act(() => made.play.tap(null, { x: 100, y: 700 }));
+    expect(made.board.setDeployPick).toHaveBeenLastCalledWith(shown([lines[0]]));
     made.act(made.play.confirm);
-    expect(made.sent[0]).toMatchObject({
-      use_ability: { targets: [{ edge: { side: "left", from: 0, to: 2000 } }] },
-    });
+    expect(made.sent[0]).toMatchObject({ use_ability: { targets: [{ edge: free[0]?.edge }] } });
     made.dispose();
   });
 
-  it.each(["Marker", "Card", "Edge"])("adds no Unit on a board tap while aiming at %s", (aim) => {
+  it("snaps a tapped point into the shaded area, and takes a named one back", () => {
+    const made = aimed("force_wall");
+    const shading = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
+    made.board.shading.mockReturnValue({ kind: "ok", value: shading } as never);
+    expect(made.board.setPointAim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ unit: 1, ability: "force_wall", targets: [] }),
+    );
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 400, y: 400 } }] });
+    made.act(() => made.play.tap(null, { x: 410, y: 400 }));
+    expect(made.play.staged()).toMatchObject({ targets: [] });
+    made.act(made.play.back);
+    expect(made.board.setPointAim).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
+  it("offers no list of what to aim at", () => {
     const made = aimed();
-    made.choose(aim);
-    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
-    expect(labels(made).filter((label) => label.endsWith("(remove)"))).toEqual([]);
+    const listed = chips(made.play);
+    for (const aim of ["Unit", "Model", "Point", "Edge", "Move to"]) {
+      expect(listed).not.toContain(aim);
+    }
+    made.dispose();
+  });
+
+  it("takes the Unit in Reserves, then the spot drawn up to the Faction Indicator", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    made.act(() => made.play.tap(null, { x: 1500, y: 900 }));
+    expect(made.play.staged()).toMatchObject({
+      targets: [{ unit: 3 }],
+      path: { to: { x: 940, y: 900 } },
+    });
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      expect.objectContaining({ at: { x: 940, y: 900 } }),
+    ]);
     made.dispose();
   });
 
   it("drags the Leading Model only while aiming a move, then draws and names it", () => {
-    const made = aimed();
     const own = { id: 1 } as unknown as Unit;
-    expect(made.play.draggable(own)).toBe(false);
-    made.choose("Move to");
+    expect(aimed().play.draggable(own)).toBe(false);
+    const made = aimed("blink");
     expect(made.play.draggable(own)).toBe(true);
     const to = { x: 300, y: 500 };
     made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(made.board.setDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ unit: 1, leader: 0, to, ability: "orders" }),
+      expect.objectContaining({ unit: 1, leader: 0, to, ability: "blink" }),
     );
     expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
     made.choose('Move to 3.00", 5.00" (remove)');
@@ -366,9 +432,7 @@ describe("aiming an ability", () => {
       },
     });
     const dragged = (answer: unknown) => {
-      const made = aimed();
-      made.act(() => made.play.tap(2, { x: 500, y: 100 }));
-      made.choose("Move to");
+      const made = aimed("blink");
       // Before the drag: the preview is a memo, and this stand-in for the board's is not reactive.
       made.board.preview.mockReturnValue(answer as never);
       made.act(() =>
@@ -403,9 +467,8 @@ describe("aiming an ability", () => {
   });
 
   it("previews no move for a Unit in Reserves, but names its destination", () => {
-    const made = aimed();
+    const made = aimed("blink");
     made.act(() => made.play.select(3));
-    made.choose("Move to");
     const to = { x: 300, y: 500 };
     const check = { problem: "in_reserves", path: [], length: 0 };
     const answer = { kind: "ok", value: { move: { unit: 3, leader: 0, to }, check, lost: [] } };
@@ -413,7 +476,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(labels(made)).toContain('Move to 3.00", 5.00" (remove)');
     expect(made.board.setDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "move", unit: 3, to, ability: "orders" }),
+      expect.objectContaining({ kind: "move", unit: 3, to, ability: "blink" }),
     );
     // The engine has nothing on the board to judge: no words, and Confirm decides.
     expect(made.play.preview()).toMatchObject({ lines: [], ready: true, lost: [] });
@@ -421,8 +484,7 @@ describe("aiming an ability", () => {
   });
 
   it("says where a targeted point is", () => {
-    const made = aimed();
-    made.choose("Point");
+    const made = aimed("force_wall");
     made.act(() => made.play.tap(null, { x: 300, y: 500 }));
     expect(labels(made)).toContain('Point 3.00", 5.00" (remove)');
     made.dispose();
@@ -454,7 +516,6 @@ describe("turning the tokens an ability sets (R-195)", () => {
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.chooseAction("ability"));
     made.choose(name);
-    made.choose("Point");
     return made;
   };
 
@@ -532,11 +593,10 @@ describe("turning the tokens an ability sets (R-195)", () => {
 
 describe("turning an ability's path (R-192)", () => {
   const moving = (shaped = true) => {
-    const made = setup(activation(), [], shaped);
+    const made = setup(activation(), [], shaped, [blink]);
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.chooseAction("ability"));
-    made.choose("orders");
-    made.choose("Move to");
+    made.choose("blink");
     return made;
   };
   const to = { x: 300, y: 500 };

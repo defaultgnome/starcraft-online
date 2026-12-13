@@ -3,7 +3,6 @@ import type {
   AbilityId,
   AbilityOption,
   AbilityOwner,
-  DecisionInputKind,
   Discount,
   Point,
   Target,
@@ -16,9 +15,9 @@ export const targets_max = 8;
 
 /**
  * What the next tap or chip names. `path` is where the Leading Model goes; `consume` is the
- * Model removed to lower the cost.
+ * Model removed to lower the cost; `none` is an ability that only asks to be confirmed.
  */
-export type Aim = "unit" | "model" | "point" | "marker" | "card" | "edge" | "path" | "consume";
+export type Aim = "unit" | "model" | "point" | "card" | "edge" | "path" | "consume" | "none";
 
 /**
  * The abilities that set tokens at the points they are aimed at, each turned on its own (R-195);
@@ -43,8 +42,12 @@ export interface Opening {
   unit: number | null;
   owner: AbilityOwner;
   ability: AbilityId;
-  /** What an `ability_input` asks for. */
-  wants?: DecisionInputKind;
+  /** What its targets are, as the engine says; null or unset: it names none. */
+  target_kind?: Aim | null;
+  /** It says where a Leading Model goes. */
+  takes_path?: boolean;
+  /** The Faction Indicator an `ability_input` Deploys a Unit from Reserves at. */
+  indicator?: number | null;
   /** The engine's listing it opened from: what may discount and pay it, and its options. */
   listed?: AbilityOption;
 }
@@ -70,11 +73,16 @@ export type Edit =
   | { path: DraftPath | null }
   | { unit: number };
 
+/** What an ability is aimed at with what is named so far: its targets first, then its path. */
+export function restingAim({ target_kind, takes_path }: Opening, targets: Target[] = []): Aim {
+  if (targets.length > 0 && takes_path) return "path";
+  return target_kind ?? (takes_path ? "path" : "none");
+}
+
 export function draftOf(opening: Opening): Draft {
-  const aim: Aim = opening.wants === "path" ? "path" : "unit";
   return {
     ...opening,
-    aim,
+    aim: restingAim(opening),
     targets: [],
     facings: [],
     payment: [],
@@ -100,11 +108,11 @@ export function edit(draft: Draft, change: Edit): Draft {
   if ("discount" in change) return discounted(draft, change.discount);
   if ("target" in change) {
     const named = draft.targets.map((target, at) => ({ target, facing: draft.facings[at] ?? 0 }));
-    const split = (list: typeof named) => ({
-      ...draft,
-      targets: list.map((one) => one.target),
-      facings: list.map((one) => one.facing),
-    });
+    const split = (list: typeof named) => {
+      const targets = list.map((one) => one.target);
+      const facings = list.map((one) => one.facing);
+      return { ...draft, targets, facings, aim: restingAim(draft, targets) };
+    };
     let kept = named.filter((other) => !same(other.target, change.target));
     if (kept.length < named.length) {
       // A pushed wall's start facing is the wall's own, by its place in the list: only the last
@@ -113,8 +121,9 @@ export function edit(draft: Draft, change: Edit): Draft {
       if (draft.ability === "telekinetic_push" && !last) return draft;
       return split(kept);
     }
-    // An ability that takes a table edge takes one.
+    // An ability that takes a table edge takes one, as a Deploy at an indicator takes one Unit.
     if ("edge" in change.target) kept = kept.filter((other) => !("edge" in other.target));
+    if (draft.indicator != null && "unit" in change.target) kept = [];
     if (kept.length >= targets_max) return draft;
     return split([...kept, { target: change.target, facing: change.facing ?? 0 }]);
   }

@@ -31,6 +31,7 @@ function setup(first: GameView, seat: number | null = 0) {
     setBlast: vi.fn(),
     setSpot: vi.fn(),
     setGhosts: vi.fn(),
+    setPointAim: vi.fn(),
     setAble: vi.fn(),
     setReadout: vi.fn(),
   };
@@ -105,6 +106,7 @@ describe("createPlay", () => {
           setBlast: vi.fn(),
           setSpot: vi.fn(),
           setGhosts: vi.fn(),
+          setPointAim: vi.fn(),
           setAble: vi.fn(),
           setReadout: vi.fn(),
         } as unknown as BoardModel,

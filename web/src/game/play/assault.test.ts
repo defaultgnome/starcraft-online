@@ -116,6 +116,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
+      setPointAim: vi.fn(),
       setAble: vi.fn(),
       setReadout: vi.fn(),
       setPlaced: vi.fn(),

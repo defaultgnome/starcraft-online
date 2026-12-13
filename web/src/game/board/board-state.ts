@@ -12,6 +12,7 @@ import type {
   Measure,
   Move,
   Point,
+  PointAim,
   Reach,
   Segment,
   Shading,
@@ -24,6 +25,7 @@ import type { Glide } from "./glide";
 import {
   type FollowerAim,
   followerShadingOf,
+  pointShadingOf,
   type HandPlaced,
   type MovePreview,
   measureOf,
@@ -283,10 +285,14 @@ function createPicks(options: BoardOptions) {
   };
 }
 
-// The Follower being placed. Set, its spots are shaded in place of the reach.
+// The Follower being placed, or the ability point being picked. Set, its spots are shaded in
+// place of the reach.
 function createAim(on_board: () => Set<number>) {
   const [aim_raw, setFollowerAim] = createSignal<FollowerAim | null>(null);
+  const [pointAim, setPointAim] = createSignal<PointAim | null>(null);
   return {
+    pointAim,
+    setPointAim: (aim: PointAim | null) => void setPointAim(aim),
     followerAim: createMemo(() => {
       const aim = aim_raw();
       return aim !== null && on_board().has(aim.move.unit) ? aim : null;
@@ -300,6 +306,8 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
   const shading = createMemo((): Answer<Shading> => {
     const aim = picks.followerAim();
     if (aim !== null) return followerShadingOf(options.engine(), options.view(), aim);
+    const point = picks.pointAim();
+    if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
     return shadingOf(options.engine(), options.view(), picks.reach());
   });
   const preview = createMemo(

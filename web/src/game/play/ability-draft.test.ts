@@ -58,15 +58,39 @@ describe("ability draft", () => {
     });
   });
 
-  it("answers an ability input, aiming at a path where one is asked", () => {
+  it("answers an ability input, aiming at a path where one is taken", () => {
     const opening = { mode: "input", unit: 1, owner: { unit: 1 }, ability: "blink" } as const;
-    expect(draftOf(opening).aim).toBe("unit");
+    expect(draftOf(opening).aim).toBe("none");
     expect(stagedOf(draftOf(opening))).toEqual({
       kind: "ability_input",
       targets: [],
       path: null,
     });
-    expect(draftOf({ ...opening, wants: "path" }).aim).toBe("path");
+    expect(draftOf({ ...opening, takes_path: true }).aim).toBe("path");
+  });
+});
+
+describe("what an ability draft is aimed at", () => {
+  const opening = { mode: "use", unit: 1, owner: { card: 0 }, ability: "ravager_morph" } as const;
+  const model = { model: { unit: 1, model: 0 } };
+
+  it("is what the engine says the ability is aimed at", () => {
+    expect(draftOf({ ...opening, target_kind: "edge" }).aim).toBe("edge");
+    expect(draftOf({ ...opening, target_kind: null }).aim).toBe("none");
+  });
+
+  it("is its target, then where the Leading Model goes, and back once taken back", () => {
+    const draft = draftOf({ ...opening, target_kind: "model", takes_path: true });
+    expect(draft.aim).toBe("model");
+    const named = edit(draft, { target: model });
+    expect(named.aim).toBe("path");
+    expect(edit(named, { target: model }).aim).toBe("model");
+  });
+
+  it("names one Unit to Deploy at a Faction Indicator, the last picked", () => {
+    const draft = draftOf({ ...opening, mode: "input", indicator: 4, takes_path: true });
+    const named = edited(draft, { target: { unit: 2 } }, { target: { unit: 3 } });
+    expect(named.targets).toEqual([{ unit: 3 }]);
   });
 });
 
