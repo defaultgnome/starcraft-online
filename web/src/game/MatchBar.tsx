@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { GameView } from "../gen/engine";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
