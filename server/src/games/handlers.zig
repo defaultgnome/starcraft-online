@@ -26,9 +26,30 @@ pub fn active(app: *App, ex: *Exchange) anyerror!void {
 
 /// A game that is not finished is reported as missing.
 pub fn exportJson(app: *App, ex: *Exchange) anyerror!void {
+    return limited(app, ex, exportFound);
+}
+
+/// Signed in, like `info`: the screen needs the players' names from it anyway. It reads what an
+/// export reads, so it spends the same allowance per address.
+pub fn replay(app: *App, ex: *Exchange) anyerror!void {
+    return limited(app, ex, replayFound);
+}
+
+/// Spends one of the address's exports on `read`. A 404 gives it back: finding nothing reads no
+/// command log, and the allowance is for those reads.
+fn limited(app: *App, ex: *Exchange, read: fn (*App, *Exchange) anyerror!void) anyerror!void {
     if (!app.rate_limit.allow(.game_export, ex.clientAddress(), ex.now_s)) {
         return ex.fail(.rate_limited, rate_limit.refusal, null);
     }
+    read(app, ex) catch |err| {
+        if (err == error.Handled and ex.response.status == 404) {
+            app.rate_limit.refund(.game_export, ex.clientAddress(), ex.now_s);
+        }
+        return err;
+    };
+}
+
+fn exportFound(app: *App, ex: *Exchange) anyerror!void {
     const id = try ex.paramId("id");
     const found = access.exportFinished(&app.store, ex.arena, id) catch |err| switch (err) {
         error.ExportTooLarge => return ex.fail(.unavailable, too_long_message, null),
@@ -37,12 +58,7 @@ pub fn exportJson(app: *App, ex: *Exchange) anyerror!void {
     try ex.ok(found);
 }
 
-/// Signed in, like `info`: the screen needs the players' names from it anyway. It reads what an
-/// export reads, so it spends the same allowance per address.
-pub fn replay(app: *App, ex: *Exchange) anyerror!void {
-    if (!app.rate_limit.allow(.game_export, ex.clientAddress(), ex.now_s)) {
-        return ex.fail(.rate_limited, rate_limit.refusal, null);
-    }
+fn replayFound(app: *App, ex: *Exchange) anyerror!void {
     _ = try app.requireUser(ex);
     const id = try ex.paramId("id");
     const found = replays.replayOf(&app.store, ex.arena, id) catch |err| switch (err) {
