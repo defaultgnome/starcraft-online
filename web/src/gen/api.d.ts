@@ -242,6 +242,7 @@ export interface SettingsGameplay {
   always_show_reserve: boolean;
   always_show_killed: boolean;
   show_dice_rolls: boolean;
+  dice_hold_ms: number;
   instant_dice: boolean;
   turn_sound: boolean;
 }

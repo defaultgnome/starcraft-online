@@ -1,6 +1,7 @@
 import { parseFaction } from "../ui/values";
 import type { Settings } from "../gen/api";
 import {
+  settings_dice_hold_ms_max,
   settings_game_speed_percent_max,
   settings_game_speed_percent_min,
   settings_hover_delay_ms_max,
@@ -27,6 +28,7 @@ export const settings_default: Settings = {
     always_show_reserve: false,
     always_show_killed: false,
     show_dice_rolls: true,
+    dice_hold_ms: 1700,
     instant_dice: false,
     turn_sound: true,
   },
@@ -73,7 +75,7 @@ export function readSettings(
     audio: readAudio(root.audio),
     video: readVideo(root.video),
     controls: readControls(root.controls),
-    gameplay: section(defaults.gameplay, root.gameplay),
+    gameplay: readGameplay(root.gameplay),
   };
 }
 
@@ -104,6 +106,13 @@ function readVideo(value: unknown): Settings["video"] {
       defaults.hover_delay_ms,
     ),
   };
+}
+
+function readGameplay(value: unknown): Settings["gameplay"] {
+  const gameplay = section(settings_default.gameplay, value);
+  const { dice_hold_ms } = settings_default.gameplay;
+  gameplay.dice_hold_ms = within(gameplay.dice_hold_ms, 0, settings_dice_hold_ms_max, dice_hold_ms);
+  return gameplay;
 }
 
 // The play keys turn with these (R-192): a stored binding on one reads as unbound.
