@@ -14,6 +14,8 @@ const dash_px = [6, 4];
 const tick_px = 5;
 const edge_px = 6;
 const readout_row_px = 16;
+// Half a ring petal and a gap: the text passes below the right petal and beside the bottom one.
+const readout_clear_px = 24;
 
 export function drawShading(
   ctx: CanvasRenderingContext2D,
@@ -94,7 +96,7 @@ export function drawSpot(
   ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
 }
 
-/** The staged move's distance, beside the Leading Model's ghost. */
+/** The staged move's distance, below and right of the ghost, between the ring's petals. */
 export function drawReadout(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
@@ -104,12 +106,13 @@ export function drawReadout(
   { lines, bad }: Readout,
 ): void {
   const screen = toScreen(camera, at);
-  const left = screen.x + radiusPx(camera, radius) + 8;
+  const off = Math.max(radiusPx(camera, radius) + 8, readout_clear_px);
+  const left = screen.x + off;
   ctx.font = "12px sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
-  const top = screen.y - (lines.length * readout_row_px) / 2;
+  const top = screen.y + off;
   ctx.globalAlpha = 0.8;
   ctx.fillStyle = palette.field;
   ctx.fillRect(left - 4, top - 2, width + 8, lines.length * readout_row_px + 4);
