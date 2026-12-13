@@ -8,6 +8,7 @@ import { atGameSpeed } from "../game-speed";
 import { type Banner, bannersOf } from "./banner";
 import { addRolls, advance, empty_tray, rollMs, rolling, settle, type Tray } from "./dice-timing";
 import { linesWith, type Telling } from "./event-line";
+import { reportOnce } from "./report-once";
 import { rollsOf } from "./rolls";
 
 /** How often the tray's faces change and its time is checked. */
@@ -18,6 +19,12 @@ const feed_lines = 3;
 /** A line fades out over this long before it goes. */
 const feed_fade_ms = 400;
 const feed_tick_ms = 100;
+/** Soft limit on big banners waiting their turn: the oldest give way. */
+export const big_queued_max = 8;
+
+const reportBannersFull = reportOnce(
+  `Banners: over ${big_queued_max} waiting, the oldest give way.`,
+);
 
 export interface FeedbackOptions {
   view: () => GameView;
@@ -93,14 +100,31 @@ export function createFeedback(options: FeedbackOptions) {
   };
 }
 
-/** The banners on show, each taken down after its own time. */
+/** The banners on show, each taken down after its own time. Big ones take turns. */
 function createBanners() {
   const [shown, setShown] = createSignal<ShownBanner[]>([]);
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let next = 0;
+  // The big banners share the board's middle: the next waits until the one there has gone.
+  let banding = false;
+  let waiting: ShownBanner[] = [];
+  const put = (one: ShownBanner) => {
+    setShown((held) => [...held, one]);
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      setShown((held) => held.filter((other) => other.id !== one.id));
+      if (one.kind !== "big") return;
+      const after = waiting.shift();
+      banding = after !== undefined;
+      if (after) put(after);
+    }, one.ms);
+    timers.add(timer);
+  };
   const stop = () => {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
+    waiting = [];
+    banding = false;
   };
   onCleanup(stop);
   return {
@@ -112,12 +136,16 @@ function createBanners() {
     show(made: Banner[]) {
       for (const banner of made) {
         const one = { ...banner, id: next++ };
-        setShown((held) => [...held, one]);
-        const timer = setTimeout(() => {
-          timers.delete(timer);
-          setShown((held) => held.filter((other) => other.id !== one.id));
-        }, banner.ms);
-        timers.add(timer);
+        if (one.kind === "big" && banding) {
+          waiting.push(one);
+          if (waiting.length > big_queued_max) {
+            waiting.shift();
+            reportBannersFull();
+          }
+          continue;
+        }
+        if (one.kind === "big") banding = true;
+        put(one);
       }
     },
   };

@@ -5,7 +5,7 @@ import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { empty_tray } from "./dice-timing";
-import { createFeedback } from "./feedback";
+import { big_queued_max, createFeedback } from "./feedback";
 
 const viewOf = () => ({ units: [] }) as unknown as GameView;
 const events: Event[] = [
@@ -140,17 +140,19 @@ describe("createFeedback", () => {
     dispose();
   });
 
-  it("announces a round and your activation", () => {
+  it("announces a round, then your activation", () => {
+    vi.useFakeTimers();
     const { feedback, update, dispose } = setup();
     update([
       { round_started: { round: 2 } } as Event,
       { phase_started: { round: 2, phase: "movement" } },
       { activation_started: { player: 0 } },
     ]);
-    expect(feedback.banners().map((banner) => banner.title)).toEqual([
-      "Round 2",
-      "Your activation",
-    ]);
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    expect(titles()).toEqual(["Round 2"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Your activation"]);
     dispose();
   });
 
@@ -176,6 +178,59 @@ describe("createFeedback", () => {
     update([{ activation_started: { player: 0 } }]);
     expect(feedback.banners()).toHaveLength(1);
     vi.advanceTimersByTime(1500);
+    flush();
+    expect(feedback.banners()).toEqual([]);
+    dispose();
+  });
+
+  it("shows one big banner at a time, the next once the one before has gone", () => {
+    vi.useFakeTimers();
+    const { feedback, update, dispose } = setup();
+    update([
+      { phase_started: { round: 2, phase: "combat" } },
+      { phase_started: { round: 2, phase: "scoring" } },
+    ]);
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    expect(titles()).toEqual(["Combat Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Scoring Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual([]);
+    dispose();
+  });
+
+  it("drops the oldest waiting big banner past the limit", () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { feedback, dispose } = setup();
+    const titles = Array.from({ length: big_queued_max + 3 }, (_, at) => `${at}`);
+    feedback.announce(titles.map((title) => ({ kind: "big", title, ms: 100 })));
+    const seen: string[] = [];
+    for (let turn = 0; turn < titles.length; turn++) {
+      flush();
+      seen.push(...feedback.banners().map((banner) => banner.title));
+      vi.advanceTimersByTime(100);
+    }
+    expect(seen).toEqual(["0", ...titles.slice(-big_queued_max)]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    dispose();
+  });
+
+  it("forgets the banners still waiting when cleared", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    feedback.announce([
+      { kind: "big", title: "one", ms: 100 },
+      { kind: "big", title: "two", ms: 100 },
+    ]);
+    feedback.clear();
+    feedback.announce([{ kind: "big", title: "after", ms: 100 }]);
+    flush();
+    expect(feedback.banners().map((banner) => banner.title)).toEqual(["after"]);
+    vi.advanceTimersByTime(100);
     flush();
     expect(feedback.banners()).toEqual([]);
     dispose();
