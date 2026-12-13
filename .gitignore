@@ -1,7 +1,7 @@
 .DS_Store
 node_modules/
 web/dist/
-.zig-cache/
+.zig-cache
 zig-out/
 zig-pkg/
 *.db

@@ -12,6 +12,9 @@
 `scripts/check.sh` runs every gate (CI runs the same). Run it before committing; the pre-commit
 hook runs `scripts/check.sh --fast`.
 
+A linked worktree's `.zig-cache` is a symlink to the main checkout's (`scripts/hooks/post-checkout`).
+If a build fails on a corrupt cache, `rm .zig-cache` in the worktree: the next build makes its own.
+
 ## Dependencies
 
 Newest stable version. If the newest is blocked, ask the user before pinning an older line.
