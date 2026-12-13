@@ -18,6 +18,8 @@ import type {
   ListTotalsInput,
   Measure,
   DeployCheck,
+  DeployVia,
+  DeployWay,
   Move,
   MoveCheck,
   Point,
@@ -119,8 +121,13 @@ export interface Engine {
    * whether that hand placement is legal (R-081).
    */
   previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
-  /** Where a Unit in Reserves starts a Deploy to a spot, and whether the spot is in reach. */
-  checkDeploy(view: GameView, unit: number, to: Point): EngineResult<DeployCheck>;
+  /**
+   * Where a Unit in Reserves starts a Deploy to a spot by a way, and whether the spot is in
+   * reach.
+   */
+  checkDeploy(view: GameView, unit: number, to: Point, via: DeployVia): EngineResult<DeployCheck>;
+  /** Every way a Unit in Reserves may Deploy now, its own Entry Edge first. */
+  deployWays(view: GameView, unit: number): EngineResult<DeployWay[]>;
   /** What a token of the kind is set as (a Force Wall is an oval); null with no size yet. */
   tokenBase(kind: TokenKind): EngineResult<Base | null>;
   /** What `observer` sees of every other Unit on the battlefield, in view order. */
@@ -178,7 +185,8 @@ export function engineFrom(exports: EngineExports): Engine {
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
-    checkDeploy: (view, unit, to) => ask("checkDeploy", view, { unit, to }),
+    checkDeploy: (view, unit, to, via) => ask("checkDeploy", view, { unit, to, via }),
+    deployWays: (view, unit) => ask("deployWays", view, { unit }),
     tokenBase: (kind) => call(exports, exports.tokenBase, { kind }),
     visibleModelsAll: (view, unit) => ask("visibleModelsAll", view, { unit }),
     measure: (view, a, b) => ask("measure", view, { a, b }),

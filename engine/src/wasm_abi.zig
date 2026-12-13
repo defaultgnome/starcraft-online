@@ -102,11 +102,12 @@ pub const PreviewMoveInput = struct {
     placed: []const preview.HandPlaced,
 };
 
-/// `checkDeploy`: a Unit in Reserves and the spot its Leading Model would end on.
+/// `checkDeploy`: a Unit in Reserves, the spot its Leading Model would end on, and the way.
 pub const DeployInput = struct {
     view: GameView,
     unit: ids.UnitId,
     to: geometry.Point,
+    via: @import("command.zig").DeployVia = .entry_edge,
 };
 
 pub const MoveReachInput = struct {
@@ -121,7 +122,8 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities` and `visibleModelsAll`.
+/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities`, `deployWays` and
+/// `visibleModelsAll`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
@@ -217,11 +219,17 @@ pub const queries = .{
     \\`move.kind` the Action judged (a Disengage that stays may fail). Not for a Deploy.
     },
     .{ .name = "checkDeploy", .Input = DeployInput, .run = query.checkDeploy, .doc =
-    \\Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
-    \\out.
-    \\`from` is the best start over the player's Entry Edges, `length` the way from it (1/100
-    \\inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
-    \\`edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
+    \\Is this spot within a Deploy's reach, or range. JSON `DeployInput` in,
+    \\`WasmResult<DeployCheck>` out.
+    \\`from` is the best start over the way's edges or Unit, `length` the way from it (1/100
+    \\inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
+    \\and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
+    \\way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
+    \\`to` are what the command sends.
+    },
+    .{ .name = "deployWays", .Input = UnitInput, .run = query.deployWays, .doc =
+    \\Every way a Unit in Reserves may Deploy now: JSON `UnitInput` in,
+    \\`WasmResult<DeployWay[]>` out. `ability` is null for the player's own Entry Edge.
     },
     .{ .name = "placeFollowers", .Input = MoveInput, .run = query.placeFollowers, .doc =
     \\Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,

@@ -61,6 +61,7 @@ function fakeExports(
     moveReach: answer,
     previewMove: answer,
     checkDeploy: answer,
+    deployWays: answer,
     visibleModelsAll: answer,
     tokenBase: answer,
     measure: answer,

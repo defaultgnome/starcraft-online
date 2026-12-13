@@ -4,10 +4,18 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const base_size = @import("../base_size.zig");
 const content = @import("../content.zig");
+const data = @import("data");
+const arrival = @import("../abilities/arrival.zig");
+const command = @import("../command.zig");
+const reader_file = @import("../abilities/reader.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
-const Reader = @import("../abilities/reader.zig").Reader;
+const AbilityOwner = command.AbilityOwner;
+const DeployVia = command.DeployVia;
+const EdgeRef = @import("../player.zig").EdgeRef;
+const Reader = reader_file.Reader;
+const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
@@ -17,17 +25,33 @@ const units_per_inch = geometry.limits.units_per_inch;
 
 pub const Error = scene.Error;
 
+/// One way a Unit in Reserves may Deploy.
+pub const DeployWay = struct {
+    /// What the Deploy command names. A `table_edge`'s stretch is any free one: `checkDeploy`
+    /// picks the one for the spot.
+    via: DeployVia,
+    /// The ability that allows it; null for the player's own Entry Edge.
+    ability: ?data.AbilityId,
+};
+
 pub const DeployCheck = struct {
-    /// The best start over the player's Entry Edges, touching one from outside (R-033); null when
-    /// the player has none or the Unit cannot move.
+    /// The way to send with the command: a `table_edge` with its stretch for this spot.
+    via: DeployVia = .entry_edge,
+    /// Where the Leading Model ends: the spot asked, moved into Base-to-Base contact where the
+    /// way sets it there.
+    to: Point,
+    /// The Unit is set down (PLACE), not moved: no `from`, and `reach` is the PLACE distance.
+    placed: bool = false,
+    /// The best start over the way's edges or Unit, touching one from outside (R-033); null when
+    /// there is none or the Unit cannot move.
     from: ?Point,
     /// From `from` to the spot, straight, in 1/100 inch rounded down (what a Confirm measures).
     length: u32,
     /// The Unit's Speed in Reserves, in 1/100 inch; 0 when it cannot move. Whatever the spot.
     reach: u32,
-    /// `length <= reach`. Walls and Zones of Influence are left to Confirm.
+    /// The spot is in reach, or in range. Walls and Zones of Influence are left to Confirm.
     within: bool,
-    /// The owner's Entry Edges, as stretches of the battlefield's edge. Whatever the spot.
+    /// The edges the way comes over, as stretches of the battlefield's edge. Whatever the spot.
     edges: []const geometry.Segment,
     /// Where the Leading Model's centre may start, one line per edge (`measure.startLine`).
     starts: []const geometry.Segment,
@@ -35,41 +59,269 @@ pub const DeployCheck = struct {
     radius: i32,
 };
 
-/// A Unit in Reserves going to `to`. Nothing is checked of the spot but its distance.
+/// Every way the Unit in Reserves may Deploy now: its own Entry Edge first.
+pub fn deployWays(
+    arena: Allocator,
+    view: *const GameView,
+    unit_id: ids.UnitId,
+) Error![]const DeployWay {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try deployWaysOf(&reader, unit_id);
+    try scratch.check();
+    return found;
+}
+
+/// `deployWays` over a Reader, whose `lookup` is the abilities' code.
+pub fn deployWaysOf(reader: *const Reader, unit_id: ids.UnitId) Error![]const DeployWay {
+    const view = reader.view;
+    const unit = try inReserves(view, unit_id);
+    var ways: std.ArrayList(DeployWay) = .empty;
+    const moves = characteristics.speedInReserves(reader, unit_id) != null;
+    if (moves and (try edgesOf(reader.arena, view, unit.owner)).len > 0) {
+        try ways.append(reader.arena, .{ .via = .entry_edge, .ability = null });
+    }
+    for (view.players[unit.owner].cards, 0..) |_, card| {
+        try offer(reader, unit, .{ .card = @intCast(card) }, &ways);
+    }
+    try offer(reader, unit, .{ .unit = unit_id }, &ways);
+    for (view.units) |other| {
+        if (other.owner != unit.owner or other.id == unit_id) continue;
+        if (!other.onBattlefield()) continue;
+        try offer(reader, unit, .{ .unit = other.id }, &ways);
+    }
+    return ways.items;
+}
+
+/// A Unit in Reserves going to `to` by `via`. Nothing is checked of the spot but its distance.
 pub fn checkDeploy(
     arena: Allocator,
     view: *const GameView,
     unit_id: ids.UnitId,
     to: Point,
+    via: DeployVia,
 ) Error!DeployCheck {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
-    const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
-    if (unit.deployed or unit.destroyed) return error.UnknownUnit;
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const speed = characteristics.speedInReserves(&reader, unit_id);
+    const check = try checkDeployOf(&reader, unit_id, to, via);
     try scratch.check();
+    return check;
+}
+
+/// `checkDeploy` over a Reader, whose `lookup` is the abilities' code.
+pub fn checkDeployOf(
+    reader: *const Reader,
+    unit_id: ids.UnitId,
+    to: Point,
+    via: DeployVia,
+) Error!DeployCheck {
+    const view = reader.view;
+    const unit = try inReserves(view, unit_id);
     const card = content.unitProfile(view.rules_version, unit.profile);
-    const radius = base_size.baseOf(card).reach();
     var check: DeployCheck = .{
+        .via = via,
+        .to = to,
         .from = null,
         .length = 0,
         .reach = 0,
         .within = false,
-        .edges = try edgesOf(arena, view, unit.owner),
+        .edges = &.{},
         .starts = &.{},
-        .radius = radius,
+        .radius = base_size.baseOf(card).reach(),
     };
-    const starts = try arena.alloc(geometry.Segment, check.edges.len);
-    for (starts, check.edges) |*line, edge| line.* = geometry.measure.startLine(edge, radius);
-    check.starts = starts;
-    const inches = speed orelse return check;
-    check.reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
-    const start = nearest(starts, to) orelse return check;
-    check.from = start;
-    check.length = geometry.int_math.lengthFloor(start, to);
-    check.within = check.length <= check.reach;
+    var place: ?i32 = null;
+    if (via != .entry_edge) switch (arrival.judge(reader, unit_id, via)) {
+        // A way no longer open reaches nowhere.
+        .refused => return check,
+        .allowed => |allowed| place = allowed.enabled.terms.place,
+    };
+    if (place) |distance| {
+        try placedCheck(reader, unit, distance, &check);
+    } else try movedCheck(reader, unit, &check);
     return check;
+}
+
+fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
+    const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
+    if (unit.deployed or unit.destroyed) return error.UnknownUnit;
+    return unit;
+}
+
+/// Adds the arrivals `enabler`'s abilities allow `unit`.
+fn offer(
+    reader: *const Reader,
+    unit: *const Unit,
+    enabler: AbilityOwner,
+    ways: *std.ArrayList(DeployWay),
+) Allocator.Error!void {
+    const view = reader.view;
+    const free = try freeStretches(reader.arena, view, unit.owner);
+    if (free.len > 0 and characteristics.speedInReserves(reader, unit.id) != null) {
+        const edge = free[0];
+        try add(reader, unit, .{ .table_edge = .{ .edge = edge, .enabler = enabler } }, ways);
+    }
+    try add(reader, unit, .{ .place_from_entry_edge = .{ .enabler = enabler } }, ways);
+    for (view.units) |other| {
+        if (other.owner != unit.owner or other.id == unit.id or !other.onBattlefield()) continue;
+        const from: DeployVia.FromUnit = .{ .unit = other.id, .enabler = enabler };
+        try add(reader, unit, .{ .place_from = from }, ways);
+        try add(reader, unit, .{ .entry_unit = from }, ways);
+    }
+}
+
+fn add(
+    reader: *const Reader,
+    unit: *const Unit,
+    via: DeployVia,
+    ways: *std.ArrayList(DeployWay),
+) Allocator.Error!void {
+    switch (arrival.judge(reader, unit.id, via)) {
+        .refused => {},
+        .allowed => |allowed| {
+            const way: DeployWay = .{ .via = via, .ability = allowed.enabled.ability };
+            try ways.append(reader.arena, way);
+        },
+    }
+}
+
+/// A way that sets the Unit down within `distance` of an Entry Edge or a Unit.
+fn placedCheck(
+    reader: *const Reader,
+    unit: *const Unit,
+    distance: i32,
+    check: *DeployCheck,
+) Allocator.Error!void {
+    const view = reader.view;
+    check.placed = true;
+    check.reach = @intCast(distance);
+    switch (check.via) {
+        .place_from_entry_edge => {
+            check.edges = try edgesOf(reader.arena, view, unit.owner);
+            check.within = arrival.nearOwnEntryEdge(view, unit.id, check.to, distance);
+        },
+        .place_from, .entry_unit => |from| {
+            const anchor = view.findUnit(from.unit).?;
+            if (distance == 0) check.to = contact(anchor, check.radius, check.to);
+            if (!scene.onBattlefield(&view.map, check.to)) return;
+            const set = arrival.baseAt(view, unit.id, check.to, null);
+            check.within = arrival.nearAnyModel(anchor, set, distance);
+        },
+        .entry_edge, .table_edge, .faction_indicator => unreachable,
+    }
+}
+
+/// A way that moves the Unit in, from an edge or from a Unit's Base.
+fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) Allocator.Error!void {
+    const view = reader.view;
+    const speed = characteristics.speedInReserves(reader, unit.id);
+    switch (check.via) {
+        .entry_edge => check.edges = try edgesOf(reader.arena, view, unit.owner),
+        .table_edge => check.edges = try segmentsOf(reader.arena, view, unit.owner),
+        .entry_unit => {},
+        .place_from, .place_from_entry_edge, .faction_indicator => unreachable,
+    }
+    const starts = try reader.arena.alloc(geometry.Segment, check.edges.len);
+    for (starts, check.edges) |*line, edge| {
+        line.* = geometry.measure.startLine(edge, check.radius);
+    }
+    check.starts = starts;
+    const inches = speed orelse return;
+    check.reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
+    const start = switch (check.via) {
+        .entry_unit => |from| contact(view.findUnit(from.unit).?, check.radius, check.to),
+        else => nearest(starts, check.to) orelse return,
+    };
+    check.from = start;
+    check.length = geometry.int_math.lengthFloor(start, check.to);
+    check.within = check.length <= check.reach;
+    if (check.via == .table_edge) {
+        const free = try freeStretches(reader.arena, view, unit.owner);
+        for (starts, free) |line, edge| {
+            if (!std.meta.eql(nearest(&.{line}, check.to).?, start)) continue;
+            check.via.table_edge.edge = edge;
+            break;
+        }
+    }
+}
+
+/// The point nearest `to` where a Base of `radius` touches a Model of `anchor`.
+// ponytail: the Bases taken as round at their reach; an oval or cross may miss contact, and the
+// Deploy is then refused on Confirm.
+fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
+    var best: Point = to;
+    var best_distance: i64 = std.math.maxInt(i64);
+    for (anchor.models) |model| {
+        const centre = model.position;
+        // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
+        const apart: i64 = reader_file.circleOf(model).reach() + radius +
+            geometry.limits.base_contact_gap_max;
+        const length: i64 = geometry.int_math.lengthFloor(centre, to);
+        const dx: i64 = if (length == 0) apart else @divTrunc((to.x - centre.x) * apart, length);
+        const dy: i64 = if (length == 0) 0 else @divTrunc((to.y - centre.y) * apart, length);
+        const at: Point = .{
+            .x = centre.x + @as(i32, @intCast(dx)),
+            .y = centre.y + @as(i32, @intCast(dy)),
+        };
+        const distance = geometry.int_math.distanceSquared(at, to);
+        if (distance < best_distance) {
+            best = at;
+            best_distance = distance;
+        }
+    }
+    return best;
+}
+
+/// The stretches of table edge that are no player's Entry Edge and not denied to `player`
+/// (R-113).
+fn freeStretches(
+    arena: Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+) Allocator.Error![]const EdgeRef {
+    var free: std.ArrayList(EdgeRef) = .empty;
+    const deployment = view.deployment orelse return free.items;
+    var blocked: std.ArrayList(EdgeRef) = .empty;
+    for (content.deploymentCard(view.rules_version, deployment).entry_edges) |edge| {
+        try blocked.append(arena, .{
+            .side = edge.side,
+            .from = @as(i32, edge.from_inches) * units_per_inch,
+            .to = @as(i32, edge.to_inches) * units_per_inch,
+        });
+    }
+    try blocked.appendSlice(arena, view.players[player].edges_denied);
+    for (std.enums.values(data.DeploymentCard.Side)) |side| {
+        const end = if (side == .top or side == .bottom) view.map.width else view.map.height;
+        var cursor: i32 = 0;
+        // Each turn passes one blocker or ends the side.
+        for (0..blocked.items.len + 1) |_| {
+            var next: ?EdgeRef = null;
+            for (blocked.items) |edge| {
+                if (edge.side != side or edge.to <= cursor) continue;
+                if (next == null or edge.from < next.?.from) next = edge;
+            }
+            const until = if (next) |edge| @min(edge.from, end) else end;
+            if (until > cursor) {
+                try free.append(arena, .{ .side = side, .from = cursor, .to = until });
+            }
+            cursor = if (next) |edge| edge.to else end;
+            if (cursor >= end) break;
+        }
+    }
+    return free.items;
+}
+
+/// `freeStretches` as segments of the battlefield's edge, in the same order.
+fn segmentsOf(
+    arena: Allocator,
+    view: *const GameView,
+    player: ids.PlayerId,
+) Allocator.Error![]const geometry.Segment {
+    const free = try freeStretches(arena, view, player);
+    const segments = try arena.alloc(geometry.Segment, free.len);
+    for (segments, free) |*segment, edge| segment.* = arrival.stretchOf(view, edge);
+    return segments;
 }
 
 /// The owner's Entry Edge stretches; none before the cards and Colours are set.

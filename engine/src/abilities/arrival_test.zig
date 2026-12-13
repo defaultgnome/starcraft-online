@@ -6,6 +6,7 @@ const engine = @import("../root.zig");
 const arrival_file = @import("arrival.zig");
 const game = @import("../game.zig");
 const tokens = @import("tokens.zig");
+const deploy_query = @import("../query/deploy.zig");
 const run = GameScenario.refusal;
 const data = @import("data");
 const GameScenario = engine.GameScenario;
@@ -882,4 +883,116 @@ test "ComSat denials stop at the most one Round holds" {
     const more: engine.EdgeRef = .{ .side = .right, .from = 0, .to = 300 };
     try expectEqual(.target_illegal, (try run(&ctx, arrival_file.denyEdge(&ctx, 0, more))).?);
     try expectEqual(engine.edges_denied_max, s.view().players[0].edges_denied.len);
+}
+
+/// The ways of `unit`, asked as the client does, with the tests' abilities.
+fn waysOf(s: *GameScenario, unit: engine.UnitId) ![]const deploy_query.DeployWay {
+    s.useAbilities(&lookup);
+    var ctx = s.ctx(0, .burrow_ambush);
+    return deploy_query.deployWaysOf(&ctx.reader, unit);
+}
+
+/// The Command a client sends for `to`, as the check of `via` resolves it.
+fn checkedDeploy(
+    s: *GameScenario,
+    unit: engine.UnitId,
+    to: Point,
+    via: DeployVia,
+) !struct { check: deploy_query.DeployCheck, command: engine.Command } {
+    s.useAbilities(&lookup);
+    var ctx = s.ctx(0, .burrow_ambush);
+    const check = try deploy_query.checkDeployOf(&ctx.reader, unit, to, via);
+    return .{ .check = check, .command = .{ .deploy = .{
+        .unit = unit,
+        .from = check.from,
+        .to = check.to,
+        .via = check.via,
+    } } };
+}
+
+test "the ways to Deploy are the own Entry Edge and every arrival an ability allows" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    const plain = try s.unit(0, .roach, 1, &.{});
+    const zagara = try s.unit(0, .zagara, 1, &.{});
+    try s.place(zagara, &.{at(1500, 600)});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const found = try waysOf(&s, roach);
+    const Tag = std.meta.Tag(DeployVia);
+    // A Roach is not Biological: the card gives it no table edge.
+    // Through Zagara twice: by the Unit's own Burrow Ambush, and by her Infested Drop.
+    const tags = [_]Tag{ .entry_edge, .place_from_entry_edge, .entry_unit, .entry_unit };
+    try expectEqual(tags.len, found.len);
+    for (tags, found) |tag, way| try expectEqual(tag, std.meta.activeTag(way.via));
+    try expectEqual(null, found[0].ability);
+    try expectEqual(.burrow_ambush, found[1].ability.?);
+    // Without the upgrade: the Edge and Zagara.
+    try expectEqual(2, (try waysOf(&s, plain)).len);
+}
+
+test "a Deploy that is set down says whether the spot is in range" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
+    const far = try checkedDeploy(&s, roach, at(900, 1800 - radius + 1), via);
+    try expect(far.check.placed);
+    try expect(!far.check.within);
+    const near = try checkedDeploy(&s, roach, at(900, 1800 - radius), via);
+    try expect(near.check.within);
+    try expectEqual(null, near.check.from);
+    _ = (try s.command(0, near.command)).accepted;
+}
+
+test "a table edge Deploy starts on the free stretch nearest the spot" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    // The card offers a Biological Unit a table edge.
+    try expectEqual(.table_edge, std.meta.activeTag((try waysOf(&s, marines))[1].via));
+    const asked: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    const found = try checkedDeploy(&s, marines, at(300, 1500), asked);
+    try expectEqual(.left, found.check.via.table_edge.edge.side);
+    try expectEqual(at(-radius, 1500), found.check.from.?);
+    try expect(found.check.within);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "a Deploy from a Unit is snapped into Base-to-Base contact with it" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zealots = try s.unit(0, .zealot, 2, &.{});
+    try s.place(zealots, &.{ at(2000, 1200), at(2000, 1400) });
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    // Phase Prism: PLACE (0).
+    const via: DeployVia = .{ .place_from = .{
+        .unit = zealots,
+        .enabler = .{ .unit = artanis },
+    } };
+    const found = try checkedDeploy(&s, artanis, at(1500, 900), via);
+    try expect(found.check.within);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "a Deploy through a Unit starts at its Base, towards the spot" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zagara = try s.unit(0, .zagara, 1, &.{});
+    try s.place(zagara, &.{at(1500, 600)});
+    const roach = try s.unit(0, .roach, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .entry_unit = .{ .unit = zagara, .enabler = .{ .unit = zagara } } };
+    const found = try checkedDeploy(&s, roach, at(1500, 900), via);
+    try expect(!found.check.placed);
+    try expect(found.check.within);
+    _ = (try s.command(0, found.command)).accepted;
 }

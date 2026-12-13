@@ -7,6 +7,8 @@ import type {
   Command,
   Decision,
   DeployCheck,
+  DeployVia,
+  DeployWay,
   GameView,
   Move,
   Point,
@@ -42,6 +44,8 @@ const content = {
     {
       id: "marine",
       name: "Marine",
+      abilities: [{ id: "burrow_ambush", name: "Burrow Ambush" }],
+      upgrades: [],
       base_diameter_mm: 32,
       base_shape: { round: {} },
       speed_inches: 6,
@@ -92,6 +96,8 @@ interface Setup {
   trapped?: boolean;
   /** What the engine says of a Deploy; by default a 4" reach from an Entry Edge start. */
   deploy?: Partial<DeployCheck>;
+  /** The ways to Deploy the engine lists; by default only the Entry Edge. */
+  ways?: DeployWay[];
 }
 
 function setup(options: Setup = {}) {
@@ -103,8 +109,10 @@ function setup(options: Setup = {}) {
     checkMove: () => ({
       ok: { problem: options.trapped ? "disengage_fails" : "end_illegal", path: [], length: 0 },
     }),
-    checkDeploy: (_: GameView, _unit: number, at: Point) => ({
+    deployWays: () => ({ ok: options.ways ?? [{ via: { entry_edge: {} }, ability: null }] }),
+    checkDeploy: (_: GameView, _unit: number, at: Point, via: DeployVia) => ({
       ok: {
+        ...{ via, to: at, placed: false },
         ...{ from: deployStart, length: at.y + 63, reach: 400, within: true },
         ...{ edges, starts, radius: 63 },
         ...options.deploy,
@@ -438,12 +446,42 @@ describe("Deploy", () => {
   const from = { x: 900, y: -63 };
   const to = { x: 900, y: 337 };
 
+  it("asks which way when there are several, and sends the one chosen", () => {
+    const ambush: DeployVia = { place_from_entry_edge: { enabler: { unit: 4 } } };
+    const ways: DeployWay[] = [
+      { via: { entry_edge: {} }, ability: null },
+      { via: ambush, ability: "burrow_ambush" },
+    ];
+    const deploy = { placed: true, from: null, length: 0, reach: 1800 };
+    const { play, sent, act, dispose } = setup({ ...options, ways, deploy });
+    act(() => play.select(4));
+    const entries = () => play.menu()?.rows[0] ?? [];
+    expect(entries().map((entry) => entry.label)).toEqual([
+      "Deploy from your Entry Edge",
+      "Deploy using Burrow Ambush",
+    ]);
+    // No spot is taken before the way is.
+    act(() => play.tap(null, to));
+    expect(play.staged()).toBeNull();
+    act(() => entries()[1]?.choose());
+    expect(entries().map((entry) => entry.selected)).toEqual([false, true]);
+    act(() => play.tap(null, to));
+    const staged = { kind: "deploy", unit: 4, leader: 0, from: null, to, via: ambush };
+    expect(play.staged()).toEqual(staged);
+    expect(play.preview().ready).toBe(true);
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from: null, to, via: ambush } }]);
+    dispose();
+  });
+
   it("is reached by Q/R, shows the Entry Edge and its reach, and is staged by a tap", () => {
     const { play, board, sent, act, dispose } = setup(options);
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
     expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost: null });
+    // One way: nothing to ask.
+    expect(play.menu()).toBeNull();
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
     const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: true };
