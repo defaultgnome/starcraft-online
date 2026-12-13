@@ -5,6 +5,7 @@ import { useActiveGame, useGameInfo } from "../data/queries";
 import { useSession } from "../data/session";
 import { paths } from "../router";
 import { activeGameNotice, activeGameToOffer } from "./active-game";
+import { BackBanner } from "./BackBanner";
 
 export function ActiveGameBanner() {
   const location = useLocation();
@@ -29,11 +30,10 @@ export function ActiveGameBanner() {
 function Notice(props: { game_id: number }) {
   const info = useGameInfo(() => props.game_id);
   return (
-    <p class="st-ok bg-bg1 border-eok border-b py-2 text-center text-sm">
-      {activeGameNotice(info.data?.status)}{" "}
-      <a class="font-semibold underline" href={paths.game(props.game_id)}>
-        Back to your game
-      </a>
-    </p>
+    <BackBanner
+      notice={activeGameNotice(info.data?.status)}
+      href={paths.game(props.game_id)()}
+      action="Back to your game"
+    />
   );
 }
