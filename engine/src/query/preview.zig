@@ -3,14 +3,19 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const moving = @import("movement.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
+const movement_rules = geometry.movement_rules;
 const Spot = geometry.place_followers.Spot;
 const Point = geometry.Point;
+const Circle = geometry.Circle;
+const Held = geometry.place_followers.Held;
 
 /// A Model the player put down by hand (R-001).
 pub const HandPlaced = struct {
@@ -74,6 +79,86 @@ pub fn previewMove(
     const followers_check =
         try moving.followersCheckOf(arena, &legal, move, check.path, manual, facings);
     return .{ .check = check, .spots = spots, .followers_check = followers_check, .reach = reach };
+}
+
+pub const AutoCoherency = struct {
+    spots: []const Spot,
+    /// Every Follower has a spot In Coherency.
+    in_coherency: bool,
+};
+
+/// "Auto coherency" (#79) for a legal move: each Model of `placed` that is at a legal end, clear
+/// of those before it and In Coherency stays; the other Followers are set around them.
+pub fn autoCoherency(
+    arena: Allocator,
+    view: *const GameView,
+    move: moving.Move,
+    placed: []const HandPlaced,
+) moving.Error!AutoCoherency {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const found = try moving.judged(&reader, move);
+    try scratch.check();
+    const legal = found.legal orelse return error.IllegalMove;
+    const path = found.check.path;
+    const held = try heldModels(arena, &legal, move, path, placed);
+    const placement = geometry.place_followers.placeFollowersHolding(
+        arena,
+        &legal.leader.obstacles,
+        legal.rule,
+        .keep_shape,
+        move.leader,
+        path,
+        held,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // Only a Deploy is refused.
+        error.DeployRefused => unreachable,
+    };
+    return .{ .spots = placement.spots, .in_coherency = placement.inCoherency() };
+}
+
+/// The Followers of `placed` that stay where they are.
+fn heldModels(
+    arena: Allocator,
+    legal: *const moving.Judged.Legal,
+    move: moving.Move,
+    path: []const Point,
+    placed: []const HandPlaced,
+) moving.Error![]const Held {
+    const obstacles = &legal.leader.obstacles;
+    // The Leading Model first, then each Model that may stand where it is put.
+    var circles: std.ArrayList(Circle) = .empty;
+    var standing: std.ArrayList(Held) = .empty;
+    try circles.append(arena, obstacles.mover.at(path[path.len - 1]));
+    for (legal.leader.unit.models, 0..) |_, index| {
+        if (index == move.leader) continue;
+        const hand = handOf(placed, @intCast(index)) orelse continue;
+        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+        const own = obstacles.faced(hand.facing);
+        if (!movement_rules.followerEndpointLegal(&own, legal.rule, hand.at)) continue;
+        const circle = own.mover.at(hand.at);
+        if (overlapsAny(circles.items, circle)) continue;
+        try circles.append(arena, circle);
+        const facing = own.mover.facing;
+        try standing.append(arena, .{ .model = hand.model, .at = hand.at, .facing = facing });
+    }
+    const request: followers_action.Request = .{ .path = path, .rule = legal.rule };
+    const linked =
+        try followers_action.linkedModels(arena, obstacles, request, circles.items, 0);
+    var held: std.ArrayList(Held) = .empty;
+    for (standing.items, 1..) |one, index| {
+        if (linked.isSet(index)) try held.append(arena, one);
+    }
+    return held.items;
+}
+
+fn overlapsAny(circles: []const Circle, circle: Circle) bool {
+    for (circles) |other| {
+        if (geometry.circlesOverlap(circle, other)) return true;
+    }
+    return false;
 }
 
 /// Something was placed by hand, and every Model with no spot is among it.

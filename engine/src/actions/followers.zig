@@ -459,7 +459,7 @@ pub fn manualSpots(
 }
 
 /// The Models In Coherency once the move has ended with each at its circle.
-fn linkedModels(
+pub fn linkedModels(
     arena: std.mem.Allocator,
     obstacles: *const Obstacles,
     request: Request,

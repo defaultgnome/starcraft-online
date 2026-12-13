@@ -136,6 +136,21 @@ test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     try expectContains(abi.checkFollowersJson, view_json, bad, "{\"failure\":");
 }
 
+test "autoCoherency keeps a Model put In Coherency and moves one that is not" {
+    const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}},";
+    const call = abi.queryJson("autoCoherency");
+    const near = move ++ "\"placed\":[{\"model\":1,\"at\":{\"x\":700,\"y\":1550}}]";
+    try expectContains(call, view_json, near, "{\"ok\":{\"spots\":[{\"model\":1," ++
+        "\"at\":{\"x\":700,\"y\":1550},\"in_coherency\":true,\"facing\":0}]," ++
+        "\"in_coherency\":true}}");
+    const far = move ++ "\"placed\":[{\"model\":1,\"at\":{\"x\":2000,\"y\":1400}}]";
+    try expectContains(call, view_json, far, "{\"ok\":{\"spots\":[{\"model\":1," ++
+        "\"at\":{\"x\":560,\"y\":1400},\"in_coherency\":true,\"facing\":0}]," ++
+        "\"in_coherency\":true}}");
+    const bad = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}},\"placed\":[]";
+    try expectContains(call, view_json, bad, "{\"failure\":\"That move is not legal.\"}");
+}
+
 test "visibleModels lists what each observer sees" {
     // The wall hides the enemy from both marines of Unit 1, which see each other.
     try expectContains(abi.visibleModelsJson, view_json,

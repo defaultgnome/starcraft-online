@@ -207,6 +207,30 @@ test "a Model out of range, and one linked only through it, are out of Coherency
     try expect(linked.isSet(1));
 }
 
+test "a held Model stays where it is put and the others are set around it" {
+    var s = Scenario.init(5400, 3600);
+    for (0..3) |i| _ = s.model(1, 0, 1000 + @as(i32, @intCast(i)) * 150, 1000, 32, 2, false);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const arena = built.arena.allocator();
+    const obstacles = try built.obstacles(marine, &.{});
+    const path = [_]Point{ at(1000, 1000), at(1000, 1400) };
+    const held = [_]followers.Held{.{ .model = 2, .at = at(1000, 1550), .facing = 0 }};
+    const found = try followers.placeFollowersHolding(
+        arena,
+        &obstacles,
+        .move,
+        .keep_shape,
+        0,
+        &path,
+        &held,
+    );
+    try expectEqual(at(1000, 1550), found.spots[1].at.?);
+    try expect(found.inCoherency());
+    const moved = found.spots[0].at.?;
+    try expect(!geometry.circlesOverlap(baseAt(moved, marine), baseAt(at(1000, 1550), marine)));
+}
+
 /// Places Unit 1, its first Model leading to `to`, and checks what must hold of any Placement.
 fn place(built: *Built, mover: Mover, rule: rules.EndRule, to: Point) !followers.Placement {
     const from = built.board.bodies[0].circle.centre;

@@ -238,6 +238,12 @@ pub const queries = .{
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
     },
+    .{ .name = "autoCoherency", .Input = PreviewMoveInput, .run = preview.autoCoherency, .doc =
+    \\Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
+    \\`WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
+    \\that may stand there and is In Coherency stays; the others are set around those.
+    \\`in_coherency` is false when some Follower has no spot, or none In Coherency.
+    },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
     \\`WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
