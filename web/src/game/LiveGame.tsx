@@ -117,6 +117,8 @@ function LiveScreen(props: LiveScreenProps) {
     draggable: (unit) => play.draggable(unit),
     onSpaceTap: () => play.fire({ kind: "pass" }),
     glide: () => feedback.glide(),
+    marks: () => feedback.marks(),
+    shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
   });
   // Commands wait out the score review between Rounds.
   const open = () =>
@@ -131,7 +133,6 @@ function LiveScreen(props: LiveScreenProps) {
     send: (command) => props.send(command),
     board,
   });
-  const mission = () => missionOf(props);
   listen(props, play, feedback);
   // Not tied to the feed: a reconnect must not announce the same turn again.
   useTurnAlert(() => play.yours() && open());
@@ -170,7 +171,7 @@ function LiveScreen(props: LiveScreenProps) {
       }
       actions={
         <>
-          <ScoringButton view={props.held.view} names={names()} mission={mission()} />
+          <ScoringButton view={props.held.view} names={names()} mission={missionOf(props)} />
           <GameActions {...props} />
         </>
       }
@@ -178,7 +179,7 @@ function LiveScreen(props: LiveScreenProps) {
         <Notices
           {...props}
           names={names()}
-          mission={mission()}
+          mission={missionOf(props)}
           left_ms={reviewLeftMs(props.held, now_ms())}
         />
       }

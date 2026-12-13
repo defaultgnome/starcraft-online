@@ -298,6 +298,26 @@ test "CONCENTRATED FIRE discards the rest and the old Damage once its limit dies
     try expectEqual(0, found(&s, target).damage);
 }
 
+/// The amounts of `damage_dealt` since the last command or set-up step.
+fn dealt(s: *GameScenario) u16 {
+    var total: u16 = 0;
+    for (s.emitted()) |event| {
+        if (event == .damage_dealt) total += event.damage_dealt.amount;
+    }
+    return total;
+}
+
+test "the Damage dealt is told after reductions, even when no Damage stays on the Unit" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const target = try s.unit(1, .marauder, 3, &.{});
+    try s.place(target, &.{ at(1500, 1000), at(1700, 1000), at(1900, 1000) });
+    try s.apply(.{ .damage_added = .{ .unit = target, .amount = 3, .non_lethal = false } });
+    // The total counts the 3 carried: 12 new, enough to leave no Model standing.
+    try s.startCasualties(anySource(target, 15));
+    try expectEqual(12, dealt(&s));
+}
+
 test "the owner's lost Supply is counted as the bracket drops" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

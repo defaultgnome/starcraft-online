@@ -3,6 +3,7 @@ import { createEffect } from "solid-js";
 import { sizeBackingStore, watchRatio, watchSize } from "../../canvas-element";
 import { type BoardPalette, readBoardPalette } from "./board-palette";
 import type { BoardModel } from "./board-state";
+import { floatRunning } from "./damage";
 import { drawBoard } from "./draw-board";
 import type { Pointer } from "./gestures";
 import { glideRunning } from "./glide";
@@ -85,9 +86,9 @@ function createPainter(board: () => BoardModel, surface: Surface) {
     const now_ms = performance.now();
     drawBoard(context, board().camera(), palette, scene, surface.size, now_ms);
     // ponytail: a frame loop while Units glow; throttle it if a profile shows the cost
-    if (glideRunning(scene.glide, now_ms) || (scene.glow === "pulse" && scene.able.length > 0)) {
-      redraw();
-    }
+    const glowing = scene.glow === "pulse" && scene.able.length > 0;
+    const floating = scene.marks.floats.some((float) => floatRunning(float, now_ms));
+    if (glideRunning(scene.glide, now_ms) || floating || glowing) redraw();
   };
   // A declaration: `paint` asks for the next frame of a glide.
   function redraw() {

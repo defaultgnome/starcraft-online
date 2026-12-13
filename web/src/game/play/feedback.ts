@@ -1,8 +1,10 @@
-// What the screen shows of what just happened: the dice tray, the event line and the glide.
+// What the screen shows of what just happened: the dice tray, the event line, the glide and the
+// Damage on the board.
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
+import { floatsAfter, leadersAfter, type Marks, no_marks } from "../board/damage";
 import { type Glide, glideMs } from "../board/glide";
 import { atGameSpeed } from "../game-speed";
 import { type Banner, bannersOf } from "./banner";
@@ -28,6 +30,8 @@ const feed_lines = 3;
 /** A line fades out over this long before it goes. */
 const feed_fade_ms = 400;
 const feed_tick_ms = 100;
+/** A Damage number floats this long at 100% game speed. */
+const float_ms = 1000;
 /** Soft limit on big banners waiting their turn: the oldest give way. */
 export const big_queued_max = 8;
 
@@ -64,6 +68,7 @@ export function createFeedback(options: FeedbackOptions) {
   const dice = createDice(options);
   const feed = createFeed(options);
   const banners = createBanners();
+  const marks = createMarks(options);
   // Held until their view is shown: the channel hands over the view first, in the same tick.
   let waiting: Event[] = [];
   // A `room` message publishes the same view again: that must not cut a running glide.
@@ -75,7 +80,9 @@ export function createFeedback(options: FeedbackOptions) {
     waiting = [];
     return untrack(() => arrivalOf(options, view, events, previous?.view));
   });
-  const forgetUntold = tellWhenUncovered(options, arrival, ({ events, telling, settings }) => {
+  const forgetUntold = tellWhenUncovered(options, arrival, (one) => {
+    const { events, telling, settings } = one;
+    marks.add(one);
     dice.add(events, settings);
     feed.add(linesWith([], events, telling));
     const seat = options.seat();
@@ -94,6 +101,7 @@ export function createFeedback(options: FeedbackOptions) {
       dice.clear();
       feed.clear();
       banners.clear();
+      marks.clear();
     },
     tray: dice.tray,
     tick: dice.tick,
@@ -106,6 +114,7 @@ export function createFeedback(options: FeedbackOptions) {
     feed: feed.lines,
     fading: feed.fading,
     glide: (): Glide | null => arrival().glide,
+    marks: marks.shown,
   };
 }
 
@@ -229,9 +238,31 @@ function createFeed(options: FeedbackOptions) {
   };
 }
 
+/** The Damage numbers in the air, and whose Model stands for each Unit's Damage. */
+function createMarks(options: FeedbackOptions) {
+  const [shown, setShown] = createSignal<Marks>(no_marks);
+  return {
+    shown,
+    clear: () => void setShown(no_marks),
+    add({ events, telling: { view }, from, settings }: Arrival) {
+      // A view with no events before it is a new subscription: nothing to float.
+      if (from === undefined) return;
+      const duration_ms = atGameSpeed(float_ms, settings.video.game_speed_percent);
+      const now_ms = options.now_ms();
+      setShown((held) => {
+        const leaders = leadersAfter(held.leaders, events);
+        const told = { view, from, leaders, now_ms, duration_ms };
+        return { leaders, floats: floatsAfter(held.floats, events, told) };
+      });
+    },
+  };
+}
+
 /** A view as it arrived, with what came with it. */
 interface Arrival {
   view: GameView;
+  /** The view before; undefined for the first one. */
+  from: GameView | undefined;
   events: Event[];
   telling: Telling;
   settings: Settings;
@@ -250,7 +281,7 @@ function arrivalOf(
   const telling = { view, content: options.content(), names: options.names(), faces_hidden };
   // A view with no events is a new subscription: nothing happened that could be shown.
   const glide = from === undefined ? null : glideFor(options, from, events);
-  return { view, events, telling, settings, glide };
+  return { view, from, events, telling, settings, glide };
 }
 
 function glideFor(options: FeedbackOptions, from: GameView, events: Event[]): Glide | null {

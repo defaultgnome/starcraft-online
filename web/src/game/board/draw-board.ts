@@ -22,7 +22,7 @@ import {
   drawMarkers,
   drawTerrain,
 } from "./draw-terrain";
-import { drawUnits } from "./draw-units";
+import { drawFloats, drawUnits } from "./draw-units";
 import { drawZones } from "./draw-zones";
 
 export function drawBoard(
@@ -72,6 +72,7 @@ export function drawBoard(
     drawSight(ctx, camera, palette, units, scene.sight.value, scene.sight_target);
   }
   // Last, so nothing covers the numbers.
+  drawFloats(ctx, camera, palette, scene, now_ms);
   if (scene.tools.grid) drawGridScale(ctx, camera, palette, scene.view.map);
   if (scene.ruler !== null) drawRuler(ctx, camera, palette, scene.ruler);
 }

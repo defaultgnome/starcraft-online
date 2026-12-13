@@ -24,3 +24,4 @@ How it works:
   The view now holds `score_log`, so the State hash of every game changes with this commit. The ADR-0006 desync check compares a client's hash with the server's, so a client still running the old wasm shows a desync and refetches state: reload after deploy.
   Mission VP at the end of a Round is now one event per Mission Marker (`marker` set) plus one for the rest (`marker` null), where it was one event per player; the replay corpus was re-recorded. Stored games rebuild from commands (ADR-0014), so their State hash changes again: reload after deploy.
 - Pre-release exception, again (#75): the `draft_pick` Decision gained `owners` (who brought each option) under `2026.12.0`; the replay corpus was re-recorded.
+- Pre-release exception, again (#79): the event `damage_dealt` was added under `2026.12.0`; the replay corpus games with casualties had their events recomputed from the same commands.

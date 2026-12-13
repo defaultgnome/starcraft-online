@@ -117,7 +117,8 @@ _Avoid_: barrier
 
 **Damage**:
 What removes Models. A Unit carries it as one pool, its Total Damage (the Damage Marker). Zig:
-`Unit.damage`, events `damage_added` and `damage_removed`.
+`Unit.damage`, events `damage_added` and `damage_removed`. `damage_dealt` says what a Unit just
+received, after every modifier, whether or not it stays on the marker.
 _Avoid_: wound (only in the unused `wound_applied` event), harm
 
 **Weapon**:

@@ -103,6 +103,14 @@ pub const Event = union(enum) {
     /// The Unit's fired weapons go back to the first `count`: what a Borrowed Action fired is
     /// forgotten once it is over (R-116).
     weapons_fired_cut: WeaponsFiredCut,
+    /// The Damage a Unit just received, after every modifier: for the log and the screen only.
+    /// `damage_added` cannot say it, as the Damage of removed Models never stays on the Unit.
+    damage_dealt: DamageDealt,
+
+    pub const DamageDealt = struct {
+        unit: ids.UnitId,
+        amount: u16,
+    };
 
     pub const ActivationsOwed = struct {
         player: ids.PlayerId,

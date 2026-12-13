@@ -36,8 +36,8 @@ function setup(settings: Settings = settings_default, seat: number | null = 0) {
   });
   flush();
   /** As the channel does it: the view first, then its events. */
-  const update = (told: Event[] | null) => {
-    made.setView(viewOf());
+  const update = (told: Event[] | null, view: GameView = viewOf()) => {
+    made.setView(view);
     if (told !== null) made.feedback.received(told);
     flush();
   };
@@ -342,6 +342,27 @@ describe("createFeedback", () => {
       { activation_started: { player: 0 } },
     ]);
     expect(feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
+    dispose();
+  });
+
+  it("floats the Damage dealt for a second at normal speed, and marks the Leading Model", () => {
+    const video = { ...settings_default.video, game_speed_percent: 200 };
+    const { feedback, update, dispose } = setup({ ...settings_default, video });
+    const at = { x: 1, y: 2 };
+    const units = [{ id: 1, models: [{ position: at, base: { circle: { radius: 63 } } }] }];
+    update(null);
+    update(
+      [
+        { leading_model_moved: { unit: 1, model: 0, path: [at], facing: 0 } },
+        { damage_dealt: { unit: 1, amount: 4 } },
+      ],
+      { units } as unknown as GameView,
+    );
+    expect(feedback.marks().floats).toMatchObject([{ amount: 4, at, duration_ms: 500 }]);
+    expect(feedback.marks().leaders.get(1)).toBe(0);
+    feedback.clear();
+    flush();
+    expect(feedback.marks()).toEqual({ floats: [], leaders: new Map() });
     dispose();
   });
 });

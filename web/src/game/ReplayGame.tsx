@@ -118,6 +118,8 @@ function Table(
     deployments: () => props.content.deployment_cards,
     seat: () => null,
     glide: () => feedback.glide(),
+    marks: () => feedback.marks(),
+    shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
   });
   const playback = createPlayback(props, feedback);
   const rounds = createMemo(() => roundStarts(props.replay.steps));

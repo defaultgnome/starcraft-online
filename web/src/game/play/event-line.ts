@@ -50,8 +50,8 @@ function unitLine(event: Event, { view, content, names }: Telling): string | nul
     return `${names[unit.owner]} deploys ${deployed}.`;
   }
   if ("leading_model_moved" in event) return `${named(event.leading_model_moved.unit)} moved.`;
-  if ("damage_added" in event) {
-    return `${named(event.damage_added.unit)} took ${event.damage_added.amount} Damage.`;
+  if ("damage_dealt" in event) {
+    return `${named(event.damage_dealt.unit)} took ${event.damage_dealt.amount} Damage.`;
   }
   if ("wound_applied" in event) {
     return `${named(event.wound_applied.unit)} took ${event.wound_applied.damage} Damage.`;
