@@ -170,7 +170,9 @@ function replayed(
   const result = engine.applyEvents(view, message.events);
   if ("failure" in result) return result;
   const { view: next, hash } = result.ok;
-  return hash === message.hash ? { ok: next } : { failure: "the view's hash differs" };
+  if (hash !== message.hash) return { failure: "the view's hash differs" };
+  // The server reads these off its Resolution stack; neither `apply` nor the hash has them.
+  return { ok: { ...next, effect_options: message.effect_options } };
 }
 
 /** `replayed`, with a throw (a wasm trap) as one more failure. */

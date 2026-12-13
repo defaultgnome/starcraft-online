@@ -24,6 +24,7 @@ export interface GameView {
   unit_id_next: number;
   token_id_next: number;
   charge: ChargeDeclared | null;
+  effect_options: RoundEffect[];
 }
 
 export type Command =
@@ -473,6 +474,12 @@ export interface ChargeDeclared {
   targets: number[];
 }
 
+export interface RoundEffect {
+  player: number;
+  owner: AbilityOwner;
+  ability: AbilityId;
+}
+
 export interface CommandUnitPath {
   unit: number;
   to: Point;
@@ -860,6 +867,7 @@ export interface ServerMessageEvents {
   events: Event[];
   hash: string;
   ack: number | null;
+  effect_options: RoundEffect[];
   room: RoomStatus;
 }
 

@@ -13,7 +13,7 @@ export function DecisionPrompt(props: {
   names: [string, string];
   play: Play;
 }) {
-  const options = () => optionsOf(props.decision, props.names, props.content);
+  const options = () => optionsOf(props.decision, props.names, props.content, props.view);
   return (
     <div class="flex min-w-0 flex-col gap-2">
       <p class="t0 text-sm font-semibold">
