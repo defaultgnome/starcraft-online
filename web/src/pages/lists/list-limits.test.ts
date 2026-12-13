@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Limits } from "../../gen/api";
 import {
   chosenScale,
+  repairedCards,
+  shown,
   keptCards,
   limitsForChoice,
   pickable,
@@ -45,6 +47,18 @@ describe("list limits", () => {
   it("finds the scale of the cards already chosen", () => {
     expect(chosenScale(missions, ["supply_drop_skirmish"])).toBe("skirmish");
     expect(chosenScale(missions, [])).toBeNull();
+  });
+
+  it("shows chosen cards even when the scale hides them, so they can be taken back", () => {
+    const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    const ids = shown(missions, custom, "standard", ["supply_drop_skirmish"]).map((c) => c.id);
+    expect(ids).toEqual(["supply_drop", "frontlines", "supply_drop_skirmish"]);
+  });
+
+  it("repairs a mixed Custom draft to the scale of the first catalog card kept", () => {
+    const custom: Limits = { custom: { minerals_max: 500, gas_max: 7 } };
+    const out = repairedCards(["supply_drop_skirmish", "supply_drop"], missions, [], [], custom);
+    expect(out.mission_cards).toEqual(["supply_drop"]);
   });
 
   it("drops chosen cards of another scale when the limits change", () => {

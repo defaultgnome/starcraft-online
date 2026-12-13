@@ -103,7 +103,7 @@ export interface MapFit {
 
 /**
  * The lists a table offers: its scale's, or, at a Custom table, those whose cards are the scale of
- * the table's map (`fit`; unknown: all).
+ * the table's map (`fit`; scale unknown: none).
  */
 export function listsFor<
   List extends {
@@ -113,7 +113,7 @@ export function listsFor<
   },
 >(lists: readonly List[], limits: Limits, fit?: MapFit): List[] {
   if ("custom" in limits) {
-    if (!fit) return [...lists];
+    if (!fit) return [];
     const cards = (list: List) => [...(list.mission_cards ?? []), ...(list.deployment_cards ?? [])];
     return lists.filter((list) => cards(list).every((id) => fit.of(id) === fit.scale));
   }

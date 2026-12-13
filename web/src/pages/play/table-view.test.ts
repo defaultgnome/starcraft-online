@@ -117,11 +117,11 @@ describe("the open table page", () => {
     );
   });
 
-  it("offers a scale table its scale's lists, and a Custom table all of them", () => {
+  it("offers a scale table its lists, a Custom table none before its map is known", () => {
     const all = [skirmish, standard, custom];
     expect(listsFor(all, { scale: "skirmish" })).toEqual([skirmish]);
     expect(listsFor(all, { scale: "standard" })).toEqual([standard]);
-    expect(listsFor(all, custom.limits)).toEqual(all);
+    expect(listsFor(all, custom.limits)).toEqual([]);
   });
 
   it("offers a Custom table the lists whose cards are its map's scale", () => {
