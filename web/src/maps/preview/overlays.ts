@@ -23,7 +23,7 @@ export interface PreviewAnswers {
 function deploymentOverlay(drawn: ZonesDrawn): CanvasOverlay {
   return {
     id: "preview-deployment",
-    draw: (ctx, view, palette) => drawZones(ctx, view, palette, drawn, true),
+    draw: (ctx, view, palette) => drawZones(ctx, view, palette, drawn, "preview"),
   };
 }
 

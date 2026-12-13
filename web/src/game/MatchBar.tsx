@@ -64,14 +64,25 @@ function Chip(props: { label: string; card: ChipInfo | null }) {
         <span class="tl flex items-center gap-1 text-xs max-xl:hidden">
           <span title={props.label}>{card().name}</span>
           <InfoPopover label={`${props.label}: ${card().name}`}>
-            <h2 class="h2 mb-1 text-base">
-              {props.label}: {card().name}
-            </h2>
-            <For each={card().lines}>{(line) => <p class="t1 mb-1.5">{line}</p>}</For>
+            <CardInfo label={props.label} card={card()} />
           </InfoPopover>
         </span>
       )}
     </Show>
+  );
+}
+
+/** What a card's popover shows: its name and its text. */
+export function CardInfo(props: { label: string; card: ChipInfo }) {
+  return (
+    <>
+      <h2 class="h2 mb-1 text-base">
+        {props.label}: {props.card.name}
+      </h2>
+      <For each={props.card.lines}>
+        {(line) => <p class="t1 mb-1.5 whitespace-pre-line">{line}</p>}
+      </For>
+    </>
   );
 }
 
