@@ -430,6 +430,16 @@ describe("casualties", () => {
     dispose();
   });
 
+  it("leaves a tap on the losing Unit alone when the casualties are not yours", () => {
+    const theirs: Decision = {
+      casualties: { player: 1, unit: 1, removable_max: 1, default: [1], eligible: 3 },
+    };
+    const { board, tap, dispose } = setup([], theirs);
+    tap(1, 700, 500);
+    expect(board.select).toHaveBeenLastCalledWith(1);
+    dispose();
+  });
+
   it("takes a pick back on a second tap, and on Esc", () => {
     const { play, tap, act, dispose } = setup([], asked);
     tap(1, 700, 500);

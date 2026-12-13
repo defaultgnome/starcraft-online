@@ -400,3 +400,18 @@ test "only the Models the attacker could see may be picked (#79)" {
     try expectEqual(0, opening.order.len);
     try expectEqualSlices(engine.ModelIndex, &.{ 0, 2 }, opening.next);
 }
+
+test "a view asking casualties of a Unit it does not hold is refused, not trapped" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    var view = s.view().*;
+    view.decisions = &.{.{ .casualties = .{
+        .player = 1,
+        .unit = 99,
+        .removable_max = 1,
+        .default = &.{},
+        .eligible = 1,
+    } }};
+    const found_choices = engine.query.casualtyChoices(s.arena.allocator(), &view, &.{});
+    try std.testing.expectError(error.UnknownUnit, found_choices);
+}

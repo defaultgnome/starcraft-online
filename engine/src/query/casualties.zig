@@ -26,6 +26,8 @@ pub fn casualtyChoices(
         .casualties => |asked| asked,
         else => return error.NoCasualtiesAsked,
     };
+    const unit = view.findUnit(asked.unit) orelse return error.UnknownUnit;
+    if (!unit.onBattlefield()) return error.UnitNotOnBattlefield;
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     const found = try casualties.choicesAfter(&reader, asked, picked);
     try scratch.check();

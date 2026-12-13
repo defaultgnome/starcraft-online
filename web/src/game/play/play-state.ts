@@ -195,7 +195,7 @@ function createBoardMarks(
   };
 }
 
-/** A tap on the Unit losing Models picks the one nearest it; any other is `tap`'s. */
+/** The defender's tap on the Unit losing Models picks the one nearest it; else it is `tap`'s. */
 function casualtyOr(
   options: PlayOptions,
   pick: (model: number) => void,
@@ -203,7 +203,8 @@ function casualtyOr(
 ) {
   return (unit: number | null, world: Point) => {
     const top = topDecision(options.view());
-    if (top !== null && "casualties" in top && unit === top.casualties.unit) {
+    const defending = top !== null && "casualties" in top && isYours(top, options.seat());
+    if (defending && unit === top.casualties.unit) {
       const model = nearestModel(options.view(), unit, world);
       if (model !== null) return pick(model);
     }
