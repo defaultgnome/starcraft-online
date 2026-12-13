@@ -10,6 +10,7 @@ import type {
   FactionCard,
   TacticalCard,
   UnitProfile,
+  Upgrade,
 } from "../gen/data";
 import type { Engine } from "../engine/engine";
 import { engineVersionOf } from "../engine/rules-version";
@@ -46,8 +47,8 @@ export interface UnitModel {
   models_max: number;
   /** The Current Supply Value, from the engine; null until it has answered. */
   supply: number | null;
-  /** Names of the Upgrades the Unit carries. */
-  upgrades: string[];
+  /** The Upgrades the Unit carries. */
+  upgrades: Upgrade[];
   damage: number;
   /** The whole profile, for the info popover's Unit sheet. */
   profile: UnitProfile;
@@ -212,15 +213,13 @@ function unitModel(
     models_alive: alive,
     models_max: full,
     supply,
-    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)).map(nameOf),
+    upgrades: profile.upgrades.filter((each) => unit.upgrades?.includes(each.id)),
     damage: unit.damage ?? 0,
     profile,
     state: alive === 0 ? "off" : triggered ? "active" : "normal",
     activated: false,
   };
 }
-
-const nameOf = (each: { name: string }) => each.name;
 
 /** What the Mission chip's ⓘ shows: the card's name and its text, a line each. */
 export interface ChipInfo {

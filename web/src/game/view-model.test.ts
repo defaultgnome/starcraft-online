@@ -211,13 +211,13 @@ describe("sidesOf", () => {
     expect(own.groups.deployed[0]).toMatchObject({ name: "Marine", faction: "terran" });
   });
 
-  it("carries the profile, damage and upgrade names the info popover shows", () => {
+  it("carries the profile, damage and taken Upgrades the info popover shows", () => {
     const hurt = { ...unit(1, 0, 3), damage: 4, upgrades: ["combat_shield"] } as unknown as Unit;
     const [own] = sides(view([hurt]), null);
     expect(own.groups.deployed[0]).toMatchObject({
       profile: marine,
       damage: 4,
-      upgrades: ["Combat Shield"],
+      upgrades: [marine.upgrades[0]],
     });
   });
 

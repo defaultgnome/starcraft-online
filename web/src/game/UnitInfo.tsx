@@ -70,9 +70,8 @@ function UnitInfo(props: { unit: UnitModel }) {
       <h2 class="h2 text-base">{props.unit.name}</h2>
       <p class="t1 text-sm">
         Models {props.unit.models_alive}/{props.unit.models_max} · Damage {props.unit.damage}
-        {props.unit.upgrades.length > 0 ? ` · Upgrades: ${props.unit.upgrades.join(", ")}` : ""}
       </p>
-      <UnitSheet profile={props.unit.profile} in_game />
+      <UnitSheet profile={props.unit.profile} taken={props.unit.upgrades} in_game />
     </div>
   );
 }
