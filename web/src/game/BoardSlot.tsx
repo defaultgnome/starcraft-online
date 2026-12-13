@@ -27,7 +27,7 @@ export function BoardSlot(props: {
   const board = children(() => props.children);
   return (
     // Overlays sit beside the `data-board` section: Tab on their buttons must not drive the ruler.
-    <div class="relative flex min-h-0 min-w-0 flex-1 flex-col max-md:gap-2">
+    <div class="@container relative flex min-h-0 min-w-0 flex-1 flex-col max-md:gap-2">
       <section
         class="panel flex min-h-0 flex-1 items-center justify-center overflow-hidden md:min-h-60"
         aria-label="Battlefield"

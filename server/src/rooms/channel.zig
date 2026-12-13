@@ -343,10 +343,12 @@ const Events = struct {
             .acked = &.{},
         };
         for ([_]?engine.PlayerId{ 0, 1, null }, &result.plain) |seat, *bytes| {
+            const seen = try room.viewFor(arena, seat);
             var message: envelope.ServerMessage = .{ .events = .{
                 .events = events,
                 .hash = try room.hashFor(arena, seat),
-                .effect_options = (try room.viewFor(arena, seat)).effect_options,
+                .effect_options = seen.effect_options,
+                .choice_options = seen.choice_options,
                 .room = status,
             } };
             bytes.* = try encode(arena, room.game_id, seq, message);

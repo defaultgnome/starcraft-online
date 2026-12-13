@@ -58,7 +58,12 @@ fn networkReturnEligible(reader: *const Reader, occasion: abilities.Occasion) bo
 
 /// "May": by default the Unit stays.
 fn networkReturnOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
-    try ctx.choose(.{ .player = occasion.player, .option_count = 2, .default = 0 }, networkReturn);
+    try ctx.choose(.{
+        .player = occasion.player,
+        .option_count = 2,
+        .default = 0,
+        .names = .stay_or_return,
+    }, networkReturn);
 }
 
 fn networkReturn(ctx: *Ctx, waiting: Ctx.Waiting, option: u8) Ctx.Error!void {

@@ -187,6 +187,13 @@ test "Operational Efficiency R-122: the player chooses among several cards" {
     const asked = s.view().decisionTop().?.choice;
     try expectEqual(2, asked.option_count);
     try expectEqual(0, asked.option_default);
+    // Only the chooser's view names each option: the card it readies.
+    const named = (try engine.view(s.arena.allocator(), &s.state, 0)).choice_options;
+    try expectEqual(2, named.len);
+    try expectEqual(engine.ChoiceOption{ .ready_card = 0 }, named[0]);
+    try expectEqual(engine.ChoiceOption{ .ready_card = 1 }, named[1]);
+    try expectEqual(0, (try engine.view(s.arena.allocator(), &s.state, 1)).choice_options.len);
+    try expectEqual(0, (try engine.view(s.arena.allocator(), &s.state, null)).choice_options.len);
     try expect(try s.command(0, .{ .choose = .{ .option = 1 } }) == .accepted);
     try expect(exhausted(&s, 0));
     try expect(!exhausted(&s, 1));

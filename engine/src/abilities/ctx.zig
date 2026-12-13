@@ -81,6 +81,9 @@ pub const Ctx = struct {
         kind: ChoiceKind = .generic,
         /// Which of the ability's own steps the answer continues.
         stage: u8 = 0,
+        /// How the chooser's view names each option. A Choice a player sees names them;
+        /// `unnamed` is for tests.
+        names: ChoiceNames = .unnamed,
     };
 
     /// HITS `count` (`damage`).
@@ -228,6 +231,7 @@ pub const Ctx = struct {
             .path = use.path,
             .paid = use.paid,
             .stage = asked.stage,
+            .names = asked.names,
             .resolving_floor = @intCast(ctx.resolving_floor),
             .resolved = ctx.resolved,
             .then = .{ .choice = then },
@@ -510,6 +514,15 @@ pub const InputFn = *const fn (
     answer: command.Command.AbilityInput,
 ) Ctx.Error!void;
 
+/// What a generic Choice's options are, for `GameView.choice_options`.
+pub const ChoiceNames = enum {
+    unnamed,
+    /// Option n readies the nth Exhausted non-Unique Tactical Card (R-122).
+    ready_card,
+    /// Option 0 leaves the Unit of the trigger's Move where it is; option 1 returns it to Reserves.
+    stay_or_return,
+};
+
 /// Asking says what hears the answer, so no ability can ask without one.
 pub const Continuation = union(enum) {
     choice: ChoiceFn,
@@ -530,6 +543,8 @@ pub const AbilityResolution = struct {
     paid: u8 = 0,
     /// Which of the ability's own steps comes next.
     stage: u8 = 0,
+    /// How the Choice it asked names its options.
+    names: ChoiceNames = .unnamed,
     /// `Ctx.resolving_floor` of the run that asked.
     resolving_floor: u8,
     /// `Ctx.resolved` of the run that asked.

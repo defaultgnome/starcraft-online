@@ -3,20 +3,14 @@ import { hasProfile } from "./profile/has-profile";
 import { Async } from "../data/Async";
 import { useHistory } from "../data/queries";
 import { useSession } from "../data/session";
-import type { GameResult, GameStatus, HistoryEntry } from "../gen/api";
+import type { GameStatus, HistoryEntry } from "../gen/api";
 import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { ResumeButton } from "../ui/ResumeButton";
 import { EmptyState } from "../ui/states";
-import { FACTION_NAMES, scaleLabel } from "../ui/values";
-
-const results: Record<GameResult, { label: string; tone: string }> = {
-  win: { label: "Win", tone: "st-ok" },
-  loss: { label: "Loss", tone: "st-lock" },
-  draw: { label: "Draw", tone: "t1" },
-};
+import { FACTION_NAMES, RESULT_LABELS, scaleLabel } from "../ui/values";
 
 // Shown for a game without a result.
 const statuses: Record<GameStatus, string> = {
@@ -63,7 +57,7 @@ export default function History() {
 function Row(props: { entry: HistoryEntry }) {
   const result = () => {
     const value = props.entry.me.result;
-    return value ? results[value] : { label: statuses[props.entry.status], tone: "st-eq" };
+    return value ? RESULT_LABELS[value] : { label: statuses[props.entry.status], tone: "st-eq" };
   };
   const score = () => `${props.entry.me.vp}–${props.entry.opponent.vp} VP`;
   const opponent = () => props.entry.opponent.user;

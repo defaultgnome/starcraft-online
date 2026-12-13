@@ -15,8 +15,13 @@ const clear_px = 12;
 const radius_step_px = 8;
 const edge_px = 8;
 const petal_gap_px = 4;
-/** Clears the turn pill at the bottom edge. */
+/** Clears the question card and the feed at the bottom edge. */
 export const dock_bottom_px = 76;
+/**
+ * The board width from which the turn pill sits level with the tools; on a narrower board it sits
+ * under them. PlayControls' `@min-[55rem]` says the same in CSS.
+ */
+export const pill_level_min_px = 55 * 16;
 const card_room_min_px = 160;
 
 export interface Box {
@@ -80,13 +85,18 @@ export function ringLayout(
   return "dock";
 }
 
-/** Whether a petal centred here sits inside the board, clear of the turn pill. */
+/** Where the turn pill at the top edge ends, in the board's px (PlayControls' `top-*` + height). */
+export function pillBottomPx(board_width_px: number): number {
+  return board_width_px >= pill_level_min_px ? 64 : 132;
+}
+
+/** Whether a petal centred here sits inside the board, clear of the turn pill and the card. */
 function fits(spot: ScreenPoint, size: Size): boolean {
   const margin = petal_px / 2 + edge_px;
   return (
     spot.x >= margin &&
     spot.x <= size.width - margin &&
-    spot.y >= margin &&
+    spot.y >= Math.max(margin, pillBottomPx(size.width) + petal_px / 2) &&
     spot.y <= size.height - dock_bottom_px
   );
 }

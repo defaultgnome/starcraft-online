@@ -10,7 +10,7 @@ import { useEngine } from "../engine/use-engine";
 import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
-import type { ContentData } from "../gen/data";
+import type { ContentData, MissionCard } from "../gen/data";
 import type { ClientMessageSave, Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
@@ -141,14 +141,7 @@ function LiveScreen(props: LiveScreenProps) {
         <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
       )}
       tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
-      overlay={
-        <>
-          <Banners feedback={feedback} />
-          <Show when={settings().gameplay.show_dice_rolls}>
-            <DiceTray feedback={feedback} names={names()} />
-          </Show>
-        </>
-      }
+      overlay={<FeedbackOverlay feedback={feedback} names={names()} />}
       selected={board.selected()}
       hovered={board.hovered()}
       onHover={board.setHovered}
@@ -163,14 +156,35 @@ function LiveScreen(props: LiveScreenProps) {
           />
         </Show>
       }
-      actions={
-        <>
-          <ScoringButton view={props.held.view} names={names()} mission={mission()} />
-          <GameActions {...props} />
-        </>
-      }
+      actions={<Actions {...props} names={names()} mission={mission()} />}
       notice={<EndNotice {...props} names={names()} mission={mission()} />}
     />
+  );
+}
+
+/** What just happened, over the board: the banners and, if the player wants them, the dice. */
+function FeedbackOverlay(props: {
+  feedback: ReturnType<typeof createFeedback>;
+  names: [string, string];
+}) {
+  return (
+    <>
+      <Banners feedback={props.feedback} />
+      <Show when={settings().gameplay.show_dice_rolls}>
+        <DiceTray feedback={props.feedback} names={props.names} />
+      </Show>
+    </>
+  );
+}
+
+function Actions(
+  props: LiveScreenProps & { names: [string, string]; mission: MissionCard | undefined },
+) {
+  return (
+    <>
+      <ScoringButton view={props.held.view} names={props.names} mission={props.mission} />
+      <GameActions {...props} />
+    </>
   );
 }
 

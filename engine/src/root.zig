@@ -26,6 +26,7 @@ pub const Decision = @import("decision.zig").Decision;
 pub const Event = @import("event.zig").Event;
 pub const GameView = @import("game_view.zig").GameView;
 pub const GameResult = @import("game_view.zig").GameResult;
+pub const ChoiceOption = @import("game_view.zig").ChoiceOption;
 pub const Player = @import("player.zig").Player;
 pub const CardState = @import("player.zig").CardState;
 pub const CardRef = @import("player.zig").CardRef;

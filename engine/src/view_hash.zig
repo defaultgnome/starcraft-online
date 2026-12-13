@@ -12,6 +12,7 @@ pub fn hashView(shown: GameView) u64 {
     var view = shown;
     view.charge = null;
     view.effect_options = &.{};
+    view.choice_options = &.{};
     var buffer: [chunk_len]u8 = undefined;
     var hashing: std.Io.Writer.Hashing(std.hash.Wyhash) = .initHasher(.init(0), &buffer);
     // A hashing writer keeps nothing, so writing to it cannot fail.

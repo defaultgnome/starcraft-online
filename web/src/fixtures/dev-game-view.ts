@@ -52,6 +52,7 @@ const base: GameView = {
   token_id_next: 1,
   charge: null,
   effect_options: [],
+  choice_options: [],
   ...raw,
   units: raw.units.map(fixtureUnit),
 };

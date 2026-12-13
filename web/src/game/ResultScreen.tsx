@@ -5,8 +5,9 @@ import type { GameView, RoomStatus } from "../gen/engine";
 import { paths } from "../router";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { RESULT_LABELS } from "../ui/values";
 import { PlayOnPrompt } from "./PlayOnPrompt";
-import { resultLine } from "./room-status";
+import { outcomeOf, resultLine } from "./room-status";
 import { ScoringTable } from "./ScoringView";
 
 export function ResultScreen(props: {
@@ -23,7 +24,21 @@ export function ResultScreen(props: {
     <Dialog open={props.open} onClose={() => props.onClose()} title="Game result">
       <Show when={props.room.result}>
         {(result) => (
-          <p class="t0 text-center text-lg font-semibold">{resultLine(result(), props.names)}</p>
+          <>
+            <Show when={outcomeOf(result(), props.seat)}>
+              {(outcome) => (
+                <p
+                  class={[
+                    "h2 text-center text-3xl tracking-[0.3em] uppercase",
+                    RESULT_LABELS[outcome()].tone,
+                  ]}
+                >
+                  {RESULT_LABELS[outcome()].label}
+                </p>
+              )}
+            </Show>
+            <p class="t0 text-center text-lg font-semibold">{resultLine(result(), props.names)}</p>
+          </>
         )}
       </Show>
       <div class="mt-4">
