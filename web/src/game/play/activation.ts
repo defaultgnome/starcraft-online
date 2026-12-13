@@ -5,7 +5,13 @@ import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engi
 import { byId } from "../../data/ids";
 import { selectableUnits } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
-import { createAbilityPick, usableOf } from "./ability-pick";
+import {
+  type AbilitySource,
+  createAbilityPick,
+  sourceOf,
+  sourcesOf,
+  usableOf,
+} from "./ability-pick";
 import { isBuilt, isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
 import type { Declared } from "./charge-memory";
@@ -29,22 +35,26 @@ export interface ActivationOptions extends PathPickOptions, EntryPickOptions, At
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
   const picks = createPicks(options);
-  const { legalOf, legal, actions } = createActionList(options);
+  const { legalOf, legal, actions, sources } = createActionList(options);
+  const abilities = createAbilityList(options, picks);
 
   const drop = () => {
     picks.drop();
     setAction(null);
+    abilities.forget();
   };
-  const choose = (unit: number, kind: ActionKind, leader = 0) => {
+  const choose = (
+    unit: number,
+    kind: ActionKind,
+    leader = 0,
+    from: AbilitySource | null = null,
+  ) => {
     if (!isBuilt(kind)) return;
     // Run after a drag keeps where the Move was going.
     if (isPath(kind) && picks.rekind(unit, kind)) return void setAction(kind);
     drop();
     setAction(kind);
-    if (kind === "ability") {
-      options.stage(null);
-      return picks.ability.list(unit, usableOf(options, unit));
-    }
+    if (kind === "ability") return abilities.list(unit, from);
     if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
     picks.start(unit, kind, leader);
@@ -55,33 +65,26 @@ export function createActivation(options: ActivationOptions) {
     options.board.select(unit);
     drop();
     const [only, ...others] = actionsIn(legalOf(unit));
-    if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
+    if (unit === null || only === undefined || others.length > 0) return;
+    // Abilities from two sources are two petals: the player picks one.
+    if (only === "ability" && abilities.split(unit)) return;
+    choose(unit, only);
   };
-  const movers = createMemo(() => moversOf(options, legalOf));
   // The own Units with a legal Action now.
   const able = createMemo(() => ableOf(options, legalOf), { equals: sameIds });
-  // A press on a Unit that can move, dragged: it is picked, its move armed, its end staged.
-  const grab = (unit: number, kind: "move" | "disengage", leader: number) => {
-    if (options.board.selected() !== unit) select(unit);
-    choose(unit, kind, leader);
-  };
+  const dragging = createDragging(options, { picks, legalOf, select, choose });
   showOnBoard(picks, options.board);
 
   return {
     ...picks.used,
     able,
-    draggable: (unit: Unit) => picks.used.draggable(unit) || movers().has(unit.id),
-    drag(drag: LeadingModelDrag) {
-      const unit = byId(options.view().units, drag.unit);
-      const kind = movers().get(drag.unit);
-      const owned = unit !== undefined && picks.used.draggable(unit);
-      if (drag.phase === "move" && !owned && kind !== undefined) {
-        grab(drag.unit, kind, drag.leading_model);
-      }
-      picks.used.drag(drag);
-    },
+    ...dragging,
     action,
     actions,
+    /** Where the selected Unit's usable abilities come from. */
+    abilitySources: sources,
+    /** The source of the armed Ability Action. */
+    abilitySource: abilities.source,
     drop,
     select,
     /** Why the engine could not list the Actions. */
@@ -89,9 +92,10 @@ export function createActivation(options: ActivationOptions) {
       const answer = legal();
       return answer.kind === "failed" ? answer.message : null;
     },
-    chooseAction(kind: ActionKind) {
+    /** `from`: which abilities Ability lists; by default the source already armed. */
+    chooseAction(kind: ActionKind, from: AbilitySource | null = abilities.source()) {
       const unit = options.board.selected();
-      if (unit !== null && actions().includes(kind)) choose(unit, kind);
+      if (unit !== null && actions().includes(kind)) choose(unit, kind, 0, from);
     },
     /** The move a Charge owes, picked up where the declaration left it. */
     resumeCharge({ unit, distance }: DecisionChargeMove, declared: Declared) {
@@ -102,6 +106,56 @@ export function createActivation(options: ActivationOptions) {
     cycle(step: 1 | -1) {
       const next = nextUnit(options, (unit) => actionsIn(legalOf(unit)).length > 0, step);
       if (next !== null) select(next);
+    },
+  };
+}
+
+/** The armed Ability Action's list: the Unit's own abilities, or the cards'. */
+function createAbilityList(options: ActivationOptions, picks: ReturnType<typeof createPicks>) {
+  const [source, setSource] = createSignal<AbilitySource | null>(null, { ownedWrite: true });
+  return {
+    source,
+    forget: () => void setSource(null),
+    /** Both sources have something to use. */
+    split: (unit: number) => sourcesOf(usableOf(options, unit)).length > 1,
+    list(unit: number, from: AbilitySource | null) {
+      const usable = usableOf(options, unit);
+      const picked = from ?? sourcesOf(usable)[0] ?? null;
+      setSource(picked);
+      options.stage(null);
+      picks.ability.list(
+        unit,
+        usable.filter((found) => sourceOf(found) === picked),
+      );
+    },
+  };
+}
+
+interface Dragging {
+  picks: ReturnType<typeof createPicks>;
+  legalOf: (unit: number | null) => Answer<ActionKind[]>;
+  select: (unit: number) => void;
+  choose: (unit: number, kind: ActionKind, leader: number) => void;
+}
+
+/** What a drag may take hold of, and what it then does. */
+function createDragging(options: ActivationOptions, { picks, legalOf, select, choose }: Dragging) {
+  const movers = createMemo(() => moversOf(options, legalOf));
+  // A press on a Unit that can move, dragged: it is picked, its move armed, its end staged.
+  const grab = (unit: number, kind: "move" | "disengage", leader: number) => {
+    if (options.board.selected() !== unit) select(unit);
+    choose(unit, kind, leader);
+  };
+  return {
+    draggable: (unit: Unit) => picks.used.draggable(unit) || movers().has(unit.id),
+    drag(drag: LeadingModelDrag) {
+      const unit = byId(options.view().units, drag.unit);
+      const kind = movers().get(drag.unit);
+      const owned = unit !== undefined && picks.used.draggable(unit);
+      if (drag.phase === "move" && !owned && kind !== undefined) {
+        grab(drag.unit, kind, drag.leading_model);
+      }
+      picks.used.drag(drag);
     },
   };
 }
@@ -169,7 +223,8 @@ function createActionList(options: ActivationOptions) {
     const found = actionsIn(legal()).filter((kind) => kind !== "ability");
     return usable().length > 0 ? [...found, "ability"] : found;
   };
-  return { legalOf, legal, actions };
+  const sources = () => sourcesOf(usable());
+  return { legalOf, legal, actions, sources };
 }
 
 function nextUnit(

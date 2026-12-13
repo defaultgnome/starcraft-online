@@ -1,11 +1,11 @@
-// The selected Unit's Actions as a ring of petals around it on the board (a dock at the bottom
-// edge for a Unit in Reserves), and the pick card that floats beside the ring.
+// The selected Unit's Actions as a ring of petals around it on the board, or around where a staged
+// Deploy sets it (a dock at the bottom edge for a Unit in Reserves with no spot yet), and the pick
+// card that floats beside the ring.
 import { createMemo, For, Show } from "solid-js";
 import { byId } from "../../data/ids";
 import type { ActionKind, GameView } from "../../gen/engine";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
-import { baseReach } from "../board/base-shape";
 import type { BoardModel } from "../board/board-state";
 import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
 import type { UnitModel } from "../view-model";
@@ -24,7 +24,13 @@ import {
   petalsOf,
   type RingLayout,
   ringLayout,
+  ringedModels,
 } from "./ring-layout";
+
+const ability_petals = {
+  unit: { label: "Unit Ability", icon: "ability" },
+  card: { label: "Tactical cards", icon: "cards" },
+} as const;
 
 const action_icons: Record<ActionKind, IconName> = {
   deploy: "deploy",
@@ -80,6 +86,7 @@ function ringState(props: RingProps) {
   const petals = createMemo(() =>
     petalsOf({
       actions: props.play.actions(),
+      sources: props.play.abilitySources(),
       acting: acting(),
       ending: acting() && isUnitTurn(),
       picking: picking(),
@@ -92,12 +99,9 @@ function ringState(props: RingProps) {
     const count = petals().length;
     if (count === 0 || size.width === 0) return null;
     const observer = props.board.observer();
-    if (observer === null) return dockLayout(size, count);
-    const unit = byId(props.view.units, observer);
-    const models = (unit?.models ?? []).map((each) => ({
-      position: each.position,
-      radius: baseReach(each.base),
-    }));
+    const unit = observer === null ? undefined : byId(props.view.units, observer);
+    const models = ringedModels(unit?.models ?? [], props.board.deployPick()?.ghost ?? null);
+    if (models === null) return dockLayout(size, count);
     const ring = ringLayout(models, props.board.camera(), size, count);
     return ring === "dock" ? dockLayout(size, count) : ring;
   });
@@ -164,6 +168,7 @@ function Ring(props: RingProps) {
 function targetOf(petal: Petal): FireTarget | null {
   if (petal.kind === "action") return { kind: "action", action: petal.action };
   if (petal.kind === "pass") return { kind: "pass" };
+  if (petal.kind === "ability") return { kind: "ability", source: petal.source };
   if (petal.kind === "entry") return { kind: "entry", entry: petal.entry };
   return null;
 }
@@ -180,6 +185,7 @@ function PetalButton(props: {
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
+    if (petal.kind === "ability") return ability_petals[petal.source].label;
     if (petal.kind === "pass") {
       const decision = props.play.decision();
       return (decision !== null && passLabel(decision)) || "End activation";
@@ -199,7 +205,8 @@ function PetalButton(props: {
   const icon = (): IconName => {
     const petal = props.petal;
     if (petal.kind === "action") return action_icons[petal.action];
-    return petal.kind === "pass" ? "end-turn" : "info";
+    if (petal.kind === "ability") return ability_petals[petal.source].icon;
+    return petal.kind === "pass" ? "check" : "info";
   };
   return (
     <Show when={props.at}>
@@ -212,6 +219,8 @@ function PetalButton(props: {
           class={[
             "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full",
             { "is-sel animate-pulse": armed() && !ready() && !waiting(), "is-sel": ready() },
+            // The first click on End activation must be hard to miss: the next one sends.
+            { "[filter:drop-shadow(0_0_10px_var(--ehi))]": props.petal.kind === "pass" && armed() },
           ]}
           style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
           aria-pressed={info() ? undefined : armed() ? "true" : "false"}
