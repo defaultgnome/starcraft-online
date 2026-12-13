@@ -10,4 +10,4 @@ The room enforces each player's chess clock with an injected clock; the browser 
 
 ## Amendment
 
-The command log also holds room entries (`flag`, `play_on`, `save`, `save_withdraw`, `clock_pause`, `clock_resume`), so the result, the agreement and the pauses survive a rebuild. While a game plays on, its status is `live` again, so `export.json` keeps the seed secret as long as dice are rolled (ADR-0029); the recorded result does not change.
+The command log also holds room entries (`flag`, `play_on`, `save`, `save_withdraw`, `clock_pause`, `clock_resume`, `review_ok`, `review_end`), so the result, the agreement and the pauses survive a rebuild. While a game plays on, its status is `live` again, so `export.json` keeps the seed secret as long as dice are rolled (ADR-0029); the recorded result does not change. Between Rounds the room holds commands back for the score review (75.24) and no clock runs: the room owns wall time, so the engine knows nothing of it.
