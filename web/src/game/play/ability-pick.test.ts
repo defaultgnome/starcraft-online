@@ -55,7 +55,7 @@ const oval = { oval: { radius: 79, half_spine: 118 } };
 // `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
 const unitsOf = (shaped: boolean, models: number) => {
   const one = unitAt(1, 0, 100);
-  const mine = { ...one, models: Array.from({ length: models }, () => one.models[0]!) };
+  const mine = { ...one, models: Array.from({ length: models }, () => one.models).flat() };
   const own = shaped
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
