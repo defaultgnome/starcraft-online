@@ -190,6 +190,23 @@ test "E09c a Model may be set on the far side of an engaged enemy" {
     try expect(!try inCoherency(&s, &.{}));
 }
 
+test "a Model out of range, and one linked only through it, are out of Coherency" {
+    var s = Scenario.init(5400, 3600);
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(marine, &.{});
+    const models = [_]geometry.Circle{
+        baseAt(at(1000, 1000), marine),
+        baseAt(at(1150, 1000), marine),
+        baseAt(at(2000, 1000), marine),
+        baseAt(at(2150, 1000), marine),
+    };
+    const linked = coherency.modelsInCoherency(&obstacles, &models, 0);
+    try expectEqual(2, linked.count());
+    try expect(linked.isSet(0));
+    try expect(linked.isSet(1));
+}
+
 /// Places Unit 1, its first Model leading to `to`, and checks what must hold of any Placement.
 fn place(built: *Built, mover: Mover, rule: rules.EndRule, to: Point) !followers.Placement {
     const from = built.board.bodies[0].circle.centre;
