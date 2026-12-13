@@ -52,6 +52,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "UnitWeapon", .type = engine.query.UnitWeapon },
     .{ .name = "EligibleReactionsInput", .type = engine.wasm_abi.EligibleReactionsInput },
     .{ .name = "AbilityOption", .type = engine.query.AbilityOption },
+    .{ .name = "DeployWay", .type = engine.query.DeployWay },
     .{ .name = "MarkerControlInput", .type = engine.wasm_abi.MarkerControlInput },
     .{ .name = "Control", .type = engine.query.Control },
     .{ .name = "AvailableSupplyInput", .type = engine.wasm_abi.AvailableSupplyInput },

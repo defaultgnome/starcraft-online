@@ -2,17 +2,22 @@
 import { createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { DeployCheck, GameView, Point } from "../../gen/engine";
+import type { DeployCheck, DeployVia, DeployWay, GameView, Point } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
+import { deployMenu } from "./deploy-menu";
+import { createHeld, type Menu } from "./menu";
 import type { Preview } from "./path-pick";
 import { onMap } from "./path-shape";
 import { baseOfProfile } from "./reserve-base";
 import type { Staged } from "./staged";
 import { turnable, turned } from "./turn";
 
+const own_edge: DeployVia = { entry_edge: {} };
+
 export interface EntryPickOptions {
   view: () => GameView;
+  seat: () => number | null;
   content: () => ContentData;
   engine: () => Engine | null;
   board: BoardModel;
@@ -25,43 +30,63 @@ type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: s
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
-  // Bumped as a Deploy opens or closes, which the plain value cannot say.
-  const [opened, setOpened] = createSignal(0, { ownedWrite: true });
-  const bump = () => setOpened((count) => count + 1);
+  const { opened, bump } = createBump();
   // The way the Leading Model ends facing (R-192), and the spot last aimed.
   let facing = 0;
   let aimed: Point | null = null;
+  const ways = createWays(options);
   const { baseOf, checkOf, pickOf } = deployLookups(options);
+  const turns = (unit: number) => {
+    const base = baseOf(unit);
+    return base !== null && turnable(base);
+  };
 
   const aim = (to: Point) => {
-    if (picked === null) return;
+    const via = ways.chosen();
+    if (picked === null || via === null) return;
     aimed = to;
-    const pick = pickOf(picked, to, facing);
+    const { pick, sent } = pickOf(picked, to, facing, via);
     options.board.setDeployPick(pick);
     options.stage({
       kind: "deploy",
       unit: picked,
       leader: 0,
-      from: pick.ghost?.from ?? null,
-      to,
+      from: pick.ghost === null || sent.placed ? null : pick.ghost.from,
+      to: sent.to,
       ...(facing === 0 ? {} : { facing }),
+      ...("entry_edge" in sent.via ? {} : { via: sent.via }),
     });
+  };
+  /** The edges and reach of the way chosen, before any spot; nothing while it is asked. */
+  const show = () => {
+    const via = ways.chosen();
+    const shown = picked === null || via === null ? null : pickOf(picked, null, facing, via);
+    options.board.setDeployPick(shown?.pick ?? null);
+  };
+  const choose = (via: DeployVia) => {
+    ways.choose(via);
+    aimed = null;
+    options.stage(null);
+    show();
   };
 
   return {
-    preview: ({ unit, to }: Extract<Staged, { kind: "deploy" }>): Preview =>
-      deployPreview(checkOf(unit, to)),
+    preview: ({ unit, to, via }: Extract<Staged, { kind: "deploy" }>): Preview =>
+      deployPreview(checkOf(unit, to, via ?? own_edge)),
+    menu: (): Menu | null => ways.menu(choose),
     start(unit: number) {
       picked = unit;
       bump();
       facing = 0;
       aimed = null;
-      options.board.setDeployPick(pickOf(unit, null, facing));
+      ways.list(unit);
+      show();
     },
     drop() {
       picked = null;
       bump();
       aimed = null;
+      ways.drop();
       options.board.setDeployPick(null);
     },
     /** A tap on empty board says where the Leading Model goes, when a Deploy is being picked. */
@@ -72,16 +97,47 @@ export function createEntryPick(options: EntryPickOptions) {
     },
     turnable: () => {
       opened();
-      const base = picked === null ? null : baseOf(picked);
-      return base !== null && turnable(base);
+      return picked !== null && turns(picked);
     },
     /** Turns the Leading Model where it will be set; false where it is round. */
     turn(step: number): boolean {
-      const base = picked === null ? null : baseOf(picked);
-      if (picked === null || base === null || !turnable(base)) return false;
+      if (picked === null || !turns(picked)) return false;
       facing = turned(facing, step);
       if (aimed !== null) aim(aimed);
       return true;
+    },
+  };
+}
+
+/** Bumped as a Deploy opens or closes, which the plain value cannot say. */
+function createBump() {
+  const [opened, setOpened] = createSignal(0, { ownedWrite: true });
+  return { opened, bump: () => void setOpened((count) => count + 1) };
+}
+
+/** The ways the Unit picked may Deploy, and the one chosen: the only one, or the player's. */
+function createWays(options: EntryPickOptions) {
+  const held = createHeld<{ ways: DeployWay[]; chosen: DeployVia | null }>();
+  return {
+    chosen: () => held.now()?.chosen ?? null,
+    list(unit: number) {
+      const found = options.engine()?.deployWays(options.view(), unit);
+      const ways = found !== undefined && "ok" in found ? found.ok : [];
+      // With none listed, the Entry Edge's preview says why not.
+      const only = ways.length > 1 ? null : (ways[0]?.via ?? own_edge);
+      held.set({ ways, chosen: only });
+    },
+    choose(via: DeployVia) {
+      const now = held.now();
+      if (now !== null) held.set({ ...now, chosen: via });
+    },
+    drop: () => held.set(null),
+    menu(choose: (via: DeployVia) => void): Menu | null {
+      const now = held.read();
+      const seat = options.seat();
+      if (now === null || seat === null || now.ways.length < 2) return null;
+      const input = { content: options.content(), view: options.view(), seat };
+      return deployMenu({ ...input, ...now, choose });
     },
   };
 }
@@ -93,42 +149,54 @@ function deployLookups(options: EntryPickOptions) {
     const profile = options.content().units.find((other) => other.id === id);
     return profile === undefined ? null : baseOfProfile(profile);
   };
-  const checkOf = (unit: number, to: Point): Checked => {
+  const checkOf = (unit: number, to: Point, via: DeployVia): Checked => {
     const engine = options.engine();
     if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
-    const answer = engine.checkDeploy(options.view(), unit, to);
+    const answer = engine.checkDeploy(options.view(), unit, to, via);
     return "failure" in answer
       ? { kind: "failed", message: answer.failure }
       : { kind: "ok", check: answer.ok };
   };
   /**
-   * The Entry Edges, and how far a Leading Model gets from where it starts on them. The engine
-   * moves the start lines out by the Base's reach, whichever way it ends up facing, so an oval or
-   * cross starts off the table by its full length.
+   * The edges, how far a Leading Model gets from where it starts on them, and what the command
+   * sends for the spot. The engine moves the start lines out by the Base's reach, whichever way it
+   * ends up facing, so an oval or cross starts off the table by its full length.
    */
-  const pickOf = (unit: number, to: Point | null, facing: number): DeployPick => {
+  const pickOf = (unit: number, to: Point | null, facing: number, via: DeployVia) => {
     // The edges and the reach do not depend on the spot: any one tells them.
-    const found = checkOf(unit, to ?? { x: 0, y: 0 });
+    const spot = to ?? { x: 0, y: 0 };
+    const found = checkOf(unit, spot, via);
     const base = baseOf(unit);
-    if (found.kind !== "ok") return { edges: [], reach: null, ghost: null };
-    const { edges, starts, reach, from, within } = found.check;
+    const sent = { via, to: spot, placed: false };
+    const none: DeployPick = { edges: [], reach: null, ghost: null };
+    if (found.kind !== "ok") return { pick: none, sent };
+    const { edges, starts, reach, from, within, placed } = found.check;
+    // A Model set down has no way in: its ghost draws no line.
+    const start = placed ? found.check.to : from;
     const ghost =
-      to === null || from === null || base === null
+      to === null || start === null || base === null
         ? null
-        : { at: to, from, base, facing, ok: within };
-    return { edges, reach: reach > 0 ? { lines: starts, distance: reach } : null, ghost };
+        : { at: found.check.to, from: start, base, facing, ok: within };
+    const lines = reach > 0 && starts.length > 0 ? { lines: starts, distance: reach } : null;
+    const pick: DeployPick = { edges, reach: lines, ghost };
+    return { pick, sent: { via: found.check.via, to: found.check.to, placed } };
   };
   return { baseOf, checkOf, pickOf };
 }
 
 /**
- * What the engine measured for the Deploy: the best start over the Entry Edges and the length from
- * it. Walls and Zones of Influence are left to Confirm. A Deploy never removes Models for
- * Coherency: the engine refuses it instead (rules 8.5.5), so it has no warning.
+ * What the engine measured for the Deploy: the best start and the length from it, or for a Unit
+ * set down, its range. Walls and Zones of Influence are left to Confirm. A Deploy never removes
+ * Models for Coherency: the engine refuses it instead (rules 8.5.5), so it has no warning.
  */
 function deployPreview(checked: Checked): Preview {
   if (checked.kind === "failed") return { lines: [checked.message], ready: false, lost: [] };
-  const { from, length, reach, within } = checked.check;
+  const { from, length, reach, within, placed } = checked.check;
+  if (placed) {
+    const far =
+      reach > 0 ? `Not within ${inchLabel(reach)} of where it may be set.` : "It cannot go there.";
+    return { lines: [within ? "Deploy here" : far], ready: within, lost: [] };
+  }
   if (reach === 0) return { lines: ["It cannot move."], ready: false, lost: [] };
   if (from === null) {
     return { lines: ["You have no Entry Edge to Deploy from."], ready: false, lost: [] };

@@ -221,6 +221,9 @@ export interface MoveCheck {
 }
 
 export interface DeployCheck {
+  via: DeployVia;
+  to: Point;
+  placed: boolean;
   from: Point | null;
   length: number;
   reach: number;
@@ -334,6 +337,11 @@ export interface AbilityOption {
   option_count: number;
   payers: number[];
   named: number[];
+}
+
+export interface DeployWay {
+  via: DeployVia;
+  ability: AbilityId | null;
 }
 
 export interface MarkerControlInput {
@@ -955,6 +963,14 @@ export interface Point {
   y: number;
 }
 
+export type DeployVia =
+  | { entry_edge: Record<string, never> }
+  | { table_edge: DeployViaTableEdge }
+  | { place_from: DeployViaFromUnit }
+  | { place_from_entry_edge: DeployViaEnabled }
+  | { entry_unit: DeployViaFromUnit }
+  | { faction_indicator: DeployViaIndicator };
+
 export interface Segment {
   a: Point;
   b: Point;
@@ -1105,14 +1121,6 @@ export interface Circle {
 
 export type EndReason = "concede" | "instant_win" | "final_score";
 
-export type DeployVia =
-  | { entry_edge: Record<string, never> }
-  | { table_edge: DeployViaTableEdge }
-  | { place_from: DeployViaFromUnit }
-  | { place_from_entry_edge: DeployViaEnabled }
-  | { entry_unit: DeployViaFromUnit }
-  | { faction_indicator: DeployViaIndicator };
-
 export interface LeaderPath {
   leader: number;
   to: Point;
@@ -1190,6 +1198,24 @@ export type ListLocation =
   | { slot: ArmySlot };
 
 export type MoveKind = "move" | "run" | "disengage" | "charge";
+
+export interface DeployViaTableEdge {
+  edge: EdgeRef;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaFromUnit {
+  unit: number;
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaEnabled {
+  enabler: AbilityOwner;
+}
+
+export interface DeployViaIndicator {
+  token: number;
+}
 
 export interface TriggerAttack {
   unit: number;
@@ -1295,24 +1321,6 @@ export type CardRef =
   | { faction: FactionCardId }
   | { tactical: TacticalCardId }
   | { creep: CreepCardId };
-
-export interface DeployViaTableEdge {
-  edge: EdgeRef;
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaFromUnit {
-  unit: number;
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaEnabled {
-  enabler: AbilityOwner;
-}
-
-export interface DeployViaIndicator {
-  token: number;
-}
 
 export interface Clock {
   remaining_ms: number[];
@@ -1449,13 +1457,20 @@ export interface EngineExports {
    */
   checkMove(ptr: number, len: number): number;
   /**
-   * Is this spot within a Deploy's reach. JSON `DeployInput` in, `WasmResult<DeployCheck>`
-   * out.
-   * `from` is the best start over the player's Entry Edges, `length` the way from it (1/100
-   * inch, rounded down) and `reach` the Unit's Speed in Reserves. Walls are left to Confirm.
-   * `edges` are the Entry Edges, `starts` where a Base of `radius` touches each from outside.
+   * Is this spot within a Deploy's reach, or range. JSON `DeployInput` in,
+   * `WasmResult<DeployCheck>` out.
+   * `from` is the best start over the way's edges or Unit, `length` the way from it (1/100
+   * inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
+   * and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
+   * way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
+   * `to` are what the command sends.
    */
   checkDeploy(ptr: number, len: number): number;
+  /**
+   * Every way a Unit in Reserves may Deploy now: JSON `UnitInput` in,
+   * `WasmResult<DeployWay[]>` out. `ability` is null for the player's own Entry Edge.
+   */
+  deployWays(ptr: number, len: number): number;
   /**
    * Where the rest of the Unit goes after a legal move: JSON `MoveInput` in,
    * `WasmResult<Spot[]>` out. A Spot with `at` null has no legal place (a casualty).

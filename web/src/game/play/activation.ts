@@ -270,7 +270,8 @@ function createPicks(options: ActivationOptions) {
     },
     /** What the rest of play asks of whichever pick is open. */
     used: {
-      menu: () => attack.menu() ?? charge.menu() ?? mission.menu() ?? ability.menu(),
+      menu: () =>
+        attack.menu() ?? charge.menu() ?? mission.menu() ?? entry.menu() ?? ability.menu(),
       draggable: (unit: Unit) =>
         path.draggable(unit) || ability.draggable(unit) || attack.draggable(unit),
       drag(drag: LeadingModelDrag) {
