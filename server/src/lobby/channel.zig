@@ -29,7 +29,12 @@ pub const Edit = union(enum) {
         /// Set for a table opened from a saved game.
         resumed: ?api.TableResume = null,
     },
-    update: struct { table_id: api.TableId, user_id: api.UserId, request: api.TableCreate },
+    update: struct {
+        table_id: api.TableId,
+        user_id: api.UserId,
+        request: api.TableCreate,
+        verdicts: []const Lobby.Verdict,
+    },
     join: struct {
         table_id: api.TableId,
         user: api.PublicUser,
@@ -46,6 +51,7 @@ pub const Edit = union(enum) {
         ready: bool,
     },
     list_changed: struct {
+        fits: bool,
         user_id: api.UserId,
         list_id: api.ListId,
         summary: ?api.ListSummary,
@@ -112,8 +118,10 @@ pub fn listChanged(
     list_id: api.ListId,
     summary: ?api.ListSummary,
     fingerprint: u64,
+    fits: bool,
 ) void {
     const edit: Edit = .{ .list_changed = .{
+        .fits = fits,
         .user_id = user_id,
         .list_id = list_id,
         .summary = summary,
@@ -219,7 +227,7 @@ const Step = struct {
                 a.now_s,
                 a.host_online,
             ),
-            .update => |a| try lobby.update(arena, a.table_id, a.user_id, a.request),
+            .update => |a| try lobby.update(arena, a.table_id, a.user_id, a.request, a.verdicts),
             .join => |a| try lobby.join(
                 arena,
                 a.table_id,
@@ -243,6 +251,7 @@ const Step = struct {
                 a.list_id,
                 a.summary,
                 a.fingerprint,
+                a.fits,
             ),
             .evict => |user_id| try lobby.evict(arena, user_id),
             .prune_one => |now_s| try lobby.pruneOne(arena, now_s),

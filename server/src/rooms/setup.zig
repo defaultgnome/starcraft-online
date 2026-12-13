@@ -39,7 +39,10 @@ pub fn build(
         },
     }
     _ = engine.newGame(arena, setup, .current, seed) catch |err| switch (err) {
-        error.MapSizeMismatch, error.MarkerOnImpassable => return error.MapDoesNotFit,
+        error.MapSizeMismatch,
+        error.MissionCardWrongScale,
+        error.MarkerOnImpassable,
+        => return error.MapDoesNotFit,
         else => return err,
     };
     return setup;
@@ -196,6 +199,21 @@ test "Skirmish cards do not fit a Standard map; a list short of cards cannot sta
     short.mission_cards = &.{};
     const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, .seed, 1);
     try std.testing.expectError(error.ListIncomplete, incomplete);
+}
+
+test "a Custom table refuses Mission Cards that are not the map's scale" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Standard Deployment Cards match the map; the Skirmish Mission Cards do not (R-011).
+    const mixed = testList(
+        .khalai,
+        &test_units,
+        &.{ .supply_drop_skirmish, .frontlines_skirmish },
+        &.{ .typhoon, .gauntlet },
+    );
+    const limits: api.Limits = .{ .custom = .{ .minerals_max = 1000, .gas_max = 100 } };
+    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .seed, 1);
+    try std.testing.expectError(error.MapDoesNotFit, refused);
 }
 
 test "the engine seed is the first 8 bytes, little-endian" {

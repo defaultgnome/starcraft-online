@@ -41,7 +41,12 @@ pub fn update(app: *App, ex: *Exchange) anyerror!void {
     const stored = try owned.find(store, ex.arena, user_id, id) orelse
         return ex.fail(.not_found, not_found_message, null);
     const print = try owned.fingerprint(ex.arena, stored);
-    channel.listChanged(app, ex.arena, user_id, id, owned.summary(list), print);
+    // The list is unseated when it no longer fits its table (R-011).
+    const fits = if (app.lobby.settingsOf(user_id)) |table|
+        try rules.fitsTable(ex.arena, stored, table.limits, table.map)
+    else
+        true;
+    channel.listChanged(app, ex.arena, user_id, id, owned.summary(list), print, fits);
     try ex.ok(list);
 }
 
@@ -51,7 +56,7 @@ pub fn delete(app: *App, ex: *Exchange) anyerror!void {
     if (!try owned.delete(&app.store, user_id, id)) {
         return ex.fail(.not_found, not_found_message, null);
     }
-    channel.listChanged(app, ex.arena, user_id, id, null, 0);
+    channel.listChanged(app, ex.arena, user_id, id, null, 0, true);
     ex.noContent();
 }
 
