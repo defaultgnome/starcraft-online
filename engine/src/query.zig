@@ -42,6 +42,7 @@ pub const Follower = @import("geometry/place_followers.zig").Spot;
 pub const Reach = shading.Reach;
 pub const Shading = shading.Shading;
 pub const moveReach = shading.moveReach;
+pub const followerReach = shading.followerReach;
 pub const Measure = units.Measure;
 pub const measure = units.measure;
 pub const visibleModels = units.visibleModels;

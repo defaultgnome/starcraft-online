@@ -134,6 +134,7 @@ describe("commandOf an Action", () => {
     followers: [],
     facing: null,
     follower_facings: [],
+    remove_out_of_coherency: false,
   };
 
   it("holds, and sends a path with no waypoints or followers (R-001)", () => {
@@ -167,6 +168,7 @@ describe("commandOf a Deploy", () => {
       followers: [],
       facing: null,
       follower_facings: [],
+      remove_out_of_coherency: false,
     };
     expect(commandOf(deploy, activation())).toEqual({
       deploy: { ...body, via: { entry_edge: {} } },

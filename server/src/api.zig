@@ -49,6 +49,8 @@ pub const settings_game_speed_percent_min = 25;
 pub const settings_game_speed_percent_max = 400;
 /// Soft limit, milliseconds.
 pub const settings_hover_delay_ms_max = 2000;
+/// Soft limit, milliseconds: how long rolled dice stay on screen.
+pub const settings_dice_hold_ms_max = 2000;
 /// Soft limit, bytes: one key code.
 pub const settings_key_code_bytes_max = 24;
 
@@ -136,6 +138,8 @@ pub const Settings = struct {
         always_show_reserve: bool = false,
         always_show_killed: bool = false,
         show_dice_rolls: bool = true,
+        /// How long rolled dice stay on screen; 0 shows none.
+        dice_hold_ms: u16 = 1700,
         instant_dice: bool = false,
         turn_sound: bool = true,
     };

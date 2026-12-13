@@ -45,6 +45,16 @@ test("numbers and key codes outside the server's limits fall back", () => {
   expect(read.controls).toEqual({ ...settings_default.controls, line_of_sight: "K".repeat(24) });
 });
 
+test("dice stay 1.7 s by default, and between 0 and 2 s", () => {
+  const stored = (dice_hold_ms: number) =>
+    readSettings(JSON.stringify({ gameplay: { dice_hold_ms } })).gameplay.dice_hold_ms;
+  expect(settings_default.gameplay.dice_hold_ms).toBe(1700);
+  expect(stored(0)).toBe(0);
+  expect(stored(2000)).toBe(2000);
+  expect(stored(2001)).toBe(1700);
+  expect(stored(-1)).toBe(1700);
+});
+
 test("a stored binding on a turn key reads as unbound", () => {
   const read = readSettings(JSON.stringify({ controls: { ruler: "Comma", grid: "Period" } }));
   expect(read.controls).toEqual({ ...settings_default.controls, ruler: "", grid: "" });

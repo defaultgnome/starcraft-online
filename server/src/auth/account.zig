@@ -12,6 +12,7 @@ const email_len_min = 3;
 const email_len_max = 254;
 pub const password_len_min = 8;
 pub const password_len_max = 128;
+const dice_hold_ms_max = api.settings_dice_hold_ms_max;
 const key_code_len_max = api.settings_key_code_bytes_max;
 /// Validation rule, not a limit: the number of drawn player icons (PRODUCT G4: 20+). Ids from 0
 /// up to it are valid; raise it when more icons are made.
@@ -36,6 +37,8 @@ const speed_message = print("Game speed goes from {d}x to {d}x.", .{
     @as(f32, game_speed_percent_max) / 100,
 });
 const hover_message = print("Hover delay is at most {d} ms.", .{hover_delay_ms_max});
+
+const dice_message = print("Dice stay on screen at most {d} ms.", .{dice_hold_ms_max});
 
 pub const Problem = struct { field: []const u8, message: []const u8 };
 
@@ -111,6 +114,9 @@ pub fn checkSettings(settings: api.Settings) ?Problem {
     if (settings.video.hover_delay_ms > hover_delay_ms_max) {
         return .{ .field = "settings.video", .message = hover_message };
     }
+    if (settings.gameplay.dice_hold_ms > dice_hold_ms_max) {
+        return .{ .field = "settings.gameplay", .message = dice_message };
+    }
     inline for (@typeInfo(api.Settings.Controls).@"struct".field_names) |name| {
         if (!isKeyCode(@field(settings.controls, name))) {
             return .{ .field = "settings.controls", .message = "That key cannot be bound." };
@@ -182,6 +188,9 @@ test "settings stay in range" {
     settings = .{};
     settings.video.hover_delay_ms = 2001;
     try std.testing.expect(checkSettings(settings) != null);
+    settings = .{};
+    settings.gameplay.dice_hold_ms = 2001;
+    try std.testing.expectEqualStrings("settings.gameplay", checkSettings(settings).?.field);
     const long: [25]u8 = @splat('K');
     for ([_][]const u8{ &long, "Ké" }) |code| {
         settings = .{};

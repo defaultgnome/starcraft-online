@@ -548,7 +548,7 @@ fn tableEdgeRefusal(view: *const GameView, player: ids.PlayerId, edge: EdgeRef) 
     return null;
 }
 
-pub fn overlapsEntryEdge(view: *const GameView, edge: EdgeRef) bool {
+fn overlapsEntryEdge(view: *const GameView, edge: EdgeRef) bool {
     const deployment = view.deployment orelse return false;
     const card = content.deploymentCard(view.rules_version, deployment);
     for (card.entry_edges) |entry| {
@@ -563,7 +563,7 @@ pub fn overlapsEntryEdge(view: *const GameView, edge: EdgeRef) bool {
 }
 
 /// Sharing more than an end point.
-pub fn overlaps(a: EdgeRef, b: EdgeRef) bool {
+fn overlaps(a: EdgeRef, b: EdgeRef) bool {
     return a.side == b.side and a.from < b.to and b.from < a.to;
 }
 

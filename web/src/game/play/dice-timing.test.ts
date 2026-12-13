@@ -3,7 +3,6 @@ import {
   addRolls,
   advance,
   empty_tray,
-  hold_ms,
   rollMs,
   rolling,
   rolls_queued_max,
@@ -18,6 +17,8 @@ const roll = (die: number): Roll => ({
   target_number: 4,
 });
 
+const hold_ms = 1700;
+
 describe("dice timing", () => {
   it("scales the roll with the game speed", () => {
     expect(rollMs(100)).toBe(700);
@@ -29,8 +30,8 @@ describe("dice timing", () => {
     const tray = addRolls(empty_tray, [roll(1), roll(2)], 0, false);
     expect(rolling(tray, 699, 700)).toBe(true);
     expect(rolling(tray, 700, 700)).toBe(false);
-    expect(advance(tray, 700 + hold_ms - 1, 700)).toBe(tray);
-    const next = advance(tray, 700 + hold_ms, 700);
+    expect(advance(tray, 700 + hold_ms - 1, 700, hold_ms)).toBe(tray);
+    const next = advance(tray, 700 + hold_ms, 700, hold_ms);
     expect(next.settled).toEqual([roll(1)]);
     expect(next.queue).toEqual([roll(2)]);
     expect(rolling(next, 700 + hold_ms, 700)).toBe(true);
@@ -38,15 +39,15 @@ describe("dice timing", () => {
 
   it("empties once the last roll has been held", () => {
     const tray = addRolls(empty_tray, [roll(1)], 0, false);
-    expect(advance(tray, 700 + hold_ms, 700)).toEqual(empty_tray);
+    expect(advance(tray, 700 + hold_ms, 700, hold_ms)).toEqual(empty_tray);
   });
 
   it("settles everything queued on a tap, then holds it", () => {
     const tray = settle(addRolls(empty_tray, [roll(1), roll(2)], 0, false), 100);
     expect(tray.queue).toEqual([]);
     expect(tray.settled).toEqual([roll(1), roll(2)]);
-    expect(advance(tray, 100 + hold_ms - 1, 700)).toBe(tray);
-    expect(advance(tray, 100 + hold_ms, 700)).toEqual(empty_tray);
+    expect(advance(tray, 100 + hold_ms - 1, 700, hold_ms)).toBe(tray);
+    expect(advance(tray, 100 + hold_ms, 700, hold_ms)).toEqual(empty_tray);
   });
 
   it("settles at once when instant", () => {

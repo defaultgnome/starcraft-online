@@ -246,7 +246,8 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
     }
 }
 
-/// The point nearest `to` where a Base of `radius` touches a Model of `anchor`.
+/// The point nearest `to` where a Base of `radius` touches a Model of `anchor` and overlaps none
+/// of its others.
 // ponytail: the Bases taken as round at their reach; an oval or cross may miss contact, and the
 // Deploy is then refused on Confirm.
 fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
@@ -257,13 +258,18 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
         // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
         const apart: i64 = reader_file.circleOf(model).reach() + radius +
             geometry.limits.base_contact_gap_max;
-        const length: i64 = geometry.int_math.lengthFloor(centre, to);
-        const dx: i64 = if (length == 0) apart else @divTrunc((to.x - centre.x) * apart, length);
-        const dy: i64 = if (length == 0) 0 else @divTrunc((to.y - centre.y) * apart, length);
+        const east: i64 = to.x - centre.x;
+        const south: i64 = to.y - centre.y;
+        // The length in thousandths: a rounded one would set the point outside contact.
+        const squared: u64 = @intCast(east * east + south * south);
+        const length: i64 = geometry.int_math.isqrt(squared * 1_000_000);
+        const dx = if (length == 0) apart else @divTrunc(east * apart * 1000, length);
+        const dy = if (length == 0) 0 else @divTrunc(south * apart * 1000, length);
         const at: Point = .{
             .x = centre.x + @as(i32, @intCast(dx)),
             .y = centre.y + @as(i32, @intCast(dy)),
         };
+        if (overlapsAny(anchor, .{ .centre = at, .radius = radius })) continue;
         const distance = geometry.int_math.distanceSquared(at, to);
         if (distance < best_distance) {
             best = at;
@@ -271,6 +277,13 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
         }
     }
     return best;
+}
+
+fn overlapsAny(anchor: *const Unit, circle: geometry.Circle) bool {
+    for (anchor.models) |model| {
+        if (geometry.circlesOverlap(circle, reader_file.circleOf(model))) return true;
+    }
+    return false;
 }
 
 /// The stretches of table edge that are no player's Entry Edge and not denied to `player`

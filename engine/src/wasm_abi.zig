@@ -115,6 +115,14 @@ pub const MoveReachInput = struct {
     reach: query.Reach,
 };
 
+/// `followerReach`: a move, the Models put down, and the Follower asked about.
+pub const FollowerReachInput = struct {
+    view: GameView,
+    move: query.Move,
+    placed: []const preview.HandPlaced,
+    model: ids.ModelIndex,
+};
+
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
 pub const UnitPairInput = struct {
     view: GameView,
@@ -242,15 +250,30 @@ pub const queries = .{
     .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
     \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
-    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null }>` out.
+    \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
+    \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
+    \\(not with waypoints, a PLACE or MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
+    },
+    .{ .name = "autoCoherency", .Input = PreviewMoveInput, .run = preview.autoCoherency, .doc =
+    \\Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
+    \\`WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
+    \\that may stand there and is In Coherency stays; the others are set around those.
+    \\`in_coherency` is false when some Follower has no spot, or none In Coherency.
     },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
     \\`WasmResult<Shading>` out. `cells` holds `rows` rows of `columns` characters, '#' where
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
+    \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    },
+    .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
+    \\Where a Follower may be set In Coherency range after a legal move: JSON
+    \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
+    \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
+    \\judged (`previewMove`'s `followers_check` reports them).
     },
     .{ .name = "visibleModels", .Input = UnitPairInput, .run = query.visibleModels, .doc =
     \\Line of sight: JSON `UnitPairInput` in, `WasmResult<number[][]>` out. Entry i lists the
@@ -758,7 +781,9 @@ test "previewMove answers as checkMove, placeFollowers and checkFollowers do" {
     try std.testing.expect(std.mem.startsWith(u8, previewed, expected));
     try std.testing.expect(!std.mem.endsWith(u8, previewed, "\"reach\":null}}"));
 
-    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}}";
+    // A drawn way is not snapped.
+    const illegal = ",\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":2000}," ++
+        "\"waypoints\":[]}";
     const refused = try resultOf(queryJson("previewMove"), view ++ illegal ++ ",\"placed\":[]}");
     defer gpa.free(refused);
     const no_spots = "\"spots\":[],\"followers_check\":null";

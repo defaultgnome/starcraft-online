@@ -996,3 +996,41 @@ test "a Deploy through a Unit starts at its Base, towards the spot" {
     try expect(found.check.within);
     _ = (try s.command(0, found.command)).accepted;
 }
+
+test "a Deploy from a Unit is never snapped onto another of its Models" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zealots = try s.unit(0, .zealot, 2, &.{});
+    const apart = 2 * radiusOf(.zealot);
+    try s.place(zealots, &.{ at(2000, 1200), at(2000, 1200 + apart) });
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{
+        .unit = zealots,
+        .enabler = .{ .unit = artanis },
+    } };
+    // The first Model's contact point towards this spot lies on the second.
+    const found = try checkedDeploy(&s, artanis, at(2100, 1300), via);
+    try expect(found.check.within);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "R-113 a table edge Deploy starts beside a denied stretch, not on it" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    try s.apply(.{ .edge_denied = .{ .player = 0, .side = .left, .from = 1000, .to = 2000 } });
+    const asked: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    // Level with the denied stretch: the start is its end, on the free edge above it.
+    const beside = try checkedDeploy(&s, marines, at(300, 1400), asked);
+    try expectEqual(at(-radius, 1000), beside.check.from.?);
+    const found = try checkedDeploy(&s, marines, at(300, 900), asked);
+    const edge = found.check.via.table_edge.edge;
+    try expectEqual(.left, edge.side);
+    try expectEqual(0, edge.from);
+    try expectEqual(1000, edge.to);
+    _ = (try s.command(0, found.command)).accepted;
+}

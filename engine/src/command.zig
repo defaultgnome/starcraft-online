@@ -147,6 +147,9 @@ pub const Command = union(enum) {
         facing: ?geometry.Facing = null,
         /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
         follower_facings: []const geometry.Facing = &.{},
+        /// Move, Run and Disengage with `followers`: each Model not In Coherency is removed as
+        /// a casualty instead of the move being refused (R-201). A Deploy is refused.
+        remove_out_of_coherency: bool = false,
     };
 
     pub const Attack = struct {
