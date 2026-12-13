@@ -28,8 +28,9 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   limit takes a tenth of it as gas. (since v2026_12)
 - R-011: Are the Mission and Deployment Cards for the Draft in the Army List? → Yes: 2 Mission and
   2 Deployment Cards, none twice (rules 9.2). A list for an Engagement Scale takes only cards of that
-  scale. A Custom list's cards are not checked for scale; what may be drafted at a Custom table is
-  open (#43). (since v2026_12)
+  scale. A Custom list's cards may be of either scale, but all of one: the game sets the scale from
+  the map chosen (Skirmish 36"x36", Standard 54"x36"), and a Custom table takes only cards of that
+  scale. (since v2026_12)
 - R-012: Who needs a Creep Card, and what pays for it? → A Faction Card with the Zerg Creep ability
   needs one and no other may take one. Its cost counts against Vespene Gas. (since v2026_12)
 - R-013: May a Tactical Card that is not Unique repeat? → Yes; each copy costs Vespene Gas and opens
