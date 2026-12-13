@@ -18,7 +18,10 @@ export function Tooltip(props: {
       // A Unit covers the terrain it stands on.
       return at === null || props.board.unitAt(at) !== null ? null : props.board.terrainAt(at);
     },
-    { equals: (a, b) => a?.kind === b?.kind && a?.size === b?.size },
+    {
+      equals: (a, b) =>
+        a?.kind === b?.kind && a?.size === b?.size && a?.effective_size === b?.effective_size,
+    },
   );
   const [rested, setRested] = createSignal(false);
   // Something new under the pointer, or a new selection, waits the delay again.

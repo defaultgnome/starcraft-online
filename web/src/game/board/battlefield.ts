@@ -16,6 +16,12 @@ export interface Stacked<Key> {
   on: Key | null;
 }
 
+export interface HoveredTerrain {
+  kind: TerrainKind;
+  size: number;
+  effective_size: number;
+}
+
 /**
  * Its own Size plus that of everything under it, walked as the engine's load check does: at
  * most `terrain_stack_depth_max` pieces, stopping at a missing one. The game board and the map
@@ -48,16 +54,17 @@ export function terrainInDrawOrder(
     .sort((a, b) => a.size - b.size);
 }
 
-/** The piece a player sees at `point`: the tallest there, with its Effective Size. */
+/** The piece a player sees at `point`: the one with the greatest Effective Size there. */
 export function terrainAt(
   terrain: readonly Terrain[],
   removed: readonly number[],
   point: Point,
-): { kind: TerrainKind; size: number } | null {
+): HoveredTerrain | null {
   const top = terrainInDrawOrder(terrain, removed)
     .reverse()
     .find((placed) => containsPoint(placed.terrain.footprint, point));
-  return top === undefined ? null : { kind: top.terrain.kind, size: top.size };
+  if (top === undefined) return null;
+  return { kind: top.terrain.kind, size: top.terrain.size, effective_size: top.size };
 }
 
 export function deployedUnits(units: readonly Unit[]): Unit[] {

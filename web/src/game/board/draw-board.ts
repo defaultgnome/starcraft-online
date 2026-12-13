@@ -38,7 +38,10 @@ export function drawBoard(
   drawField(ctx, camera, palette, scene.view, scene.tools.grid);
   drawTerrain(ctx, camera, palette, scene.view);
   drawMarkers(ctx, camera, palette, scene.view);
-  if (scene.tools.zones) drawControlAreas(ctx, camera, palette, scene.view);
+  if (scene.tools.zones) {
+    const drafted = scene.zones_preview?.markers ?? [];
+    drawControlAreas(ctx, camera, palette, scene.view, drafted);
+  }
   if (scene.zones !== null) drawZones(ctx, camera, palette, scene.zones, false);
   if (scene.zones_preview !== null) drawZones(ctx, camera, palette, scene.zones_preview, true);
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
