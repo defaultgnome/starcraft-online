@@ -13,13 +13,13 @@ Status: **agreed baseline, v0.2** (2026-12-07). Change this file when a decision
 
 A web app where players build army lists and play full games of *StarCraft: Tabletop Miniature Game* against each other, with a complete rules engine enforcing every rule. Nothing to install. **Desktop, tablet and phone, game included.**
 
-Feature scope (from the pitch, [`docs/product/PITCH.md`](docs/product/PITCH.md)): accounts (password + email, or Discord), player icons and achievements, list builder with legality checks, matchmaking and open tables, the full game (map, deployment, missions, 5 rounds × 4 phases, alternating activation), save and resume, replays, chat, and helpers (move-range highlight, auto-coherency, LoS toggle, dice-count preview, ruler).
+Feature scope (from the pitch, [`docs/product/PITCH.md`](docs/product/PITCH.md)): accounts (password + email, or Discord), player icons and achievements, list builder with legality checks, matchmaking and open tables, the full game (map, deployment, missions, 5 rounds × 4 phases, alternating activation), replays, chat, and helpers (move-range highlight, auto-coherency, LoS toggle, dice-count preview, ruler).
 
 Product answers that shape the engine:
 - **The engine is final:** no undo, no overrides, no take-backs after Confirm (C1, C2). Rule bugs are fixed in the next rules version.
-- **Nothing is hidden** except the undeployed roster under Closed Lists, which is a table option (E1, E2).
-- **Content changes often:** a new unit every 2–3 months and FAQ/points twice a year, followed within days (B3, B4). **A game finishes under the rules it started with** (C6), including saved games resumed weeks later (F7).
-- Optional reactions are offered only when one is possible and affordable (C4). Choices come with an engine default that the player confirms or changes (C5).
+- **Nothing is hidden:** lists are always open (E1, E2). Games started under the old Closed Lists option still hide the undeployed roster.
+- **Content changes often:** a new unit every 2–3 months and FAQ/points twice a year, followed within days (B3, B4). **A game finishes under the rules it started with** (C6).
+- Optional reactions are offered only when one is possible and affordable (C4). Choices come with an engine default that the player confirms or changes (C5); the Colour is pre-selected for no one, its default applying only on timeout.
 
 ## 2. Principles
 
@@ -146,7 +146,7 @@ Pure Zig, no I/O, caller-provided allocator.
   if (ctx.before(.v2026_06)) { range = 6; } else { range = 8; } // FAQ 2026.06
   ```
   `RulesVersion` is an ordered enum. `ctx.before(X)` is a `@compileError` once `X <= oldest_supported`, so retiring a version lists every dead branch. Ability code never uses `==` on versions.
-- **Retiring a version:** only when no unfinished game uses it (one SQL query, by hand). Saved games idle more than 6 months become abandoned (finished, no result, replay kept). Retiring = raise `oldest_supported`, delete the oldest override folder, delete each dead branch the compiler names. Keep every `data-<ver>.json` forever so old replays render.
+- **Retiring a version:** only when no unfinished game uses it (one SQL query, by hand). Live games idle more than 6 months become abandoned (no result). Retiring = raise `oldest_supported`, delete the oldest override folder, delete each dead branch the compiler names. Keep every `data-<ver>.json` forever.
 
 ### 6.3 Abilities: Zig functions on a `Ctx` API
 
@@ -172,16 +172,16 @@ lists.validate(list, rules_version, table_settings)
 ```
 
 - `step` runs only on the server. The browser sends commands and gets events with concrete results (dice, removed models, final positions).
-- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.choose()` (or `ctx.askInput()`).
+- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`; pre-selected except for Colour, whose default applies only on timeout), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.choose()` (or `ctx.askInput()`).
 - Previews run in the browser; nothing reaches the engine before Confirm, so the engine has no tentative state.
 - **Events are small and concrete** (`model_moved`, `dice_rolled{results}`, `wound_applied`, `model_removed`, `decision_pushed`, …) and **append-only**: new kinds or new fields with defaults; never rename, remove or change meaning (`wound_applied_v2`). Replays play with the current wasm `apply`.
 - The server sends `hash(view)` with each command's events. On a mismatch the browser re-fetches its view and logs a desync bug.
 
 ### 6.5 Dice
 
-- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game (a resumed game goes on with its parent's). PRNG state is part of the state, not of the view or its hash.
+- One PRNG per game, from Zig std with the algorithm named explicitly (e.g. `std.Random.Xoshiro256`); `step` draws from `state.prng`, and no rng is passed in. Seed from `std.crypto.random`, stored with the game. PRNG state is part of the state, not of the view or its hash.
 - A golden test pins the first N results of our `rollD6()`. If a Zig upgrade breaks it, the old std code gets copied into the engine.
-- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every new game's seed comes from `std.crypto.random` and is never derived from another; the one reuse is a resumed game, so a game with a parent or a child is exported without its seed ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server. The stored seed is 32 bytes; the engine's seed is its first 8, little-endian.
+- **The seed and PRNG state never leave the server while the game is in progress** (`view()` strips them, and `export.json` refuses an unfinished game). A finished game may expose its seed: there is nothing left to predict, and it makes replays verifiable. This is safe because every new game's seed comes from `std.crypto.random` and is never derived from another; the one reuse is a game resumed before saving was removed, so a game with a parent or a child is exported without its seed ([ADR-0029](docs/adr/0029-seed-exported-after-game-ends.md)). No commit/reveal: players trust the server. The stored seed is 32 bytes; the engine's seed is its first 8, little-endian.
 
 ### 6.6 Rulings
 
@@ -199,11 +199,11 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
       size: u8,
       kind: enum { wall, platform, ramp, grass },
       on: ?TerrainId = null,                  // stacked: Effective Size += parent's
-      access_points: []const Segment = &.{},  // where elevation changes
+      access_points: []const Segment = &.{},  // on a ramp: where elevation changes
       art: ?Art = null,                       // drawing only
   };
   ```
-  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform with no access points). Grass removal is game state. Doorways are space between two pieces.
+  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform no ramp's access point touches; maps stored before #86 may still hold platform access points, which keep working). Grass removal is game state. Doorways are space between two pieces.
 - **Line of sight:** (1) exact per-piece blocker filter for the pair (Full Cover, Direct Cover, Flying, Close Quarters, Elevation Dead Zone); (2) points every ~0.25" (up to ~0.3" on the largest base) around each base edge (comptime integer offset table); visible if any segment avoids every blocker (exact integer segment-vs-convex-polygon test). Ceiling: may miss gaps thinner than ~0.25" (~0.3" on the largest base).
 - **Movement:** only the Leading Model moves along a path (≤ Speed; Charge: Speed + D6); the others are *set* in coherency. Paths use a visibility graph per elevation layer over obstacles grown by gap clearance/2 (Size ≤ 2 → 1", 3+ → 3") as integer polygons with flat-cut corners; access points link layers; Dijkstra. The command holds the endpoint plus optional waypoints (to route around grass). Ceiling: corner paths up to ~4% long.
 - **Reachable-area highlight:** exact for the leader (Dijkstra once per drag, a 0.25" display grid); a green/red outline per follower. An out-of-range drop clamps to the nearest reachable point.
@@ -211,7 +211,7 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over. For the table option, resumes and exports see the [ADR-0012](docs/adr/0012-hidden-info-per-player-view.md) amendment.
+New games hide nothing (ADR-0032). The only secret, in an old game, is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over. For the table option and exports see the [ADR-0012](docs/adr/0012-hidden-info-per-player-view.md) amendment.
 
 ### 6.9 Engine tests
 
@@ -259,8 +259,7 @@ client → server   subscribe    { last_seq }
 server → client   view         { view, room }                  // on every subscribe
 client → server   command      { client_id, command }
 server → client   events       { events[], hash, ack, room }   // ack: the sender's copies only
-client → server   play_on      {}                              // after a loss on time
-client → server   save         { action, offer }               // propose | accept | withdraw
+client → server   review_ok    {}                              // the scoring was seen
 server → client   room         { room }                        // a change without a command
 server → client   reject       { client_id, reason }           // reason: engine | room
 server → client   presence     { player, connected }           // not sent yet
@@ -269,14 +268,14 @@ client → server   unsubscribe  {}
 ```
 
 - **A game subscribe always answers with a full view**; `last_seq` is ignored, so a server restart, where seqs start again, needs nothing extra.
-- **`room`** is the clock, the result, the play-on agreement (`play_on`, `untimed`), the save agreement (`save`, `save_offer`, `saved`) and `closed` (ended by something the log does not hold). `events.hash` is the hash of the receiver's own view.
+- **`room`** is the clock, the result, `closed` (ended by something the log does not hold) and the score review. `events.hash` is the hash of the receiver's own view.
 - **`reject` and notices carry `seq` 0**, outside the channel's stream, and go to one socket; the client must not drop them as old.
-- **Room entries:** the log also holds the rows the room writes itself (`flag`, `play_on`, `save`, `save_withdraw`, `clock_pause`, `clock_resume`), with no user.
+- **Room entries:** the log also holds the rows the room writes itself (`flag`, `review_ok`, `review_end`, `clock_pause`, `clock_resume`), with no user.
 
 - **Reconnect** resubscribes each channel; the lobby and games answer with a snapshot.
-- **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. If both players agree, the game plays on untimed from the same state, without changing the result. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
+- **Clock** (chess clock per player, F4): the room owns it, using the injected clock and command timestamps; the browser only displays it. It runs for the player on top of the decision stack. When it reaches zero that player loses (F5); the room records the result and the engine is not told. The game is then over. Default lengths: Skirmish 45 min, Standard 90 min per player (F4).
 - **Disconnect** (F6, not built): the room waits 3 / 5 / 8 min depending on how long the game has run, then offers the opponent "claim win / keep waiting".
-- **Save and resume** (F7): saving marks the game `saved`. Resuming creates a child game (`parent_game_id`, `parent_seq`) with the same `rules_version` and locked lists, rebuilt by re-running the parent's commands up to `parent_seq`. `POST /api/games/:id/resume` opens a table: a player of the saved game hosts and keeps their side, anyone may take the other, and only the clock, privacy and name can change (a private game resumes private). The child starts with a full clock; at most 32 games chain. Resumed games are always unranked. A casual game is saved by either player; saving a ranked game needs both players (its maker or any command withdraws the offer, an acceptance names the offer it answers, and each seat has 5 offers a game), and ends it with no result. A game with a result cannot be saved.
+- **No saving** (F7): a game is played to its end or conceded ([ADR-0031](docs/adr/0031-no-save-resume-or-play-on.md)). Games resumed before it keep `parent_game_id` and `parent_seq`, and rebuild from their parents' logs and their own, at most 32 games.
 - **Restart:** rooms rebuild from `game_commands` when someone reconnects. A room nobody follows unloads after 30 min idle, and a timed game that ran out while unloaded records its loss on time when it loads again (dated when the clock hit zero, except one that hit zero in the last second before a shutdown, dated at the resume). At most 256 rooms are loaded: one more evicts the longest idle of those that may unload. On SIGTERM each loaded room logs `clock_pause`, and `clock_resume` on rebuild, so downtime isn't charged to its players; a game unloaded at the time is charged the downtime (ADR-0013).
 - **Spectators** subscribe read-only to a public view.
 - **Wire format** is JSON from `std.json` on the same Zig structs; `engine.d.ts` is generated, so browser types can't drift. Binary encoding only if profiling says so.
@@ -287,7 +286,7 @@ client → server   unsubscribe  {}
 - **Canvas for the board, DOM for everything else** (match bar, side panels, action bar, prompts, dice tray, chat).
 - **Touch first.** All input through Pointer Events. Nothing is hover-only or keyboard-only; every shortcut has a visible button. Drag offset + zoom lens for precise placement. On phones the side panels become bottom sheets. One responsive app, no separate mobile app.
 - **Gestures:** pinch / wheel zoom around the pointer; two-finger drag or a drag on empty board pans; a drag starting on a unit moves it; fit-table button (`F`). The camera is local state, never sent.
-- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen behaviour: PRODUCT H1–H8.)
+- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected (never a Colour). (Screen behaviour: PRODUCT H1–H8.)
 - **Board tools** (from the design): Ruler (Tab), Line of sight (S), Grid (G). Effect bubbles (E) and Starting zone of influence (Z) return when the board draws them.
 - **Styling:** `theme.css` + `mob.css` from the handoff are the source of truth. Component classes are imported unchanged into `@layer components`; tokens are mapped with `@theme inline { --color-bg0: var(--bg0); … }` so Tailwind utilities follow the faction theme swap (root class `sc terran|protoss|zerg`). Utilities are for layout. Colours only through theme tokens: no arbitrary values, `dark:`-style variants only for real exceptions, and a CI grep for stray hex/rgb.
 - The phone game screen needs a design pass before game-screen work; the handoff covers phone screens for everything else.
@@ -310,9 +309,8 @@ POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
 GET    /api/games/:id             → ws, channel, players, status, rules_version, ranked, seat, clock
 GET    /api/me/game               → the caller's newest live game, if any
-POST   /api/games/:id/resume      → a table that resumes a saved game
-GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here; withheld after a loss on time that may be played on, ADR-0029); rate-limited per address
-GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
+GET    /api/games/:id/export.json → setup + seed + game_commands; finished games whose log is kept only (the seed leaves the server only here, ADR-0029); rate-limited per address
+GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events, re-run from the commands and seed; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
 GET    /ws
 ```
 
@@ -322,7 +320,7 @@ Built so far (`server/src/routes.zig`): `/api/health`, register, login, logout, 
 DELETE), `/api/me/password`, `DELETE /api/me/discord`, verify-email, reset request and confirm,
 Discord start and callback, lists (CRUD and validate), `/api/users/:id`, `/api/users/:id/history`,
 `/api/leaderboard`, tables (list, create, get, update, join, leave, seat, start),
-`/api/games/:id`, `/api/games/:id/resume`, `/api/me/game`, `export.json`, `/api/games/:id/replay`, `/ws` with the lobby and game rooms. Matchmaking
+`/api/games/:id`, `/api/me/game`, `export.json`, `/api/games/:id/replay`, `/ws` with the lobby and game rooms. Matchmaking
 is not built. A Custom table sets its own Minerals and Gas limits, checked against the engine's
 maxima. The web also has `/game/:id/replay` (opened from History), `/dev/game`, `/dev/gallery`,
 `/dev/cards?v=<ver>` (card preview of one version's data) and `/dev/maps` (the map builder).
@@ -339,7 +337,8 @@ email_tokens(token_hash, user_id, kind 'verify'|'reset', email, expires_at, used
 achievements(user_id, achievement_id, rank, progress, unlocked_at)
 lists(id, user_id, name, faction, scale, payload_json, updated_at)
 games(id, status, settings_json, setup_json, map_id, mission_id, deployment_id, seed,
-      rules_version, ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id)
+      rules_version, ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id,
+      replay_purged_at)
 game_players(game_id, user_id, seat, list_snapshot_json, vp, result)
 game_commands(game_id, seq, user_id, ts, command_json, events_json)   PK(game_id, seq)
 chat_messages(id, channel, user_id, text, ts)
@@ -349,8 +348,8 @@ chat_messages(id, channel, user_id, text, ts)
 - **Passwords:** Argon2id (std), m = 19 MiB, t = 2, p = 1, PHC string, rehash at login if raised. At most ~4 concurrent hashes; login and reset rate-limited.
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
-- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished and saved games are conceded, except saved games that are ranked (they ended with no result) or already resumed (they go on in the child).
-- **Game logs** stay as `game_commands` rows. Rebuilds and `export.json` read them; a single replay read path (`loadReplay`) is not built. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
+- **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished games are conceded.
+- **Game logs** are `game_commands` rows holding commands only (`events_json` is always `'[]'` until it is dropped, [ADR-0034](docs/adr/0034-game-logs-keep-orders-only.md)); rebuilds, replays and `export.json` read them. They are deleted 7 days after the game ends (abandoned: after its last command), with resumed games going together; the game, lists, result and score stay (`store/retention.zig`, [ADR-0033](docs/adr/0033-replays-deleted-after-a-week.md)). The server's ticker runs it at start and hourly.
 
 ### Migrations
 
@@ -426,7 +425,7 @@ Then two pillars in parallel (separate branches or worktrees):
 
 **Merge** when Pillar B's room is real: swap the fixture for the live channel → **first playtest** over Tailscale (desktop; friends, real accounts, list builder, open tables). Pillar B is the long pole and sets the date; Pillar A's spare time goes to data entry, then mobile layouts. Playtest content: wave 1, Raynor's Raiders vs Khalai (A6).
 
-**After the playtest**, in the product's cut order (last listed is cut first): mobile game screen → matchmaking + ratings → helper polish → Closed Lists redaction → icons → achievements → replays UI. VM + domain + backups before inviting beyond friends.
+**After the playtest**, in the product's cut order (last listed is cut first): mobile game screen → matchmaking + ratings → helper polish → icons → achievements → replays UI. VM + domain + backups before inviting beyond friends.
 
 ## 17. Open questions and risks
 

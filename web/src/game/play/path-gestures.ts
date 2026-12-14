@@ -13,7 +13,7 @@ import { turned } from "./turn";
 export function createPathGestures(stage: PathStage) {
   const { options } = stage;
 
-  const start = (unit: number, kind: PathKind, leader: number) => {
+  const start = (unit: number, kind: PathKind | "close_ranks", leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
     stage.begin(newPick({ unit, kind, leader, stuck, distance: null, targets: [] }));
   };
@@ -75,10 +75,23 @@ export function createPathGestures(stage: PathStage) {
     return true;
   };
 
-  return { start, drag, tapEnd };
+  /** A tap at `world` would change nothing: it is on the Model already said to lead. */
+  const onLeader = (world: Point): boolean => {
+    const pick = stage.current();
+    if (pick === null) return false;
+    const own = stage.options.view().units.find((each) => each.id === pick.unit)?.models ?? [];
+    const near = nearestModel(own, world);
+    const said = pick.chosen || own.length === 1;
+    return said && near?.on === true && near.model === pick.leader;
+  };
+
+  return { start, drag, tapEnd, onLeader };
 }
 
-/** The Model nearest `to` that can end on it: the reach shaded was every Model's. */
+/**
+ * The Model nearest `to` that can end on it, the reach shaded being every Model's; with none, the
+ * nearest that can end somewhere for it (a Close Ranks aimed too far: a pinned Model cannot).
+ */
 function reachingModel(
   { options }: PathStage,
   pick: PathPick,
@@ -87,11 +100,14 @@ function reachingModel(
 ): number | undefined {
   const away = ({ position }: Model) => Math.hypot(to.x - position.x, to.y - position.y);
   const nearest = [...models.entries()].sort(([, a], [, b]) => away(a) - away(b));
-  return nearest.find(([leader]) => {
-    const move = moveOf({ ...pick, leader }, to);
-    const found = judgedEnd(options.engine(), options.view(), move);
-    return found.legal && found.to.x === to.x && found.to.y === to.y;
-  })?.[0];
+  let snaps: number | undefined;
+  for (const [leader] of nearest) {
+    const found = judgedEnd(options.engine(), options.view(), moveOf({ ...pick, leader }, to));
+    if (!found.legal) continue;
+    if (found.to.x === to.x && found.to.y === to.y) return leader;
+    snaps ??= leader;
+  }
+  return snaps;
 }
 
 /** The Model nearest `world`, and whether `world` is on it. */

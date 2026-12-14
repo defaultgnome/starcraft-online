@@ -16,6 +16,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const owners = @import("../abilities/owner.zig");
 const scene = @import("scene.zig");
+const PointAim = @import("shading.zig").PointAim;
 const abilities = @import("../abilities.zig");
 const availability = @import("../abilities/availability.zig");
 const content = @import("../content.zig");
@@ -43,6 +44,8 @@ pub const AbilityOption = struct {
     target_kind: ?command.TargetKind = null,
     /// It moves or sets Models: the command's `path`.
     takes_path: bool = false,
+    /// Its path can be shaded (`moveReach` with `ability`): a move or a PLACE.
+    shaded: bool = false,
 };
 
 pub const Error = scene.Error ||
@@ -163,6 +166,7 @@ fn offer(
             .payers = try payersOf(reader, player, owner),
             .target_kind = written.target_kind,
             .takes_path = written.takes_path,
+            .shaded = written.path_rule == .move or written.path_rule == .place,
         });
     }
 }
@@ -193,14 +197,99 @@ fn acceptsOne(
     use: abilities.Use,
     target: command.Target,
 ) bool {
-    const targets: [1]command.Target = .{target};
+    return acceptsTargets(written, reader, use, &.{target});
+}
+
+fn acceptsTargets(
+    written: abilities.Ability,
+    reader: *const Reader,
+    use: abilities.Use,
+    targets: []const command.Target,
+) bool {
     const hiding = use_file.ownHiddenFor(written);
-    if (use_file.targetsRefusalHiding(reader.view, use.player, &targets, hiding) != null) {
+    if (use_file.targetsRefusalHiding(reader.view, use.player, targets, hiding) != null) {
         return false;
     }
     var aimed = use;
-    aimed.targets = &targets;
+    aimed.targets = targets;
     return written.check.?(reader, aimed) == null;
+}
+
+/// The Units the ability's `check` takes as its next target, after `aim.targets`. Empty for an
+/// ability not aimed at a Unit.
+// ponytail: one check per Unit, every call.
+pub fn abilityTargets(
+    arena: Allocator,
+    view: *const GameView,
+    aim: PointAim,
+) Error![]const ids.UnitId {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    var use = try aimedUse(view, aim);
+    var found: std.ArrayList(ids.UnitId) = .empty;
+    const written = reader.lookup(aim.ability);
+    const aimed = written.implemented and written.target_kind == .unit;
+    if (!aimed or aim.option >= written.option_count) return found.items;
+    if (aim.targets.len >= use_file.command_targets_max) return found.items;
+    const targets = try arena.alloc(command.Target, aim.targets.len + 1);
+    @memcpy(targets[0..aim.targets.len], aim.targets);
+    // A variable cost: the least one pays.
+    use.paid = 1;
+    for (view.units) |unit| {
+        targets[aim.targets.len] = .{ .unit = unit.id };
+        if (acceptsTargets(written, &reader, use, targets)) try found.append(arena, unit.id);
+    }
+    try scratch.check();
+    return found.items;
+}
+
+/// What the cards must still pay for the ability with these targets and discounts, after every
+/// reduction; null when the player chooses it ("X") or `costs.price` refuses.
+// ponytail: a Reaction is priced without its Trigger; pass it if a cost ever reads it.
+pub fn abilityDue(
+    arena: Allocator,
+    view: *const GameView,
+    aim: PointAim,
+    discounts: []const command.Discount,
+) Error!?u8 {
+    var scratch: Scratch = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    var use = try aimedUse(view, aim);
+    use.targets = aim.targets;
+    const hiding = use_file.ownHiddenFor(reader.lookup(aim.ability));
+    if (use_file.targetsRefusalHiding(view, use.player, aim.targets, hiding) != null) return null;
+    const printed = owners.printed(view, use.player, aim.owner, aim.ability) orelse return null;
+    const price = costs.price(&reader, use, aim.unit, printed, &.{}, discounts);
+    try scratch.check();
+    return switch (price) {
+        .refused => null,
+        .due => |due| switch (due.cost orelse return 0) {
+            .amount => |amount| amount,
+            .variable => null,
+        },
+    };
+}
+
+/// The use `aim` describes, its targets left to the caller.
+fn aimedUse(view: *const GameView, aim: PointAim) Error!abilities.Use {
+    const unit = view.findUnit(aim.unit) orelse return error.UnknownUnit;
+    switch (aim.owner) {
+        .unit => |id| _ = view.findUnit(id) orelse return error.UnknownUnit,
+        .card => |index| {
+            if (index >= view.players[unit.owner].cards.len) return error.CardOutOfRange;
+        },
+    }
+    return .{
+        .player = unit.owner,
+        .owner = aim.owner,
+        .ability = aim.ability,
+        .acting_unit = aim.unit,
+        .targets = &.{},
+        .option = aim.option,
+        .facings = aim.facings,
+    };
 }
 
 /// The Reactions `player` could answer `trigger` with (rules 2.7.3): none once they have reacted

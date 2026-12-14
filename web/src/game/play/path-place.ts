@@ -36,14 +36,21 @@ export function followerAim(
 }
 
 /** `at`, moved to the nearest spot the Follower may stand on, if the engine knows of one. */
-export function snapFollower(stage: PathStage, model: number, at: Point): Point {
-  const { view, engine } = stage.options;
-  const pick = stage.current();
+export function openSpot(
+  { view, engine }: Pick<PathStage["options"], "view" | "engine">,
+  { move, placed, model }: FollowerAim,
+  at: Point,
+): Point {
   const asked = onMap(view(), at);
-  const aim = pick === null ? null : followerAim(view(), pick, model);
-  const found = aim && engine()?.followerReach(view(), aim.move, aim.placed, model);
+  const found = engine()?.followerReach(view(), move, placed, model);
   if (!found || "failure" in found) return asked;
   return nearestOpen(found.ok, asked) ?? asked;
+}
+
+export function snapFollower(stage: PathStage, model: number, at: Point): Point {
+  const pick = stage.current();
+  const aim = pick === null ? null : followerAim(stage.options.view(), pick, model);
+  return aim === null ? onMap(stage.options.view(), at) : openSpot(stage.options, aim, at);
 }
 
 export function putDown(stage: PathStage, model: number, at: Point): void {

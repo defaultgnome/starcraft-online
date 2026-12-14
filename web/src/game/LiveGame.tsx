@@ -11,7 +11,7 @@ import { settings } from "../data/settings";
 import { connection } from "../data/ws";
 import type { GameInfo } from "../gen/api";
 import type { ContentData } from "../gen/data";
-import type { ClientMessageSave, Command } from "../gen/engine";
+import type { Command } from "../gen/engine";
 import { ErrorState, Spinner } from "../ui/states";
 import { toast } from "../ui/toast";
 import { Board } from "./board/Board";
@@ -39,9 +39,7 @@ interface LiveScreenProps {
   content: ContentData;
   held: HeldView;
   engine: () => Engine | null;
-  onPlayOn(): void;
   onReviewOk(): void;
-  onSave(ask: ClientMessageSave): void;
   /** The feed is live: commands can be answered. */
   live: boolean;
   send(command: Command): number | null;
@@ -84,9 +82,7 @@ export function LiveGame(props: { info: GameInfo }) {
                 content={data()}
                 held={held()}
                 engine={engine}
-                onPlayOn={() => warnUnsent(game.playOn())}
                 onReviewOk={() => warnUnsent(game.reviewOk())}
-                onSave={(ask) => warnUnsent(game.save(ask))}
                 live={game.feed() === "live"}
                 send={game.send}
                 listeners={relay}
@@ -152,6 +148,8 @@ function LiveScreen(props: LiveScreenProps) {
       hovered={board.hovered()}
       onHover={board.setHovered}
       onUnit={play.select}
+      paying={play.paying()}
+      onPay={play.pay}
       controls={
         <Show when={open()}>
           <PlayControls
@@ -159,6 +157,7 @@ function LiveScreen(props: LiveScreenProps) {
             view={props.held.view}
             content={props.content}
             names={names()}
+            selected={board.selected()}
           />
         </Show>
       }

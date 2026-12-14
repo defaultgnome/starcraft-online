@@ -314,3 +314,68 @@ test "chargeTargets leaves out Units no roll could reach" {
     const found = try engine.query.chargeTargets(arena, scenario.view(), fight.roaches);
     try std.testing.expectEqualSlices(engine.UnitId, &.{fight.marauders}, found);
 }
+
+test "chargeOptions says the die face each Model needs to lead into a target" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    // Speed 4, 6.5" of travel from the front Roach: a 3. The back one must go round.
+    const fight = try begin(&scenario, 750);
+    const far = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(far, &.{.{ .x = start.x + 2500, .y = start.y }});
+    const arena = scenario.arena.allocator();
+    const found = try engine.query.chargeOptions(arena, scenario.view(), fight.roaches, &.{});
+
+    try expectEqual(1, found.len);
+    try expectEqual(fight.marauders, found[0].unit);
+    try expectEqual(2, found[0].needs.len);
+    try expectEqual(3, found[0].needs[0].?);
+    try expect(found[0].needs[1] == null or found[0].needs[1].? > 3);
+}
+
+test "R-050 a Charge led by a Model further back fails on a roll the front one would make" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 750);
+    try scenario.forceDice(&.{3});
+    const events = (try scenario.command(0, .{ .declare_charge = .{
+        .unit = fight.roaches,
+        .targets = &.{fight.marauders},
+        .leader = 1,
+    } })).accepted;
+
+    var failed = false;
+    for (events) |event| {
+        if (event == .charge_failed) failed = true;
+    }
+    try expect(failed);
+}
+
+test "chargeOptions gives the die face for one end Engaged with every chosen target" {
+    var scenario = GameScenario.init(table);
+    defer scenario.deinit();
+    const fight = try begin(&scenario, 700);
+    const second = try scenario.unit(1, .marauder, 1, &.{});
+    try scenario.place(second, &.{.{ .x = start.x + 2 * radius + 700, .y = start.y + 400 }});
+    const arena = scenario.arena.allocator();
+    const chosen: []const engine.UnitId = &.{fight.marauders};
+
+    // Alone: a 2 for the first, a 3 for the second. One end Engaging both needs more.
+    const alone = try engine.query.chargeOptions(arena, scenario.view(), fight.roaches, &.{});
+    try expectEqual(2, alone[0].needs[0].?);
+    try expectEqual(3, alone[1].needs[0].?);
+    const added = try engine.query.chargeOptions(arena, scenario.view(), fight.roaches, chosen);
+    try expectEqual(2, added[0].needs[0].?);
+    try expectEqual(4, added[1].needs[0].?);
+    const both: []const engine.UnitId = &.{ fight.marauders, second };
+    const joint = try engine.query.chargeOptions(arena, scenario.view(), fight.roaches, both);
+    try expectEqual(4, joint[0].needs[0].?);
+    try expectEqual(4, joint[1].needs[0].?);
+
+    try scenario.forceDice(&.{3});
+    const events = (try declare(&scenario, fight.roaches, both)).accepted;
+    var failed = false;
+    for (events) |event| {
+        if (event == .charge_failed) failed = true;
+    }
+    try expect(failed);
+}

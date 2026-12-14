@@ -160,6 +160,7 @@ export interface GameInfo {
   players: GameInfoPlayer[];
   seat: number | null;
   clock_minutes: number | null;
+  summary: GameScore[] | null;
 }
 
 export interface ActiveGame {
@@ -181,7 +182,6 @@ export interface Table {
   status: TableStatus;
   invite_code: string | null;
   created_at_s: number;
-  resumed: TableResume | null;
 }
 
 export interface TableCreate {
@@ -283,6 +283,7 @@ export interface HistoryEntry {
   status: GameStatus;
   ranked: boolean;
   readable: boolean;
+  replay_purged: boolean;
   scale: EngagementScale | null;
   created_at_s: number;
   ended_at_s: number | null;
@@ -290,7 +291,7 @@ export interface HistoryEntry {
   opponent: HistorySide;
 }
 
-export type GameStatus = "setup" | "live" | "saved" | "finished" | "abandoned";
+export type GameStatus = "setup" | "live" | "finished" | "abandoned";
 
 export interface GameExportPlayer {
   user_id: number;
@@ -305,12 +306,16 @@ export interface GameExportCommand {
   user_id: number | null;
   ts_s: number;
   command_json: string;
-  events_json: string;
 }
 
 export interface GameInfoPlayer {
   user: PublicUser;
   faction: Faction;
+}
+
+export interface GameScore {
+  vp: number;
+  result: GameResult | null;
 }
 
 export interface Seat {
@@ -325,17 +330,9 @@ export interface TableSettings {
   ranked: boolean;
   map: MapId;
   private: boolean;
-  closed_lists: boolean;
 }
 
 export type TableStatus = "waiting" | "ready" | "started";
-
-export interface TableResume {
-  game_id: number;
-  host_side: number;
-  opponent_id: number;
-  factions: Faction[];
-}
 
 export interface LobbyMessageSnapshot {
   tables: Table[];

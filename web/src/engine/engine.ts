@@ -20,6 +20,7 @@ import type {
   ListTotalsInput,
   Measure,
   DeployCheck,
+  Discount,
   DeployVia,
   DeployWay,
   Move,
@@ -33,6 +34,7 @@ import type {
   TableLimits,
   TableSettings,
   TargetOption,
+  ChargeOption,
   TokenKind,
   Totals,
   Trigger,
@@ -121,8 +123,8 @@ export interface Engine {
     centre: Point | null,
     attack: CommandAttack | null,
   ): EngineResult<BlastCover>;
-  /** The enemy Units a Charge may name. */
-  chargeTargets(view: GameView, unit: number): EngineResult<number[]>;
+  /** The enemy Units a Charge may name, and the roll each takes on top of `targets`. */
+  chargeOptions(view: GameView, unit: number, targets: number[]): EngineResult<ChargeOption[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
   /** Whether a move of the Leading Model is legal, as its Action judges it, and its path. */
@@ -164,6 +166,10 @@ export interface Engine {
    * accepts `aim.targets` and that point.
    */
   pointTargets(view: GameView, aim: PointAim): EngineResult<Shading>;
+  /** The Units an ability may target next, after `aim.targets`. */
+  abilityTargets(view: GameView, aim: PointAim): EngineResult<number[]>;
+  /** What the cards must still pay for it; null when the player chooses, or it is refused. */
+  abilityDue(view: GameView, aim: PointAim, discounts: Discount[]): EngineResult<number | null>;
   /** The stretches of table edge that are no Entry Edge and not denied to `player`. */
   freeEdges(view: GameView, player: number): EngineResult<FreeEdge[]>;
   /** Under a casualties Decision: `picked` with what it forces, and what may be picked next. */
@@ -223,7 +229,7 @@ export function engineFrom(exports: EngineExports): Engine {
     unitWeapons: (view, unit) => ask("unitWeapons", view, { unit }),
     validTargets: (view, unit, weapon) => ask("validTargets", view, { unit, weapon }),
     blastCover: (view, centre, attack) => ask("blastCover", view, { centre, attack }),
-    chargeTargets: (view, unit) => ask("chargeTargets", view, { unit }),
+    chargeOptions: (view, unit, targets) => ask("chargeOptions", view, { unit, targets }),
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
@@ -233,6 +239,8 @@ export function engineFrom(exports: EngineExports): Engine {
     checkDeploy: (view, unit, to, via, facing = null) =>
       ask("checkDeploy", view, { unit, to, via, facing }),
     pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
+    abilityTargets: (view, aim) => ask("abilityTargets", view, { aim }),
+    abilityDue: (view, aim, discounts) => ask("abilityDue", view, { aim, discounts }),
     freeEdges: (view, player) => ask("freeEdges", view, { player }),
     casualtyChoices: (view, picked) => ask("casualtyChoices", view, { picked }),
     deployWays: (view, unit) => ask("deployWays", view, { unit }),

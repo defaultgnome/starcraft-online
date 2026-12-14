@@ -15,6 +15,8 @@ import type {
   Spot,
 } from "../../gen/engine";
 
+import { grownShading } from "./shading-mask";
+
 export type { HandPlaced };
 
 export interface MovePreview {
@@ -50,7 +52,14 @@ export function shadingOf(
   reach: Reach | null,
 ): Answer<Shading> {
   if (engine === null || reach === null) return waiting;
-  return answerOf(engine.moveReach(view, reach));
+  const answer = answerOf(engine.moveReach(view, reach));
+  if (answer.kind !== "ok") return answer;
+  // ponytail: with no leader named, model 0's Base widens every Model's reach; per-Model Bases
+  // if a Unit ever mixes them.
+  const model = view.units.find((unit) => unit.id === reach.unit)?.models[reach.leader ?? 0];
+  if (model === undefined) return answer;
+  const facing = reach.facing ?? model.facing;
+  return { kind: "ok", value: grownShading(answer.value, model.base, facing) };
 }
 
 /** Where a Follower may be set after a legal move: what the board shades for it. */
@@ -117,8 +126,9 @@ export function previewOf(
   const automatic = { ...value, followers: spots, lost };
   // The engine checks the hand placement once it covers every lost Model (R-081).
   if (followers_check === null) return { kind: "ok", value: automatic };
-  // A Charge's Followers are the engine's to place; in every other move they stand until moved.
-  if (move.kind !== "charge") {
+  // A Charge's and an ability's Followers are the engine's to place, hands over its spots; in
+  // every other move they stand until moved.
+  if (move.kind !== "charge" && move.ability === null) {
     return { kind: "ok", value: standing(value, spots, followers_check) };
   }
   if (followers_check.problem !== null) {

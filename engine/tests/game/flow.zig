@@ -164,7 +164,7 @@ test "the Combat Phase activates only Engaged Units, and no one passes while one
     const idle = try marine(&scenario, 0, 500, 2000);
     const enemy = try marine(&scenario, 1, 1150, 1000);
     try begin(&scenario, .combat, 0);
-    try expectEqual(1, engine.legalActions(scenario.view(), fighting).len);
+    try expectEqual(2, engine.legalActions(scenario.view(), fighting).len);
     try expectEqual(0, engine.legalActions(scenario.view(), idle).len);
     try refuse(&scenario, 0, .pass, .pass_not_allowed);
     const attack: engine.Command = .{
@@ -286,7 +286,8 @@ test "legalActions offers Deploy to Reserves only, and Hold to the battlefield o
     try expectEqual(1, waiting.len);
     try expectEqual(.deploy, waiting[0]);
     const moving = engine.legalActions(view, mover);
-    try expectEqual(3, moving.len);
+    // Not Engaged, so no Disengage.
+    try expectEqual(2, moving.len);
     try expect(std.mem.findScalar(@TypeOf(moving[0]), moving, .deploy) == null);
 }
 

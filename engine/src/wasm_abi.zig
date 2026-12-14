@@ -131,6 +131,13 @@ pub const PointTargetsInput = struct {
     aim: query.PointAim,
 };
 
+/// `abilityDue`: an ability being aimed, and the discounts it names.
+pub const AbilityDueInput = struct {
+    view: GameView,
+    aim: query.PointAim,
+    discounts: []const @import("command.zig").Discount = &.{},
+};
+
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
 pub const UnitPairInput = struct {
     view: GameView,
@@ -138,11 +145,18 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities`, `deployWays` and
+/// One Unit: `unitWeapons`, `usableAbilities`, `deployWays` and
 /// `visibleModelsAll`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
+};
+
+pub const ChargeOptionsInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+    /// The targets picked so far, in order.
+    targets: []const ids.UnitId,
 };
 
 /// `tokenBase`: the kind of token whose Base is asked.
@@ -246,7 +260,8 @@ pub const queries = .{
     \\inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
     \\and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
     \\way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
-    \\`to` are what the command sends.
+    \\`to` are what the command sends; a spot out of reach or range comes back pulled into it
+    \\where that leaves the Base on the battlefield.
     },
     .{ .name = "deployWays", .Input = UnitInput, .run = query.deployWays, .doc =
     \\Every way a Unit in Reserves may Deploy now: JSON `UnitInput` in,
@@ -281,17 +296,27 @@ pub const queries = .{
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
     \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    \\`reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
     },
     .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
     \\Where a Follower may be set In Coherency range after a legal move: JSON
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
-    \\clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
-    \\judged (`previewMove`'s `followers_check` reports them).
+    \\clear of the Leading Model's end and the other Models of `placed`, and joined to the
+    \\Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
+    \\rest.
     },
     .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
     \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
     \\`WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
     \\`aim.targets` and that point; an ability that takes several shades only the last.
+    },
+    .{ .name = "abilityTargets", .Input = PointTargetsInput, .run = query.abilityTargets, .doc =
+    \\The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
+    \\out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+    },
+    .{ .name = "abilityDue", .Input = AbilityDueInput, .run = query.abilityDue, .doc =
+    \\What the cards must still pay: JSON `AbilityDueInput` in, `WasmResult<number | null>`
+    \\out; null when the player chooses the amount or the use is refused.
     },
     .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
     \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
@@ -332,9 +357,9 @@ pub const queries = .{
     \\JSON `TokenBaseInput` in, `WasmResult<Base | null>` out: what a token of the kind is
     \\set as (a Force Wall is an oval); null while the data gives it no size.
     },
-    .{ .name = "chargeTargets", .Input = UnitInput, .run = query.chargeTargets, .doc =
-    \\JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-    \\Distance is not considered.
+    .{ .name = "chargeOptions", .Input = ChargeOptionsInput, .run = query.chargeOptions, .doc =
+    \\JSON `ChargeOptionsInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a
+    \\Charge may name, with the roll each Model needs to lead into each and the chosen ones.
     },
     .{ .name = "usableAbilities", .Input = UnitInput, .run = query.usableAbilities, .doc =
     \\JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out.
@@ -418,7 +443,7 @@ pub const visibleModelsJson = queryJson("visibleModels");
 pub const measureJson = queryJson("measure");
 pub const validTargetsJson = queryJson("validTargets");
 pub const unitWeaponsJson = queryJson("unitWeapons");
-pub const chargeTargetsJson = queryJson("chargeTargets");
+pub const chargeOptionsJson = queryJson("chargeOptions");
 pub const usableAbilitiesJson = queryJson("usableAbilities");
 pub const eligibleReactionsJson = queryJson("eligibleReactions");
 pub const markerControlJson = queryJson("markerControl");

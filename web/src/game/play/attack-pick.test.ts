@@ -27,8 +27,8 @@ describe("createAttackPick", () => {
     const engine = {
       unitWeapons: () => ({
         ok: [
-          { weapon: "rifle", upgrade: null, models: 2 },
-          { weapon: "nades", upgrade: null, models: 2 },
+          { weapon: "rifle", upgrade: null, models: 2, usable: true },
+          { weapon: "nades", upgrade: null, models: 2, usable: true },
         ],
       }),
       validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
@@ -45,6 +45,35 @@ describe("createAttackPick", () => {
       expect(pick.menu()?.rows[0]?.map((entry) => entry.selected)).toEqual([true, false]);
       pick.tap(8);
       expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ weapon: 0, target: 8 }));
+      dispose();
+    });
+  });
+});
+
+describe("createAttackPick with a weapon the engine no longer offers", () => {
+  it("leaves it out and arms the next one", () => {
+    const validTargets = vi.fn(() => ({ ok: [] }));
+    const engine = {
+      unitWeapons: () => ({
+        ok: [
+          { weapon: "rifle", upgrade: null, models: 2, usable: false },
+          { weapon: "nades", upgrade: null, models: 2, usable: true },
+        ],
+      }),
+      validTargets,
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => view,
+        engine: () => engine,
+        content: () => content,
+        stage: vi.fn(),
+      });
+      pick.start(1, "ranged_attack");
+      flush();
+      expect(validTargets).toHaveBeenLastCalledWith(view, 1, 1);
+      // One weapon left: no weapons row to choose from.
+      expect(pick.menu()?.rows[0]).toEqual([]);
       dispose();
     });
   });
@@ -232,5 +261,59 @@ describe("slid", () => {
     ]) {
       expect(apart(slid(model(63), 250, to))).toBeLessThanOrEqual(187 ** 2);
     }
+  });
+});
+
+describe("createAttackPick for a Close Ranks", () => {
+  it("stages only with both the Leading Model's end and a target", () => {
+    const stage = vi.fn();
+    const engine = {
+      unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 2, usable: true }] }),
+      validTargets: () => ({ ok: [{ unit: 8, dice: 4, spotter: null, uses: null }] }),
+    } as unknown as Engine;
+    const melee = {
+      units: [
+        {
+          id: "marine",
+          weapons: [{ id: "bayonet", name: "Bayonet", phase: "combat" }],
+          upgrades: [],
+          name: "Marine",
+        },
+      ],
+    } as unknown as ContentData;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => view,
+        engine: () => engine,
+        content: () => melee,
+        stage,
+      });
+      const end = { kind: "close_ranks", unit: 1, leader: 1, to: { x: 5, y: 6 } } as const;
+      pick.start(1, "close_combat_attack", true);
+      pick.tap(8);
+      flush();
+      expect(stage).toHaveBeenLastCalledWith(null);
+      // The dice are counted from where the Unit will have moved: not known yet.
+      expect(pick.badges()).toEqual([]);
+      expect(pick.menu()?.rows[1]?.[0]?.label).not.toContain("dice");
+      pick.closeRanks(end);
+      expect(stage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: "close_combat_attack",
+          target: 8,
+          close_ranks: {
+            leader: 1,
+            to: { x: 5, y: 6 },
+            waypoints: [],
+            followers: [],
+            facing: null,
+            follower_facings: [],
+          },
+        }),
+      );
+      pick.closeRanks(null);
+      expect(stage).toHaveBeenLastCalledWith(null);
+      dispose();
+    });
   });
 });

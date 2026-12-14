@@ -486,8 +486,8 @@ function rotationOf(
 function accessDown(ctx: Context, input: PointerInput): Step {
   const id = ctx.selection.length === 1 ? ctx.selection[0] : undefined;
   const target = id === undefined ? undefined : pieceById(ctx.state, id);
-  if (target === undefined || (target.kind !== "platform" && target.kind !== "ramp")) {
-    return { gesture: idle, refused: "Select one platform or ramp first" };
+  if (target === undefined || target.kind !== "ramp") {
+    return { gesture: idle, refused: "Select one ramp first" };
   }
   const radius = hit_radius_px * ctx.units_per_px;
   const existing = accessPointAt(target, input.world, radius);

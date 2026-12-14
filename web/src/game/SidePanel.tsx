@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { Avatar } from "../ui/Avatar";
 import type { PlayerColour } from "../gen/engine";
 import { IconButton } from "../ui/IconButton";
+import type { CardPaying } from "./CardsView";
 import { SideContent, type SideTab, SideTabs } from "./SideContent";
 import { Supply } from "./Supply";
 import type { UnitPicking } from "./UnitsView";
@@ -14,6 +15,8 @@ export function SidePanel(
     side: SideModel;
     tab: SideTab;
     onTab(tab: SideTab): void;
+    /** Your own side, while an ability is being paid. */
+    pay?: CardPaying;
     /** Which side of the board: it folds towards it. */
     at: "left" | "right";
     /** The Colour the player's Units are drawn in, shown as the outline. */
@@ -73,6 +76,7 @@ export function SidePanel(
           <SideContent
             side={props.side}
             tab={props.tab}
+            pay={props.pay}
             selected={props.selected}
             onSelect={props.onSelect}
             hovered={props.hovered}

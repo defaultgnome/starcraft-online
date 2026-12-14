@@ -37,7 +37,6 @@ export const default_settings: TableSettings = {
   ranked: false,
   map: "hollowmere_divide",
   private: false,
-  closed_lists: false,
 };
 
 export function timerChoice(clock_minutes: number | null): TimerChoice {
@@ -88,12 +87,6 @@ export function inviteLink(
 
 export function listLine(list: { name: string; minerals: number; faction: Faction }): string {
   return `${list.name} · ${formatMinerals(list.minerals)} · ${FACTION_NAMES[list.faction]}`;
-}
-
-/** The seat line at a table opened from a saved game. */
-export function savedSideLine(faction: Faction | undefined): string {
-  const name = faction ? `${FACTION_NAMES[faction]} · ` : "";
-  return `${name}the saved game's list`;
 }
 
 /** The Engagement Scale of a Custom table's map, and the scale of each card (R-011). */

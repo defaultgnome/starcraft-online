@@ -932,20 +932,78 @@ test "the ways to Deploy are the own Entry Edge and every arrival an ability all
     try expectEqual(2, (try waysOf(&s, plain)).len);
 }
 
-test "a Deploy that is set down says whether the spot is in range" {
+test "checkDeploy pulls a PLACE spot back into range of the Entry Edge" {
     var s = GameScenario.init(table);
     defer s.deinit();
     _ = try begin(&s);
     const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
     try s.decide(.{ .activation = .{ .player = 0 } });
     const via: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
-    const far = try checkedDeploy(&s, roach, at(900, 1800 - radius + 1), via);
+    const far = try checkedDeploy(&s, roach, at(900, 2500), via);
     try expect(far.check.placed);
-    try expect(!far.check.within);
-    const near = try checkedDeploy(&s, roach, at(900, 1800 - radius), via);
-    try expect(near.check.within);
-    try expectEqual(null, near.check.from);
-    _ = (try s.command(0, near.command)).accepted;
+    try expect(far.check.within);
+    try expectEqual(at(900, 1800 - radius), far.check.to);
+    try expectEqual(null, far.check.from);
+    _ = (try s.command(0, far.command)).accepted;
+}
+
+test "checkDeploy keeps a pulled PLACE spot wholly on the table" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
+    // On the table's left side, past the end of the reach from the top Entry Edge.
+    const found = try checkedDeploy(&s, roach, at(0, 2000), via);
+    try expect(found.check.within);
+    try expectEqual(at(radius, 1800 - radius), found.check.to);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "checkDeploy pulls a PLACE spot back into range of the Unit it is set from" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    try s.place(raiders, &.{at(2000, 1200)});
+    const marines = try s.unit(0, .marine, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{
+        .unit = raiders,
+        .enabler = .{ .unit = raiders },
+    } };
+    const found = try checkedDeploy(&s, marines, at(0, 1200), via);
+    try expect(found.check.within);
+    // PLACE (10): Wholly Within 10 inches of the Raider's Base.
+    const west = 2000 - (radiusOf(.raynors_raider) + 1000 - radius);
+    try expectEqual(at(west, 1200), found.check.to);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "checkDeploy says how far from where a PLACE may set the Leading Model" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const raiders = try s.unit(0, .raynors_raider, 2, &.{});
+    try s.place(raiders, &.{ at(2000, 1200), at(2000, 1400) });
+    const marines = try s.unit(0, .marine, 1, &.{});
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const from: DeployVia = .{ .place_from = .{
+        .unit = raiders,
+        .enabler = .{ .unit = raiders },
+    } };
+    const near = (try checkedDeploy(&s, marines, at(0, 0), from)).check;
+    // PLACE (10) from either Raider's Base: a circle round each.
+    try expectEqual(2, near.starts.len);
+    try expectEqual(at(2000, 1400), near.starts[1].a);
+    try expectEqual(at(2000, 1400), near.starts[1].b);
+    try expectEqual(1000 - radius + radiusOf(.raynors_raider), @as(i32, @intCast(near.range)));
+    const burrow: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
+    const edge = (try checkedDeploy(&s, roach, at(0, 0), burrow)).check;
+    try std.testing.expectEqualSlices(engine.geometry.Segment, edge.edges, edge.starts);
+    try expectEqual(1800 - radius, @as(i32, @intCast(edge.range)));
 }
 
 test "a table edge Deploy starts on the free stretch nearest the spot" {

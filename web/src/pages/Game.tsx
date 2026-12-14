@@ -3,6 +3,7 @@ import { Match, Show, Switch } from "solid-js";
 import { Async } from "../data/Async";
 import { parseId } from "../data/ids";
 import { useGameInfo } from "../data/queries";
+import type { GameInfo, GameScore } from "../gen/api";
 import { LiveGame } from "../game/LiveGame";
 import { paths } from "../router";
 import { useTitle } from "../shell/title";
@@ -36,9 +37,34 @@ function Found(props: { game_id: number }) {
       {/* Keyed by the game: another game starts from nothing. */}
       {(data) => (
         <Show when={data().game_id} keyed>
-          {(_) => <LiveGame info={data()} />}
+          {(_) => (
+            <Show when={data().summary} fallback={<LiveGame info={data()} />}>
+              {(scores) => <GameSummary info={data()} scores={scores()} />}
+            </Show>
+          )}
         </Show>
       )}
     </Async>
+  );
+}
+
+/** A game whose replay is deleted: only its final score is left. */
+function GameSummary(props: { info: GameInfo; scores: GameScore[] }) {
+  const name = (seat: number) => props.info.players[seat]?.user.username ?? "";
+  const outcome = () => {
+    const winner = props.scores.findIndex((score) => score.result === "win");
+    if (winner >= 0) return `${name(winner)} won.`;
+    return props.scores[0]?.result === "draw" ? "A draw." : "No result.";
+  };
+  return (
+    <EmptyState
+      title={`${name(0)} ${props.scores[0]?.vp}–${props.scores[1]?.vp} ${name(1)}`}
+      body={`${outcome()} Replays are deleted a week after the game ends.`}
+      action={
+        <Button size="small" href={paths.history()}>
+          Back to History
+        </Button>
+      }
+    />
   );
 }

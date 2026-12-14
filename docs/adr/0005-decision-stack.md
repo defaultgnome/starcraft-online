@@ -6,3 +6,4 @@ Game flow is a stack of `Decision`s: `activation`, `reaction_window`, `choice` (
 
 - A `reaction_window` is pushed only if a reaction is eligible and affordable (PRODUCT C4), so there are no pointless prompts.
 - Every `choice` carries a default that the UI pre-selects (C5).
+- Amendment (#85): the Colour choice is the exception. The UI pre-selects no Colour; its default applies only when the Clock times the decision out.

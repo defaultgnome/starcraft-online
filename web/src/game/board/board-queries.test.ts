@@ -25,9 +25,16 @@ const spots = [
 ];
 
 test("without an engine or a question, the answer is waiting", () => {
-  expect(shadingOf(null, view, { unit: 1, leader: 0, distance: null, facing: null }).kind).toBe(
-    "waiting",
-  );
+  expect(
+    shadingOf(null, view, {
+      unit: 1,
+      leader: 0,
+      distance: null,
+      facing: null,
+      ability: null,
+      close_ranks: false,
+    }).kind,
+  ).toBe("waiting");
   expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
   expect(previewOf(null, view, move).kind).toBe("waiting");
   expect(sightOf(null, view, 1).kind).toBe("waiting");
@@ -112,6 +119,30 @@ test("a move's Followers stand where they are: out of Coherency is lost on Confi
         { model: 2, at: { x: 900, y: 9 }, in_coherency: false },
       ],
     },
+  });
+});
+
+test("an ability's move puts its Followers where placed, the engine's spots for the rest", () => {
+  const moved: Move = { ...move, kind: "move", ability: "blink" };
+  const all = [spots[0], { model: 2, at: { x: 3, y: 3 }, in_coherency: true, facing: 4 }];
+  const placed = [{ model: 2, at: { x: 9, y: 9 } }];
+  const check = (problem: string | null) => {
+    const followers_check = { problem, out_of_coherency: [] };
+    return previewing({ check: legal, spots: all, followers_check }).engine;
+  };
+  expect(previewOf(check(null), view, moved, placed)).toMatchObject({
+    kind: "ok",
+    value: {
+      manual: [
+        { x: 2, y: 2 },
+        { x: 9, y: 9 },
+      ],
+      hand_problem: null,
+    },
+  });
+  expect(previewOf(check("not_in_coherency"), view, moved, placed)).toMatchObject({
+    kind: "ok",
+    value: { manual: [], hand_problem: "not_in_coherency" },
   });
 });
 

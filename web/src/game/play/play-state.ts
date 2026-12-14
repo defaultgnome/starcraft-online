@@ -1,5 +1,5 @@
 // The play controller: what is staged under the decision on top, and the one Command in flight.
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, flush } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
@@ -19,7 +19,7 @@ import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
-import { ability_problem_words, problem_words, isPath } from "./action-words";
+import { ability_problem_words, handRefusal, problem_words, isPath } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
 import { casualtiesStaged, casualtyMenu, casualtyTapped } from "./casualties";
 import { nearestModel } from "./attack-pick";
@@ -41,7 +41,7 @@ export interface PlayOptions {
   seat: () => number | null;
   engine: () => Engine | null;
   content: () => ContentData;
-  /** Feed live, and no result or playing on untimed. */
+  /** Feed live, and no result. */
   open: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
@@ -82,6 +82,8 @@ export function createPlay(options: PlayOptions) {
     asked: yoursAnd(asksAction),
     stage,
     leave,
+    // Only ever called once the controls below are made: it takes a tap on a card or a chip.
+    covered: () => controls.covered(),
   });
   const casualty = createBoardMarks(options, { decision, yours, staged, stage, activation });
   const sender = createSender(options, memory.declare, (remove) => {
@@ -118,6 +120,7 @@ export function createPlay(options: PlayOptions) {
     confirm: confirmation.confirm,
   });
 
+  const controls = createAbilityControls({ yours, activation, confirmable, sender, confirmation });
   return {
     decision,
     yours,
@@ -128,11 +131,8 @@ export function createPlay(options: PlayOptions) {
     preview,
     confirmable,
     pending: sender.pending,
-    ...actionControlsOf(activation),
-    select: selectFrom(options.board, activation),
-    ability: activation.aimed,
-    draggable: activation.draggable,
-    drag: activation.drag,
+    ...actionControlsOf(options.board, activation),
+    ...controls,
     warning,
     ...createTurning({ decision, yours, staged, activation, sender }),
     ...confirmation,
@@ -269,10 +269,14 @@ function glowAble(
   );
 }
 
-/** The selected Unit's Actions, and arming one. */
-function actionControlsOf(activation: Activation) {
-  const { action, actions, abilitySources, chooseAction, cycle } = activation;
-  return { action, actions, abilitySources, chooseAction, cycle };
+/** The selected Unit's Actions, arming one, and picking or dragging a Unit. */
+function actionControlsOf(board: BoardModel, activation: Activation) {
+  const { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle } =
+    activation;
+  const { draggable, drag } = activation;
+  const select = selectFrom(board, activation);
+  const armed = { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle };
+  return { ...armed, select, draggable, drag };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -285,7 +289,9 @@ function pathControlsOf(
     preview,
   }: { yours: () => boolean; staged: () => Staged | null; preview: () => Preview },
 ) {
-  const readout = createMemo(() => readoutOf(staged(), preview()));
+  const readout = createMemo(() =>
+    readoutOf(staged(), preview(), activation.action() === "close_ranks"),
+  );
   createEffect(readout, (next) => options.board.setReadout(next));
   return {
     readout,
@@ -294,7 +300,7 @@ function pathControlsOf(
     resetPlaced: activation.resetPlaced,
     autoCoherency: () => void activation.autoCoherency(),
     /** The Leading Model is down, so Auto coherency has something to do. */
-    committed: () => staged() !== null && activation.committed(),
+    cohering: () => staged() !== null && activation.cohering(),
     endGhost: () => endGhostOf(options.view(), staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
@@ -326,8 +332,9 @@ function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
-function readoutOf(staged: Staged | null, preview: Preview): Readout | null {
-  if (staged === null || !isPathStaged(staged) || preview.lines.length === 0) return null;
+function readoutOf(staged: Staged | null, preview: Preview, ranks: boolean): Readout | null {
+  const path = ranks || (staged !== null && isPathStaged(staged));
+  if (!path || preview.lines.length === 0) return null;
   return { lines: preview.lines, bad: preview.bad === true };
 }
 
@@ -415,12 +422,20 @@ function createFiring(parts: Firing) {
     if (!armed(target)) return arm(target);
     if (confirmable()) parts.confirm();
   };
+  const send = () => confirmable() && parts.confirm();
+  /** The staged target tapped again: a second click sends, as on a petal. */
+  const again = (unit: number | null) => {
+    if (unit === null || !activation.namedTarget(unit)) return resent(staged(), unit, send);
+    // Named already: the tap takes nothing back, and sends only once all is paid.
+    if (activation.settled()) send();
+    return true;
+  };
   return {
     armed,
-    /** A tap on the board; the staged attack's target again sends it, as a petal does. */
+    /** A tap on the board; the staged target again sends it. */
     tap(unit: number | null, world: Point) {
-      if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
-        tapOn(board, activation, unit, world);
+      if (!again(unit)) {
+        tapOn(board, activation, unit, world, () => parts.pending() || restage(decision()));
       }
     },
     /** Armed and sendable: a second click sends. */
@@ -441,6 +456,35 @@ function createFiring(parts: Firing) {
       }
       if (activation.action() !== null) return restage(top);
       if (board.selected() !== null) activation.select(null);
+    },
+  };
+}
+
+interface Paying {
+  yours: () => boolean;
+  activation: Activation;
+  confirmable: () => boolean;
+  sender: Sender;
+  confirmation: { confirm: () => void };
+}
+
+/**
+ * The ability being aimed, and its pay step: cards locked in from the Cards tab, and enough of
+ * them sends it.
+ */
+function createAbilityControls({ yours, activation, confirmable, sender, confirmation }: Paying) {
+  return {
+    ability: activation.aimed,
+    paying: () => activation.paying(),
+    /** Locks the card at `index` in, or takes it out again. */
+    pay(index: number) {
+      if (yours() && !sender.pending()) activation.pay(index);
+    },
+    /** Sends the ability where what was just added pays for it. */
+    covered() {
+      // The staged use and its preview are read below.
+      flush();
+      if (yours() && activation.settled() && confirmable()) confirmation.confirm();
     },
   };
 }
@@ -676,19 +720,54 @@ function previewOf(
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
+  if (activation.action() === "close_ranks") {
+    const found = closeRanksPreview(staged, activation, board, sendable);
+    return { ...found, lines: [...lines, ...found.lines] };
+  }
   if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+/**
+ * A Close Ranks is judged as any path, before and after its attack has a target: the end is the
+ * staged attack's, else the one the board shows.
+ */
+function closeRanksPreview(
+  staged: Staged | null,
+  activation: Activation,
+  board: BoardModel,
+  sendable: boolean,
+): Preview {
+  const attack = staged?.kind === "close_combat_attack" ? staged : null;
+  const answer = board.preview();
+  const shown = answer.kind === "ok" ? answer.value.move : null;
+  const path = attack?.close_ranks ?? shown;
+  const unit = attack?.unit ?? shown?.unit;
+  if (path === null || unit === undefined) return { lines: [], ready: false, lost: [] };
+  const { leader, to } = path;
+  const found = activation.preview({ kind: "close_ranks", unit, leader, to });
+  return { ...found, ready: found.ready && sendable && attack !== null };
 }
 
 /** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
-  const { move, check, lost } = answer.value;
+  const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
   if (!same) return { lines: [], ready: sendable, lost: [] };
   const { problem } = check;
+  // An ability has no removal flag: Followers it would refuse hold the send.
+  if (problem === null && hand_problem) {
+    return { lines: [handRefusal(hand_problem)], ready: false, lost: [], bad: true };
+  }
+  // A use names a spot for every Follower or for none, so hand placements beside a Model with no
+  // spot cannot be sent as the ghost shows them.
+  if (problem === null && lost.length > 0 && placed.length > 0 && manual.length === 0) {
+    const why = "Place the Models with no spot too, or use Auto coherency.";
+    return { lines: [why], ready: false, lost, bad: true };
+  }
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
   // A Unit in Reserves has nothing on the board to preview; its use sets it.
   if (problem === "in_reserves") return { lines: [], ready: sendable, lost: [] };
@@ -743,8 +822,17 @@ function towards(from: Point, distance: number, to: Point): Point {
   };
 }
 
-/** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */
-function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
+/**
+ * A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. On the
+ * selected Unit it drops the armed Action: of a path, on its leader and until that is down.
+ */
+function tapOn(
+  board: BoardModel,
+  activation: Activation,
+  unit: number | null,
+  world: Point,
+  disarm: () => void,
+) {
   const selected = board.selected();
   // A Unit in Reserves sees nothing, so it aims at nothing; the observer is never its own aim.
   const aiming =
@@ -754,6 +842,8 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
     unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
+  const again = unit === selected && unit !== null && activation.action() !== null;
+  if (again && !activation.committed() && activation.backsOut(unit, world)) return disarm();
   if (unit !== null && activation.tapOwn(unit, world)) return;
   if (unit !== null && activation.slipped(unit, world)) return void activation.tapEnd(world);
   if (unit === null && activation.tapEnd(world)) return;

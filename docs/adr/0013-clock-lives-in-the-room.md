@@ -1,5 +1,7 @@
 # The clock lives in the server room, not the engine
 
+Superseded in part by [ADR-0031](0031-no-save-resume-or-play-on.md).
+
 The room enforces each player's chess clock with an injected clock; the browser only displays it. It runs for whoever is on top of the decision stack, reaction windows included. When it reaches zero, that player loses (PRODUCT F5): the room records the result, as for a concession, and the pending decision stays as it was, so both players can agree to play on untimed without changing the result. The engine never decides for a player on time. Keeping wall-clock time out of the engine keeps it deterministic and replayable.
 
 ## Consequences

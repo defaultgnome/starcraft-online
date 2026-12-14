@@ -46,6 +46,7 @@ const content = {
       name: "Marine",
       abilities: [{ id: "burrow_ambush", name: "Burrow Ambush" }],
       upgrades: [],
+      weapons: [{ id: "bayonet", name: "Bayonet", phase: "combat" }],
       base_diameter_mm: 32,
       base_shape: { round: {} },
       speed_inches: 6,
@@ -90,6 +91,10 @@ interface Setup {
   seat?: number;
   /** Where Unit 5's Models stand; one at (500, 500) by default. */
   crew?: [number, number][];
+  /** The only Model whose end the engine takes, snapped to there when asked for another. */
+  snapsOnly?: { leader: number; to: Point };
+  /** Unit 5 is a Marine, with the weapons of one. */
+  armed?: boolean;
   /** The most the engine says the move may go, 1/100 inch. */
   reach?: number;
   /** Units added to the four on the board. */
@@ -109,6 +114,8 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
+    unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 1, usable: true }] }),
+    validTargets: () => ({ ok: [{ unit: 3, dice: 2, spotter: null, uses: null }] }),
     // Staying is what the engine judges when a Disengage starts.
     checkMove: () => ({
       ok: { problem: options.trapped ? "disengage_fails" : "end_illegal", path: [], length: 0 },
@@ -132,8 +139,13 @@ function setup(options: Setup = {}) {
     }),
     previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
       ok: {
+        snapped: _move.leader === options.snapsOnly?.leader ? options.snapsOnly?.to : null,
         check: {
-          problem: _move.leader === options.cannotLead ? "path_too_long" : null,
+          problem:
+            _move.leader === options.cannotLead ||
+            (options.snapsOnly && _move.leader !== options.snapsOnly.leader)
+              ? "path_too_long"
+              : null,
           path: [],
           length: 540,
         },
@@ -146,7 +158,8 @@ function setup(options: Setup = {}) {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [placed, setPlaced] = createSignal<HandPlaced[]>([], { ownedWrite: true });
-    const first = options.crew === undefined ? undefined : unitAt(5, options.crew);
+    const marine = options.armed ? { profile: "marine" as const } : {};
+    const first = unitAt(5, options.crew ?? [[500, 500]], marine);
     const [view, setView] = createSignal(
       viewOf(activation(), options.extra, options.colour, first),
     );
@@ -226,6 +239,102 @@ const crew: [number, number][] = [
 ];
 
 describe("activation", () => {
+  it("takes a tapped Model as leader, and backs out when the leader is tapped again", () => {
+    const { play, board, pick, act, dispose } = setup({ crew });
+    const second = () => act(() => play.tap(5, { x: 560, y: 500 }));
+    pick(5);
+    act(() => play.chooseAction("move"));
+    second();
+    expect(play.action()).toBe("move");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 1 }));
+    act(() => play.tap(5, { x: 500, y: 500 }));
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 0 }));
+    second();
+    second();
+    expect(play.action()).toBeNull();
+    expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("opens the path and the attack for Close Ranks, and drops both", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const { play, board, pick, act, dispose } = setup({ legal, armed: true });
+    pick(5);
+    act(() => play.chooseAction("close_ranks"));
+    expect(play.action()).toBe("close_ranks");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ close_ranks: true }));
+    act(() => play.tap(null, { x: 600, y: 600 }));
+    expect(play.staged()).toBeNull();
+    pick(3);
+    const to = { x: 600, y: 600 };
+    expect(play.staged()).toMatchObject({ target: 3, close_ranks: { leader: 0, to } });
+    // Another tap re-aims the Leading Model.
+    act(() => play.tap(null, { x: 700, y: 700 }));
+    expect(play.staged()).toMatchObject({ close_ranks: { to: { x: 700, y: 700 } } });
+    pick(2);
+    expect(play.staged()).toBeNull();
+    expect(board.setReach).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("shows a Close Ranks' distance, refusal and lost Models before it is sent", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const open = (extra: Setup) => {
+      const made = setup({ legal, armed: true, ...extra });
+      made.pick(5);
+      made.act(() => made.play.chooseAction("close_ranks"));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      return made;
+    };
+    const refused = open({ problem: "end_illegal" });
+    const lines = ['Close Ranks 5.40"', "The Model cannot end there."];
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false, bad: true });
+    refused.pick(3);
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false });
+    refused.dispose();
+    const costly = open({ lost: [1] });
+    costly.pick(3);
+    expect(costly.play.preview()).toMatchObject({ ready: true, lost: [1] });
+    costly.act(costly.play.confirm);
+    expect(costly.play.warning()).toMatchObject({ count: 1, choice: false });
+    expect(costly.sent).toEqual([]);
+    costly.act(costly.play.accept);
+    expect(costly.sent).toMatchObject([{ close_combat_attack: { target: 3 } }]);
+    costly.dispose();
+  });
+
+  it("leads a Close Ranks with a Model that can, for a tap none reaches", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const snapsOnly = { leader: 1, to: { x: 600, y: 600 } };
+    const made = setup({ legal, armed: true, crew, snapsOnly });
+    made.pick(5);
+    made.act(() => made.play.chooseAction("close_ranks"));
+    // Nearest Model 0, which cannot.
+    made.act(() => made.play.tap(null, { x: 100, y: 100 }));
+    made.pick(3);
+    expect(made.play.staged()).toMatchObject({ close_ranks: { leader: 1, to: snapsOnly.to } });
+    made.dispose();
+  });
+
+  it("backs out of an Action with no path on any tap on the Unit", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("hold"));
+    pick(5);
+    expect(play.action()).toBeNull();
+    dispose();
+  });
+
+  it("keeps the Action on the Unit's taps once the leader is down", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.tap(null, { x: 900, y: 900 }));
+    act(() => play.tap(5, { x: 500, y: 500 }));
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
   it("lists the selected Unit's actions only when the decision is yours", () => {
     const mine = setup();
     expect(mine.play.actions()).toEqual([]);
@@ -272,10 +381,10 @@ describe("activation", () => {
     act(() => play.drag(drag(700, 0, "move")));
     act(() => play.drag(drag(700, 1, "move")));
     expect(board.setReach.mock.calls).toEqual([
-      [{ unit: 5, leader: 0, distance: null, facing: null }],
+      [{ unit: 5, leader: 0, distance: null, facing: null, ability: null, close_ranks: false }],
       // Another Model leads: the pick starts over, any Model until this one is named.
-      [{ unit: 5, leader: null, distance: null, facing: null }],
-      [{ unit: 5, leader: 1, distance: null, facing: null }],
+      [{ unit: 5, leader: null, distance: null, facing: null, ability: null, close_ranks: false }],
+      [{ unit: 5, leader: 1, distance: null, facing: null, ability: null, close_ranks: false }],
     ]);
     act(() => play.drag(drag(700, 1)));
     expect(board.setReach).toHaveBeenLastCalledWith(null);
@@ -676,6 +785,8 @@ describe("turning (R-192)", () => {
       leader: 0,
       distance: null,
       facing: 8,
+      ability: null,
+      close_ranks: false,
     });
     act(play.confirm);
     expect(sent).toMatchObject([

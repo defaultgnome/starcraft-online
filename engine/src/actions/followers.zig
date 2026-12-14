@@ -458,6 +458,22 @@ pub fn manualSpots(
     return .{ .spots = spots };
 }
 
+/// What a Coherency Link may not cross once the Leading Model has gone along `path`.
+pub fn linkObstacles(
+    arena: std.mem.Allocator,
+    obstacles: *const Obstacles,
+    rule: movement_rules.EndRule,
+    path: []const Point,
+) std.mem.Allocator.Error!Obstacles {
+    const after = try arena.create(Board);
+    after.* = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
+    const through: []const ids.UnitId = switch (rule) {
+        .charge => |targets| targets,
+        .move, .deploy => &.{},
+    };
+    return .build(arena, after, obstacles.mover.linking(), through);
+}
+
 /// The Models In Coherency once the move has ended with each at its circle.
 pub fn linkedModels(
     arena: std.mem.Allocator,
@@ -466,13 +482,7 @@ pub fn linkedModels(
     circles: []const Circle,
     leader: ids.ModelIndex,
 ) std.mem.Allocator.Error!geometry.coherency.Models {
-    const after = try arena.create(Board);
-    after.* = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, request.path);
-    const through: []const ids.UnitId = switch (request.rule) {
-        .charge => |targets| targets,
-        .move, .deploy => &.{},
-    };
-    const links: Obstacles = try .build(arena, after, obstacles.mover.linking(), through);
+    const links = try linkObstacles(arena, obstacles, request.rule, request.path);
     const token = request.coherent_with orelse
         return geometry.coherency.modelsInCoherency(&links, circles, leader);
     const measured = try arena.alloc(Circle, circles.len + 1);
