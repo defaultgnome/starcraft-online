@@ -19,7 +19,7 @@ export function drawZones(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: { hint: string; seat?: BoardPalette["seat"] },
-  { zones, markers }: ZonesDrawn,
+  { zones, markers, stacked = false }: ZonesDrawn,
   mode: keyof typeof styles,
 ): void {
   const style = styles[mode];
@@ -33,14 +33,17 @@ export function drawZones(
     const max = toScreen(camera, zone.max);
     ctx.shadowColor = tint;
     ctx.shadowBlur = style.glow_px;
-    ctx.globalAlpha = style.fill_alpha;
-    ctx.fillStyle = tint;
-    ctx.fillRect(min.x, min.y, max.x - min.x, max.y - min.y);
-    ctx.globalAlpha = 1;
     ctx.strokeStyle = tint;
+    if (stacked) ctx.strokeRect(min.x, min.y, max.x - min.x, max.y - min.y);
+    else {
+      ctx.globalAlpha = style.fill_alpha;
+      ctx.fillStyle = tint;
+      ctx.fillRect(min.x, min.y, max.x - min.x, max.y - min.y);
+      ctx.globalAlpha = 1;
+    }
     linePath(ctx, camera, [edge.a, edge.b]);
     ctx.stroke();
-    if (owner === null) label(ctx, camera, centre(zone.min, zone.max), colour, tint, 0);
+    if (owner === null && !stacked) label(ctx, camera, centre(zone.min, zone.max), colour, tint, 0);
   }
   if (mode !== "placed") {
     ctx.lineWidth = 2;

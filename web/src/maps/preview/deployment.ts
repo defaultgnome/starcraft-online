@@ -33,9 +33,9 @@ export function deploymentPreview(
   if (choice === all_markers) return { zones: [], markers: uniqueMarkers(fitting) };
   if (choice === all_zones) {
     const zones = fitting.flatMap((card) => zonesOf(card, battlefield, []));
-    // Once each, or cards sharing a zone would paint it opaque.
+    // Once each: cards share zones.
     const unique = new Map(zones.map((zone) => [JSON.stringify(zone), zone]));
-    return { zones: [...unique.values()], markers: uniqueMarkers(fitting) };
+    return { zones: [...unique.values()], markers: uniqueMarkers(fitting), stacked: true };
   }
   const card = fitting.find((each) => each.id === choice);
   if (card === undefined) return null;

@@ -37,6 +37,7 @@ describe("deployment preview", () => {
     const shown = deploymentPreview(cards, all_zones, skirmish);
     expect(shown?.zones).toEqual(deploymentPreview(cards, "acropolis", skirmish)?.zones);
     expect(shown?.markers).toEqual([{ x: 600, y: 1800 }]);
+    expect(shown?.stacked).toBe(true);
   });
 
   it("shows nothing for no choice or a card of another size", () => {
