@@ -208,7 +208,7 @@ pub const ListValidation = struct { legal: bool, problems: []const []const u8 };
 
 // ---- profiles, history, leaderboard ----
 pub const GameResult = enum { win, loss, draw };
-pub const GameStatus = enum { setup, live, saved, finished, abandoned };
+pub const GameStatus = enum { setup, live, finished, abandoned };
 pub const Record = struct { games: u32, wins: u32, losses: u32 };
 pub const FactionRecord = struct { faction: Faction, record: Record };
 pub const Profile = struct {
@@ -309,17 +309,6 @@ pub const TableSettings = struct {
 };
 pub const Seat = struct { user: PublicUser, list: ?ListSummary, ready: bool };
 pub const TableStatus = enum { waiting, ready, started };
-/// A table opened from a saved game: its lists, limits and Battlefield are that game's, and
-/// the game it starts is unranked.
-pub const TableResume = struct {
-    game_id: GameId,
-    /// The saved game's seat the host takes; the other player takes the other.
-    host_side: u8,
-    /// The saved game's other player; under Closed Lists only they may take the other seat.
-    opponent_id: UserId,
-    /// What each table seat plays.
-    factions: [2]Faction,
-};
 pub const Table = struct {
     id: TableId,
     name: []const u8,
@@ -331,8 +320,6 @@ pub const Table = struct {
     /// Only sent to seated players.
     invite_code: ?[]const u8,
     created_at_s: u32,
-    /// Null for a new game.
-    resumed: ?TableResume,
 };
 pub const TableCreate = struct { name: []const u8, settings: TableSettings };
 pub const TableJoin = struct { invite_code: ?[]const u8 };
@@ -392,7 +379,6 @@ test "a table with an empty seat encodes inside a lobby envelope" {
             .status = .waiting,
             .invite_code = null,
             .created_at_s = 9,
-            .resumed = null,
         } } },
     };
     const encoded = try std.json.Stringify.valueAlloc(std.testing.allocator, message, .{});
@@ -410,6 +396,6 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"private":false,"closed_lists":false},
     ++
-        \\"status":"waiting","invite_code":null,"created_at_s":9,"resumed":null}}}
+        \\"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);
 }

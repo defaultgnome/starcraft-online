@@ -26,8 +26,6 @@ pub const Edit = union(enum) {
         random: [invite.random_len]u8,
         now_s: u32,
         host_online: bool,
-        /// Set for a table opened from a saved game.
-        resumed: ?api.TableResume = null,
     },
     update: struct {
         table_id: api.TableId,
@@ -211,15 +209,7 @@ const Step = struct {
     fn call(step: Step, arena: Allocator) !?Lobby.Change {
         const lobby = step.lobby;
         return switch (step.edit) {
-            .create => |a| if (a.resumed) |resumed| try lobby.createResumed(
-                arena,
-                a.host,
-                a.request,
-                resumed,
-                a.random,
-                a.now_s,
-                a.host_online,
-            ) else try lobby.create(
+            .create => |a| try lobby.create(
                 arena,
                 a.host,
                 a.request,

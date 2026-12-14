@@ -18,35 +18,25 @@ pub const Row = struct {
     events_json: []const u8,
 };
 
-/// What a row does to the game besides being logged.
-pub const Ending = union(enum) {
-    /// The game's one result: it is `finished`.
-    result: games.Outcome,
-    status: api.GameStatus,
-};
-
 pub fn append(store: *Store, game_id: api.GameId, row: Row) sqlite.Error!void {
     store.lock();
     defer store.unlock();
     try insert(store.db, game_id, row);
 }
 
-/// `append` and `ending` in one transaction, so neither is stored without the other.
+/// `append` and the game's result in one transaction, so neither is stored without the other.
 pub fn appendEnding(
     store: *Store,
     game_id: api.GameId,
     row: Row,
-    ending: Ending,
+    outcome: games.Outcome,
 ) sqlite.Error!void {
     store.lock();
     defer store.unlock();
     try store.db.begin();
     errdefer store.db.rollback();
     try insert(store.db, game_id, row);
-    switch (ending) {
-        .result => |outcome| try games.writeResult(store.db, game_id, outcome),
-        .status => |status| try games.writeStatus(store.db, game_id, status),
-    }
+    try games.writeResult(store.db, game_id, outcome);
     try store.db.commit();
 }
 
@@ -140,18 +130,19 @@ test "rows load in seq order, up to the bound" {
     try std.testing.expectError(error.LogTooLong, refused);
 }
 
-test "an ending is stored with its row, or neither is" {
+test "a result is stored with its row, or neither is" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     try fixture(&store);
-    const ending: Ending = .{ .result = .{ .winner = 1, .vp = .{ 3, 8 }, .now_s = 40 } };
+    const ending: games.Outcome = .{ .winner = 1, .vp = .{ 3, 8 }, .now_s = 40 };
     try appendEnding(&store, 7, testRow(1, 1), ending);
     var stored = (try games.loadForRoom(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, stored.status);
-    // The same seq again fails, and so does the status it came with.
-    const again = appendEnding(&store, 7, testRow(1, 1), .{ .status = .live });
+    // The same seq again fails, and so does the result it came with.
+    const other: games.Outcome = .{ .winner = 0, .vp = .{ 9, 9 }, .now_s = 50 };
+    const again = appendEnding(&store, 7, testRow(1, 1), other);
     try std.testing.expectError(error.Constraint, again);
     stored = (try games.loadForRoom(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, stored.status);

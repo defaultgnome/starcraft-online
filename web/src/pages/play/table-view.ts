@@ -90,12 +90,6 @@ export function listLine(list: { name: string; minerals: number; faction: Factio
   return `${list.name} · ${formatMinerals(list.minerals)} · ${FACTION_NAMES[list.faction]}`;
 }
 
-/** The seat line at a table opened from a saved game. */
-export function savedSideLine(faction: Faction | undefined): string {
-  const name = faction ? `${FACTION_NAMES[faction]} · ` : "";
-  return `${name}the saved game's list`;
-}
-
 /** The Engagement Scale of a Custom table's map, and the scale of each card (R-011). */
 export interface MapFit {
   scale: EngagementScale;
