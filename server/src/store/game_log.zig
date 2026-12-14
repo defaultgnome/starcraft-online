@@ -15,7 +15,6 @@ pub const Row = struct {
     user_id: ?api.UserId,
     ts_s: u32,
     command_json: []const u8,
-    events_json: []const u8,
 };
 
 pub fn append(store: *Store, game_id: api.GameId, row: Row) sqlite.Error!void {
@@ -55,7 +54,7 @@ fn loadWithin(
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        \\SELECT seq, user_id, ts, command_json, events_json FROM game_commands
+        \\SELECT seq, user_id, ts, command_json FROM game_commands
         \\WHERE game_id = ?1 ORDER BY seq LIMIT ?2
     );
     defer statement.deinit();
@@ -69,26 +68,19 @@ fn loadWithin(
             .user_id = try statement.columnOptionalInt(api.UserId, 1),
             .ts_s = try statement.columnInt(u32, 2),
             .command_json = try statement.columnText(arena, 3),
-            .events_json = try statement.columnText(arena, 4),
         });
     }
     return rows.items;
 }
 
 fn insert(db: sqlite.Db, game_id: api.GameId, row: Row) sqlite.Error!void {
+    // ponytail: `events_json` holds nothing and is dropped next release (ADR-0034).
     const statement = try db.prepare(
         \\INSERT INTO game_commands (game_id, seq, user_id, ts, command_json, events_json)
-        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        \\VALUES (?1, ?2, ?3, ?4, ?5, '[]')
     );
     defer statement.deinit();
-    try statement.bind(.{
-        game_id,
-        row.seq,
-        row.user_id,
-        row.ts_s,
-        row.command_json,
-        row.events_json,
-    });
+    try statement.bind(.{ game_id, row.seq, row.user_id, row.ts_s, row.command_json });
     // An INSERT returns no row.
     _ = try statement.step();
 }
@@ -109,7 +101,6 @@ fn testRow(seq: u32, user_id: ?api.UserId) Row {
         .user_id = user_id,
         .ts_s = 9,
         .command_json = "{}",
-        .events_json = "[]",
     };
 }
 

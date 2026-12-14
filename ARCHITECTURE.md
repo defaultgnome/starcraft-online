@@ -310,7 +310,7 @@ PUT    /api/tables/:id/seat
 GET    /api/games/:id             → ws, channel, players, status, rules_version, ranked, seat, clock
 GET    /api/me/game               → the caller's newest live game, if any
 GET    /api/games/:id/export.json → setup + seed + game_commands; finished games whose log is kept only (the seed leaves the server only here, ADR-0029); rate-limited per address
-GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
+GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events, re-run from the commands and seed; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
 GET    /ws
 ```
 
@@ -349,7 +349,7 @@ chat_messages(id, channel, user_id, text, ts)
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
 - **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished games are conceded.
-- **Game logs** are `game_commands` rows; rebuilds and `export.json` read them. They are deleted 7 days after the game ends (abandoned: after its last command), with resumed games going together; the game, lists, result and score stay (`store/retention.zig`, [ADR-0033](docs/adr/0033-replays-deleted-after-a-week.md)). The server's ticker runs it at start and hourly.
+- **Game logs** are `game_commands` rows holding commands only (`events_json` is always `'[]'` until it is dropped, [ADR-0034](docs/adr/0034-game-logs-keep-orders-only.md)); rebuilds, replays and `export.json` read them. They are deleted 7 days after the game ends (abandoned: after its last command), with resumed games going together; the game, lists, result and score stay (`store/retention.zig`, [ADR-0033](docs/adr/0033-replays-deleted-after-a-week.md)). The server's ticker runs it at start and hourly.
 
 ### Migrations
 

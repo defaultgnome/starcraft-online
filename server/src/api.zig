@@ -274,7 +274,6 @@ pub const GameExportCommand = struct {
     user_id: ?UserId,
     ts_s: u32,
     command_json: []const u8,
-    events_json: []const u8,
 };
 /// `GET /api/games/:id`: what a client needs to join a game's channel.
 pub const GameInfo = struct {
