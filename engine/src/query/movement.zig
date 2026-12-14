@@ -149,11 +149,7 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
     const ending = try endingOf(reader, &leader, move, way);
     const check = try judge(reader, &leader, move, way, ending);
     if (check.problem != null) return .{ .check = check, .legal = null };
-    const goal: geometry.place_followers.Goal = if (move.kind == .close_ranks)
-        .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } }
-    else
-        .keep_shape;
-    const legal: Judged.Legal = .{ .leader = leader, .rule = ending.rule, .goal = goal };
+    const legal: Judged.Legal = .{ .leader = leader, .rule = ending.rule, .goal = goalOf(ending) };
     return .{ .check = check, .legal = legal };
 }
 
@@ -540,8 +536,39 @@ fn judgeMove(
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
         }
+    } else if (found.problem == null and ending.closing.len > 0) {
+        const kept = try keepsEngagement(arena, obstacles, move.leader, ending, found.path);
+        if (!kept) found.problem = .end_illegal;
     }
     return found;
+}
+
+fn goalOf(ending: Ending) geometry.place_followers.Goal {
+    if (ending.closing.len == 0) return .keep_shape;
+    return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+}
+
+/// Rules 8.8.1: a Close Ranks may not Disengage, which only its Followers' spots can tell.
+fn keepsEngagement(
+    arena: Allocator,
+    obstacles: *const geometry.obstacles.Obstacles,
+    leader: ids.ModelIndex,
+    ending: Ending,
+    path: []const Point,
+) Allocator.Error!bool {
+    const placement = geometry.place_followers.placeFollowers(
+        arena,
+        obstacles,
+        ending.rule,
+        goalOf(ending),
+        leader,
+        path,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // Only a Deploy is refused.
+        error.DeployRefused => unreachable,
+    };
+    return placement.engagement_kept;
 }
 
 /// Staying where it is, Engaged, with no legal end within `distance`: as `disengage` judges it.
@@ -617,7 +644,8 @@ fn drawnPath(
     return .{ .problem = problem, .path = points, .length = length };
 }
 
-/// `ending.engaged` needs the way there too, which is asked of the ends nearest `to` first.
+/// `ending.engaged` and `ending.closing` need the way there too, which is asked of the ends
+/// nearest `to` first.
 fn nearestLegalEnd(
     arena: Allocator,
     leader: *const Leader,
@@ -642,6 +670,7 @@ fn nearestLegalEnd(
     }
     var optimistic = obstacles.*;
     optimistic.board = &bare;
+    const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
     var y = gridFirst(leader.start.y - span);
@@ -650,20 +679,25 @@ fn nearestLegalEnd(
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             // Ties keep the first: the smaller y, then x.
-            if (ending.engaged.len == 0) {
+            if (!needs_way) {
                 if (best) |nearest| if (!nearer(to, end, nearest)) continue;
             }
             if (!geometry.reach.reachable(&found, end)) continue;
             if (!endAllowed(ending, obstacles, index, leader.unit.models[index], end)) continue;
-            if (ending.engaged.len == 0) {
+            if (!needs_way) {
                 best = end;
-            } else if (movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged)) {
+            } else if (ending.closing.len > 0 or
+                movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged))
+            {
                 try engaging.append(arena, end);
             }
         }
     }
-    if (ending.engaged.len == 0) return best;
+    if (!needs_way) return best;
     std.mem.sort(Point, engaging.items, to, nearer);
+    if (ending.closing.len > 0) {
+        return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
+    }
     return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
 }
 
@@ -712,6 +746,23 @@ fn firstCharging(
     for (ends[0..@min(ends.len, charge_tries_max)]) |end| {
         const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
         if (movement_rules.chargeEndpointLegal(obstacles, path.points, targets)) return end;
+    }
+    return null;
+}
+
+/// The first of `ends` a Close Ranks may end on, its Followers keeping every Engagement.
+fn firstKeeping(
+    arena: Allocator,
+    reach: *const geometry.reach.Reach,
+    obstacles: *const geometry.obstacles.Obstacles,
+    index: ids.ModelIndex,
+    ending: Ending,
+    ends: []const Point,
+) Allocator.Error!?Point {
+    // ponytail: the nearest `place_tries_max` ends only; placing the Followers is what costs.
+    for (ends[0..@min(ends.len, place_tries_max)]) |end| {
+        const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
+        if (try keepsEngagement(arena, obstacles, index, ending, path.points)) return end;
     }
     return null;
 }

@@ -91,6 +91,8 @@ interface Setup {
   seat?: number;
   /** Where Unit 5's Models stand; one at (500, 500) by default. */
   crew?: [number, number][];
+  /** The only Model whose end the engine takes, snapped to there when asked for another. */
+  snapsOnly?: { leader: number; to: Point };
   /** Unit 5 is a Marine, with the weapons of one. */
   armed?: boolean;
   /** The most the engine says the move may go, 1/100 inch. */
@@ -137,8 +139,13 @@ function setup(options: Setup = {}) {
     }),
     previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
       ok: {
+        snapped: _move.leader === options.snapsOnly?.leader ? options.snapsOnly?.to : null,
         check: {
-          problem: _move.leader === options.cannotLead ? "path_too_long" : null,
+          problem:
+            _move.leader === options.cannotLead ||
+            (options.snapsOnly && _move.leader !== options.snapsOnly.leader)
+              ? "path_too_long"
+              : null,
           path: [],
           length: 540,
         },
@@ -268,6 +275,45 @@ describe("activation", () => {
     expect(play.staged()).toBeNull();
     expect(board.setReach).toHaveBeenLastCalledWith(null);
     dispose();
+  });
+
+  it("shows a Close Ranks' distance, refusal and lost Models before it is sent", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const open = (extra: Setup) => {
+      const made = setup({ legal, armed: true, ...extra });
+      made.pick(5);
+      made.act(() => made.play.chooseAction("close_ranks"));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      return made;
+    };
+    const refused = open({ problem: "end_illegal" });
+    const lines = ['Close Ranks 5.40"', "The Model cannot end there."];
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false, bad: true });
+    refused.pick(3);
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false });
+    refused.dispose();
+    const costly = open({ lost: [1] });
+    costly.pick(3);
+    expect(costly.play.preview()).toMatchObject({ ready: true, lost: [1] });
+    costly.act(costly.play.confirm);
+    expect(costly.play.warning()).toMatchObject({ count: 1, choice: false });
+    expect(costly.sent).toEqual([]);
+    costly.act(costly.play.accept);
+    expect(costly.sent).toMatchObject([{ close_combat_attack: { target: 3 } }]);
+    costly.dispose();
+  });
+
+  it("leads a Close Ranks with a Model that can, for a tap none reaches", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const snapsOnly = { leader: 1, to: { x: 600, y: 600 } };
+    const made = setup({ legal, armed: true, crew, snapsOnly });
+    made.pick(5);
+    made.act(() => made.play.chooseAction("close_ranks"));
+    // Nearest Model 0, which cannot.
+    made.act(() => made.play.tap(null, { x: 100, y: 100 }));
+    made.pick(3);
+    expect(made.play.staged()).toMatchObject({ close_ranks: { leader: 1, to: snapsOnly.to } });
+    made.dispose();
   });
 
   it("backs out of an Action with no path on any tap on the Unit", () => {

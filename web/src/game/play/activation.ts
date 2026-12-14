@@ -339,7 +339,7 @@ function createPicks(options: ActivationOptions) {
       blast: () => attack.blast() ?? ability.blast(),
       ...coherencyOf(path, ability),
       ...abilityAsked(ability),
-      preview: (staged: Aimed) =>
+      preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
       sent: (staged: Staged, remove = false): Staged =>
@@ -370,9 +370,6 @@ function abilityAsked(ability: ReturnType<typeof createAbilityPick>) {
     namedTarget: ability.named,
   };
 }
-
-/** A Staged Action with an end of its own to judge. */
-export type Aimed = Exclude<Extract<Staged, { to: Point }>, { kind: "close_ranks" }>;
 
 export function isPathStaged(staged: Staged): staged is PathStaged {
   const { kind } = staged;

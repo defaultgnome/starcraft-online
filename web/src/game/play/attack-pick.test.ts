@@ -293,6 +293,9 @@ describe("createAttackPick for a Close Ranks", () => {
       pick.tap(8);
       flush();
       expect(stage).toHaveBeenLastCalledWith(null);
+      // The dice are counted from where the Unit will have moved: not known yet.
+      expect(pick.badges()).toEqual([]);
+      expect(pick.menu()?.rows[1]?.[0]?.label).not.toContain("dice");
       pick.closeRanks(end);
       expect(stage).toHaveBeenLastCalledWith(
         expect.objectContaining({

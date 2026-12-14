@@ -90,8 +90,7 @@ export function createPathStage(options: PathPickOptions) {
     options.board.setDraft(moveOf(pick, to));
     options.board.setPlaced(placed);
     const faced = facing === null ? {} : { facing };
-    // An illegal end is nothing to attack from.
-    options.stage(ranks && !found.legal ? null : { kind, unit, leader, to, ...faced });
+    options.stage({ kind, unit, leader, to, ...faced });
     reach();
   };
   const reach = () => {

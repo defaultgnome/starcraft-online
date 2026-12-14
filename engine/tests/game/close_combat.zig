@@ -441,6 +441,23 @@ test "a Close Ranks is shaded to 3 inches, closer only, and clear of a further U
     try expectEqual(null, std.mem.findScalar(u8, none.cells, '#'));
 }
 
+test "a Close Ranks preview refuses an end that would leave a Unit no longer Engaged" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    // Only the leader is Engaged with the second enemy; its follower is pinned on the first.
+    var sent = try ranks(&s, at(1127, 1000));
+    const behind = try s.unit(1, .marauder, 1, &.{});
+    try s.place(behind, &.{at(1000, 1400)});
+    const to = at(1000, 1127);
+    try expectEqual(.end_illegal, (try problemOf(&s, closing(sent.unit, to))).?);
+    const arena = s.arena.allocator();
+    const preview = try engine.query.previewMove(arena, s.view(), closing(sent.unit, to), &.{});
+    if (preview.snapped) |end| {
+        sent.close_ranks = .{ .to = end };
+        _ = (try attack(&s, sent)).accepted;
+    } else try expectEqual(.end_illegal, preview.check.problem.?);
+}
+
 test "Close Ranks is offered unless every Model is pinned or the Unit is in SIEGE MODE" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

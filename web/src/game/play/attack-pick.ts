@@ -109,12 +109,7 @@ export function createAttackPick(options: AttackPickOptions) {
       hold({ ...pick, model, at });
     },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
-    /** Over the aimed Unit, the dice the attack rolls. */
-    badges(): { unit: number; text: string }[] {
-      const pick = held.read();
-      const found = pick?.targets.find((target) => target.unit === pick.target);
-      return found === undefined ? [] : [{ unit: found.unit, text: String(found.dice) }];
-    },
+    badges: () => badgesOf(held.read()),
     menu(): Menu | null {
       const pick = held.read();
       if (pick === null) return null;
@@ -126,13 +121,20 @@ export function createAttackPick(options: AttackPickOptions) {
         fires: false as const,
       }));
       const targets = pick.targets.map((target) => ({
-        label: targetLabel(options, pick.weapon?.name ?? "", target),
+        label: targetLabel(options, pick, target),
         selected: pick.target === target.unit,
         choose: () => void aim(target.unit),
       }));
       return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
     },
   };
+}
+
+/** Over the aimed Unit, the dice the attack rolls. */
+function badgesOf(pick: Pick | null): { unit: number; text: string }[] {
+  const found = pick?.targets.find((target) => target.unit === pick.target);
+  // A Close Ranks moves first: the dice from where the Unit stands now would mislead.
+  return found === undefined || pick?.ranks ? [] : [{ unit: found.unit, text: String(found.dice) }];
 }
 
 /** The aim so far as a Staged Action; null while a part of it is still to pick. */
@@ -311,9 +313,10 @@ function targetsOf(
   return { targets: found.ok, failure: null };
 }
 
-function targetLabel(options: AttackPickOptions, weapon: string, target: TargetOption): string {
+function targetLabel(options: AttackPickOptions, pick: Pick, target: TargetOption): string {
   const name = unitName(options.content(), options.view(), target.unit);
-  return `${weapon} at ${name}: ${target.dice} dice`;
+  const at = `${pick.weapon?.name ?? ""} at ${name}`;
+  return pick.ranks ? at : `${at}: ${target.dice} dice`;
 }
 
 function noteOf(pick: Pick): string | null {
