@@ -176,7 +176,10 @@ test("the board's queries answer on the fixture", () => {
   expect(shading.cells).toContain("#");
   const move = {
     kind: "move" as const,
-    ...reach,
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
     to: { x: 900, y: 1500 },
     waypoints: null,
     charge_targets: [],
