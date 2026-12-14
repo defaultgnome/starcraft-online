@@ -271,8 +271,9 @@ function glowAble(
 
 /** The selected Unit's Actions, and arming one. */
 function actionControlsOf(activation: Activation) {
-  const { action, actions, abilitySource, abilitySources, chooseAction, cycle } = activation;
-  return { action, actions, abilitySource, abilitySources, chooseAction, cycle };
+  const { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle } =
+    activation;
+  return { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */

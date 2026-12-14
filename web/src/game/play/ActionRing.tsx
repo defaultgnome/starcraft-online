@@ -32,6 +32,7 @@ import {
   ringedModels,
   shownAt,
 } from "./ring-layout";
+import { TargetBadges } from "./TargetBadges";
 
 const ability_petals = {
   unit: { label: "Unit Ability", icon: "ability" },
@@ -68,6 +69,7 @@ export function ActionRing(props: RingProps) {
         <Ring {...props} />
       </Show>
       <CasualtyCheck play={props.play} board={props.board} view={props.view} />
+      <TargetBadges play={props.play} board={props.board} view={props.view} />
     </>
   );
 }

@@ -213,7 +213,9 @@ describe("attacks", () => {
     // The sole usable weapon is picked at once, and no row offers it.
     expect(labels()).toEqual(["Gauss Rifle at Marauders: 6 dice"]);
     expect(board.setMarked).toHaveBeenLastCalledWith([8]);
+    expect(play.badges()).toEqual([]);
     tap(8);
+    expect(play.badges()).toEqual([{ unit: 8, text: "6" }]);
     expect(play.staged()).toEqual({
       kind: "ranged_attack",
       unit: 1,
@@ -322,6 +324,25 @@ describe("a Charge", () => {
     act(() => play.chooseAction("charge"));
     tap(8);
     expect(play.staged()).toEqual({ kind: "declare_charge", unit: 1, leader: 1, targets: [8] });
+    dispose();
+  });
+
+  it("shows the roll each chosen target needs, from the leader that was tapped", () => {
+    const needs = { 8: [5, 2], 9: [null, 4] };
+    const { play, tap, act, labels, dispose } = setup(["charge"], activation(), { needs });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(8);
+    expect(play.badges()).toEqual([{ unit: 8, text: "2+" }]);
+    tap(1, 500, 500);
+    expect(play.badges()).toEqual([{ unit: 8, text: "5+" }]);
+    tap(9);
+    expect(play.badges()).toEqual([
+      { unit: 8, text: "5+" },
+      { unit: 9, text: "—" },
+    ]);
+    expect(play.staged()).toMatchObject({ leader: 0, targets: [8, 9] });
+    expect(labels()).toEqual(["Charge Marauders: 5+", "Charge Marauders: —"]);
     dispose();
   });
 

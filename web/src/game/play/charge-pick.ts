@@ -58,11 +58,17 @@ export function createChargePick(options: ChargePickOptions) {
       return true;
     },
     marked: () => held.read()?.candidates.map((option) => option.unit) ?? [],
+    /** Over each chosen target, the roll the leader needs. */
+    badges(): { unit: number; text: string }[] {
+      const pick = held.read();
+      if (pick === null) return [];
+      return pick.targets.map((unit) => ({ unit, text: needText(pick, unit) }));
+    },
     menu(): Menu | null {
       const pick = held.read();
       if (pick === null) return null;
       const entries = pick.candidates.map(({ unit: target }) => ({
-        label: `Charge ${unitName(options.content(), options.view(), target)}`,
+        label: labelOf(options, pick, target),
         selected: pick.targets.includes(target),
         fires: false as const,
         choose: () => {
@@ -87,6 +93,11 @@ function startOf(options: ChargePickOptions, unit: number): Pick {
 const needOf = (pick: Pick, target: number, model: number): number | null =>
   pick.candidates.find((option) => option.unit === target)?.needs[model] ?? null;
 
+function needText(pick: Pick, target: number): string {
+  const need = needOf(pick, target, pick.leader);
+  return need === null ? "—" : `${need}+`;
+}
+
 /**
  * The Model whose hardest chosen target needs the lowest roll, lowest index on ties.
  * ponytail: targets are judged one at a time, so of a multi-Charge it may name a Model with no
@@ -103,6 +114,11 @@ function bestLeader(pick: Pick): number {
     if (need < best_need) [best, best_need] = [model, need];
   }
   return best;
+}
+
+function labelOf(options: ChargePickOptions, pick: Pick, target: number): string {
+  const name = unitName(options.content(), options.view(), target);
+  return `Charge ${name}: ${needText(pick, target)}`;
 }
 
 function noteOf(pick: Pick): string {
