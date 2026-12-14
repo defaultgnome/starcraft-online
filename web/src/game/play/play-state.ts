@@ -41,7 +41,7 @@ export interface PlayOptions {
   seat: () => number | null;
   engine: () => Engine | null;
   content: () => ContentData;
-  /** Feed live, and no result or playing on untimed. */
+  /** Feed live, and no result. */
   open: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;

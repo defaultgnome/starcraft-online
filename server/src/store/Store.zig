@@ -85,6 +85,29 @@ test "migrating again is a no-op" {
     try std.testing.expectEqual(@as(u32, migrations.all.len), try schemaVersion(store.db));
 }
 
+test "saved games are abandoned and played-on games finished (migration 0003)" {
+    var store = try Store.open(std.testing.io, ":memory:");
+    defer store.close();
+    try store.db.exec(
+        \\INSERT INTO games (id, status, settings_json, seed, rules_version, ranked, created_at)
+        \\VALUES (1, 'saved', '{}', x'00', 'r1', 0, 0), (2, 'live', '{}', x'00', 'r1', 0, 0),
+        \\  (3, 'live', '{}', x'00', 'r1', 0, 0);
+        \\INSERT INTO game_commands VALUES (2, 1, NULL, 0, '{"play_on":{"player":0}}', '[]'),
+        \\  (2, 2, NULL, 0, '{"play_on":{"player":1}}', '[]')
+    );
+    // The updates are idempotent.
+    try store.db.exec(migrations.all[2]);
+    const statement = try store.db.prepare(
+        "SELECT group_concat(status, ',') FROM (SELECT status FROM games ORDER BY id)",
+    );
+    defer statement.deinit();
+    try std.testing.expect(try statement.step());
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const statuses = try statement.columnText(arena.allocator(), 0);
+    try std.testing.expectEqualStrings("abandoned,finished,live", statuses);
+}
+
 test "a newer database is refused" {
     // The warning is expected.
     std.testing.log_level = .err;

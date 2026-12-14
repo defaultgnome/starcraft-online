@@ -62,13 +62,13 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 ## F. Getting into a game
 
 - **F1.** "Find a match" lets a player choose: Engagement Scale, clock length, casual or ranked.
-- **F2.** An Open Table can also set: a specific map, a specific mission and deployment (skipping the draft), a custom points limit, a password or invite only, no clock or a custom clock, saving and continuing later, and special units (e.g. Tauren Marine). Any custom rule makes the game unranked.
+- **F2.** An Open Table can also set: a specific map, a specific mission and deployment (skipping the draft), a custom points limit, a password or invite only, no clock or a custom clock, and special units (e.g. Tauren Marine). Any custom rule makes the game unranked.
 - **F3.** Mission and deployment: the rulebook Draft in matchmaking games; any method (draft, random, creator picks) in custom tables.
 - **F4.** Chess clock: total time per player. Default: **45 min** for Skirmish, **90 min** for Standard; custom tables can change it (F2).
-- **F5.** A player whose clock runs out loses. There is no extra time. If both players then agree, they may play the game on; that does not change the result.
+- **F5.** A player whose clock runs out loses, and the game is over. There is no extra time.
 - **F6.** Disconnect in matchmaking: wait 3 minutes if the game is under 5 minutes old, 5 minutes if under 20, otherwise 8. Then the opponent chooses: claim the win or keep waiting.
   - Gap: not built yet (no disconnect timers, no claim win).
-- **F7.** Any player can save the current game. Later, a lobby opens starting from that state, with the same opponent or another player. A resumed game is always unranked. Saving a ranked game needs both players to agree, and the ranked game then ends with no result.
+- **F7.** No saving: a game is played to its end or conceded.
 - **F8.** A player can concede at any time; it counts as a loss.
 - **F9.** A player's record shows wins/losses, wins/losses per faction, and a rating for matchmaking games only.
 - **F10.** Free-text chat with report and mute buttons.

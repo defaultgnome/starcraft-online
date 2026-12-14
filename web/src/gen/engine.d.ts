@@ -140,8 +140,6 @@ export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
-  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn }
-  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave }
   | { channel: string; seq: number; type: "review_ok"; payload: ClientMessageReviewOk };
 
 export type ServerEnvelope =
@@ -908,14 +906,6 @@ export interface ClientMessageCommandMessage {
   command: Command;
 }
 
-export interface ClientMessagePlayOn {
-}
-
-export interface ClientMessageSave {
-  action: ClientMessageSaveAction;
-  offer: number;
-}
-
 export interface ClientMessageReviewOk {
 }
 
@@ -1213,17 +1203,10 @@ export type DecisionDisplacementThing =
   | { token: number }
   | { unit: number };
 
-export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
-
 export interface RoomStatus {
   clock: Clock | null;
   result: Result | null;
-  play_on: boolean[];
-  untimed: boolean;
   closed: boolean;
-  save: boolean[];
-  saved: boolean;
-  save_offer: number;
   review: Review | null;
 }
 
@@ -1386,7 +1369,7 @@ export interface Review {
   remaining_ms: number;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "score_review" | "game_too_long" | "unavailable";
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "score_review" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;
