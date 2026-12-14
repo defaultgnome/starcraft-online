@@ -5,7 +5,7 @@ import type { GameView } from "../../gen/engine";
 import { Icon } from "../../ui/Icon";
 import type { BoardModel } from "../board/board-state";
 import type { Play } from "./play-state";
-import { badgeSpot, petal_class, ringedModels } from "./ring-layout";
+import { badgeSpot, dock_bottom_px, petal_class, ringedModels } from "./ring-layout";
 
 export function CasualtyCheck(props: { play: Play; board: BoardModel; view: GameView }) {
   const spot = () => {
@@ -14,7 +14,14 @@ export function CasualtyCheck(props: { play: Play; board: BoardModel; view: Game
     if (!props.play.yours() || !props.play.confirmable() || props.board.gripping()) return null;
     const unit = byId(props.view.units, decision.casualties.unit);
     const models = ringedModels(unit?.models ?? [], null) ?? [];
-    return badgeSpot(models, props.board.camera(), props.board.size());
+    const size = props.board.size();
+    // Panned off the board: the check is the mouse's only confirm, so it waits above the dock.
+    return (
+      badgeSpot(models, props.board.camera(), size) ?? {
+        x: size.width / 2,
+        y: size.height - dock_bottom_px,
+      }
+    );
   };
   return (
     <div class="pointer-events-none absolute inset-0 z-10">

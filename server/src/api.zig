@@ -250,7 +250,7 @@ pub const GameExport = struct {
     ended_at_s: ?u32,
     settings_json: []const u8,
     /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked. Null
-    /// after a loss on time that may still be played on (ADR-0029).
+    /// for an older game that was resumed or resumed from: they share a seed (ADR-0029).
     seed: ?[]const u8,
     /// The engine Setup the game began with; null for a game stored before rooms.
     setup_json: ?[]const u8,
@@ -295,7 +295,7 @@ pub const GameInfo = struct {
 };
 pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
 pub const GameScore = struct { vp: u32, result: ?GameResult };
-/// `GET /api/me/game`: the caller's newest `live` game, or one lost on time that can be played on.
+/// `GET /api/me/game`: the caller's newest `live` game.
 pub const ActiveGame = struct { game_id: ?GameId };
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 
