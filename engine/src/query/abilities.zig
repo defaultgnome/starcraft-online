@@ -44,6 +44,8 @@ pub const AbilityOption = struct {
     target_kind: ?command.TargetKind = null,
     /// It moves or sets Models: the command's `path`.
     takes_path: bool = false,
+    /// Its path can be shaded (`moveReach` with `ability`): a move or a PLACE.
+    shaded: bool = false,
 };
 
 pub const Error = scene.Error ||
@@ -164,6 +166,7 @@ fn offer(
             .payers = try payersOf(reader, player, owner),
             .target_kind = written.target_kind,
             .takes_path = written.takes_path,
+            .shaded = written.path_rule == .move or written.path_rule == .place,
         });
     }
 }

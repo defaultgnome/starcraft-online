@@ -47,6 +47,7 @@ const unitAt = (id: number, owner: number, x: number) => ({
   owner,
   profile: "marine",
   activated_in: null,
+  deployed: true,
   models: [{ position: { x, y: 100 }, base: { circle: { radius: 40 } } }],
 });
 
@@ -55,7 +56,8 @@ const oval = { oval: { radius: 79, half_spine: 118 } };
 // `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
 const unitsOf = (shaped: boolean, models: number) => {
   const one = unitAt(1, 0, 100);
-  const mine = { ...one, models: Array.from({ length: models }, () => one.models).flat() };
+  const stand = (_: unknown, index: number) => unitAt(1, 0, 100 + 200 * index).models;
+  const mine = { ...one, models: Array.from({ length: models }, stand).flat() };
   const own = shaped
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
@@ -168,6 +170,7 @@ function setup(
   shaped = false,
   extra: unknown[] = [],
   models = 1,
+  other: Engine | null = null,
 ) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   const board = {
@@ -197,7 +200,7 @@ function setup(
     const play = createPlay({
       view,
       seat: () => 0,
-      engine: () => (extra.length > 0 ? listing(extra) : engine),
+      engine: () => other ?? (extra.length > 0 ? listing(extra) : engine),
       content: () => content,
       open: () => true,
       send: (command) => sent.push(command),
@@ -349,6 +352,154 @@ describe("aiming an ability", () => {
       ?.rows.flat()
       .map((entry) => entry.label) ?? [];
 
+  it.each([
+    [true, { unit: 1, leader: 0, distance: null, facing: null, ability: "blink" }],
+    [false, null],
+  ])("shades where an ability may move its Unit, when it can be: %s", (shaded, reach) => {
+    const listed = { ...blink, shaded, payers: [], named: [] };
+    const made = setup(activation(), [], false, [{ ...listed, ability: "leap" }, listed]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("blink");
+    expect(made.board.setReach).toHaveBeenLastCalledWith(reach);
+    made.act(made.play.back);
+    expect(made.board.setReach).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
+  describe("placing the rest of a Unit by hand after it moved", () => {
+    // The first shaded cell nearest a tap; Auto coherency's spot; what the engine accepts.
+    const cells = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
+    const auto = { x: 700, y: 700 };
+    const manual = [{ x: 400, y: 400 }];
+    const placing = {
+      ...listing([{ ...blink, shaded: true, payers: [], named: [] }]),
+      followerReach: vi.fn(() => ({ ok: cells })),
+      autoCoherency: () => ({ ok: { spots: [{ model: 1, at: auto }], in_coherency: true } }),
+      previewMove: (_: GameView, __: unknown, placed: unknown[]) => ({
+        ok: {
+          check: { problem: null },
+          spots: [{ model: 1, at: auto, in_coherency: true, facing: 0 }],
+          followers_check: placed.length > 0 ? { problem: null, out_of_coherency: [] } : null,
+          reach: null,
+          snapped: null,
+        },
+      }),
+    } as unknown as Engine;
+
+    const moved = (preview?: object, engine = placing) => {
+      const made = setup(activation(), [], false, [], 2, engine);
+      if (preview) made.board.preview.mockReturnValue({ kind: "ok", value: preview } as never);
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(() => made.play.chooseAction("ability"));
+      made.choose("blink");
+      made.act(() => made.play.tap(null, { x: 300, y: 500 }));
+      return made;
+    };
+    const aimOf = (made: ReturnType<typeof moved>) => made.board.setFollowerAim.mock.lastCall?.[0];
+
+    it("shades where the next Follower may go, in place of the reach", () => {
+      const made = moved();
+      expect(aimOf(made)).toMatchObject({ model: 1, placed: [], move: { ability: "blink" } });
+      expect(made.board.setReach).toHaveBeenLastCalledWith(null);
+      expect(made.play.cohering()).toBe(true);
+      made.dispose();
+    });
+
+    it("places it where tapped, and sends every Follower where it is", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      made.act(made.play.confirm);
+      expect(made.sent[0]).toMatchObject({ use_ability: { path: { followers: manual } } });
+      made.dispose();
+    });
+
+    it("places them for the player with Auto coherency", () => {
+      const made = moved();
+      made.act(made.play.autoCoherency);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: auto }]);
+      made.dispose();
+    });
+
+    it("holds the send while the engine would refuse the Followers", () => {
+      const move = { unit: 1, leader: 0, to: { x: 300, y: 500 } };
+      const refused = { move, check: { problem: null }, lost: [] };
+      const made = moved({ ...refused, hand_problem: "not_in_coherency" });
+      expect(made.play.preview()).toMatchObject({ ready: false, bad: true });
+      expect(made.play.confirmable()).toBe(false);
+      made.dispose();
+    });
+
+    // Unit 1's Models stand at (100,100) and (300,100): taps there hit them, not ghosts.
+    it("places on a tap on the Unit's own Models, keeping the Leading Model down", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
+    it("takes the Leading Model back up on a tap on its ghost, to be named and put again", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("only names a Leading Model tapped off its centre, or after one is taken back", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      made.act(() => made.play.tap(1, { x: 320, y: 110 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 1, to: { x: 300, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 120, y: 90 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("clears the hand placements where Auto coherency leaves a Model with no spot", () => {
+      const spots = [
+        { model: 1, at: auto },
+        { model: 2, at: null },
+      ];
+      const short = () => ({ ok: { spots, in_coherency: false } });
+      const made = moved(undefined, { ...placing, autoCoherency: short } as unknown as Engine);
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(made.play.autoCoherency);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      made.dispose();
+    });
+
+    it("holds the send where a Model with no spot is left and others are placed by hand", () => {
+      const move = { unit: 1, leader: 0, to: { x: 300, y: 500 } };
+      const placed = [{ model: 1, at: manual[0] }];
+      const short = { move, check: { problem: null }, lost: [2], manual: [], placed };
+      const made = moved({ ...short, hand_problem: null });
+      expect(made.play.preview()).toMatchObject({ ready: false, bad: true, lost: [2] });
+      expect(made.play.confirmable()).toBe(false);
+      made.dispose();
+    });
+
+    it("drops the hand placements when the Leading Model moves", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      const drag = { phase: "end" as const, unit: 1, leading_model: 0, to: { x: 600, y: 600 } };
+      made.act(() => made.play.drag(drag));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+  });
+
   it("draws the new Ravager where Ravager Morph would set it", () => {
     const kind = aims("model", true);
     const morph = { owner: { card: 0 }, ability: "ravager_morph", ...only, ...kind };
@@ -480,6 +631,8 @@ describe("aiming an ability", () => {
         move: { unit: 1, leader: 0, to: { x: 300, y: 500 } },
         check: { problem, path: [], length: 0 },
         lost,
+        placed: [],
+        manual: [],
       },
     });
     const dragged = (answer: unknown) => {

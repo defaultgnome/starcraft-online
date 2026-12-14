@@ -19,7 +19,7 @@ import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
-import { ability_problem_words, problem_words, isPath } from "./action-words";
+import { ability_problem_words, handRefusal, problem_words, isPath } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
 import { casualtiesStaged, casualtyMenu, casualtyTapped } from "./casualties";
 import { nearestModel } from "./attack-pick";
@@ -298,7 +298,7 @@ function pathControlsOf(
     resetPlaced: activation.resetPlaced,
     autoCoherency: () => void activation.autoCoherency(),
     /** The Leading Model is down, so Auto coherency has something to do. */
-    committed: () => staged() !== null && activation.committed(),
+    cohering: () => staged() !== null && activation.cohering(),
     endGhost: () => endGhostOf(options.view(), staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
@@ -726,10 +726,20 @@ function previewOf(
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
-  const { move, check, lost } = answer.value;
+  const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
   if (!same) return { lines: [], ready: sendable, lost: [] };
   const { problem } = check;
+  // An ability has no removal flag: Followers it would refuse hold the send.
+  if (problem === null && hand_problem) {
+    return { lines: [handRefusal(hand_problem)], ready: false, lost: [], bad: true };
+  }
+  // A use names a spot for every Follower or for none, so hand placements beside a Model with no
+  // spot cannot be sent as the ghost shows them.
+  if (problem === null && lost.length > 0 && placed.length > 0 && manual.length === 0) {
+    const why = "Place the Models with no spot too, or use Auto coherency.";
+    return { lines: [why], ready: false, lost, bad: true };
+  }
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
   // A Unit in Reserves has nothing on the board to preview; its use sets it.
   if (problem === "in_reserves") return { lines: [], ready: sendable, lost: [] };

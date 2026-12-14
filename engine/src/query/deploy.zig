@@ -63,6 +63,8 @@ pub const DeployCheck = struct {
     starts: []const geometry.Segment,
     /// The Leading Model's Base reach (its radius, or half its length for an oval), 1/100 inch.
     radius: i32,
+    /// PLACE: how far from `starts` the Leading Model's centre may be set; 0 otherwise.
+    range: u32 = 0,
 };
 
 /// Every way the Unit in Reserves may Deploy now: its own Entry Edge first.
@@ -252,9 +254,31 @@ fn placedCheck(
         },
         .entry_edge, .table_edge, .faction_indicator => unreachable,
     }
+    if (distance > 0) try placedRange(reader, distance, check);
     check.within = inPlaceRange(view, unit, check.via, check.to, distance);
     if (check.within or distance == 0) return;
     pullPlaced(view, unit, distance, check);
+}
+
+/// Where a PLACE's range is measured from, and how far it takes the Leading Model's centre: the
+/// Entry Edges, or a point for each Model of the Unit it is set from.
+fn placedRange(reader: *const Reader, distance: i32, check: *DeployCheck) Allocator.Error!void {
+    var range = distance - check.radius;
+    switch (check.via) {
+        .place_from_entry_edge => check.starts = check.edges,
+        .place_from, .entry_unit => |from| {
+            const anchors = reader.view.findUnit(from.unit).?.models;
+            const starts = try reader.arena.alloc(geometry.Segment, anchors.len);
+            for (starts, anchors) |*point, model| {
+                point.* = .{ .a = model.position, .b = model.position };
+            }
+            check.starts = starts;
+            // ponytail: one range for every anchor; per-anchor ranges if their Bases ever differ.
+            range += reader_file.circleOf(anchors[0]).reach();
+        },
+        .entry_edge, .table_edge, .faction_indicator => unreachable,
+    }
+    check.range = @intCast(@max(range, 0));
 }
 
 fn inPlaceRange(

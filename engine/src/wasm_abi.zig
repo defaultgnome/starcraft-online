@@ -296,6 +296,7 @@ pub const queries = .{
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
     \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    \\`reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
     },
     .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
     \\Where a Follower may be set In Coherency range after a legal move: JSON

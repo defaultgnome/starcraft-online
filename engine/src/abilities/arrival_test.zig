@@ -981,6 +981,31 @@ test "checkDeploy pulls a PLACE spot back into range of the Unit it is set from"
     _ = (try s.command(0, found.command)).accepted;
 }
 
+test "checkDeploy says how far from where a PLACE may set the Leading Model" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const raiders = try s.unit(0, .raynors_raider, 2, &.{});
+    try s.place(raiders, &.{ at(2000, 1200), at(2000, 1400) });
+    const marines = try s.unit(0, .marine, 1, &.{});
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const from: DeployVia = .{ .place_from = .{
+        .unit = raiders,
+        .enabler = .{ .unit = raiders },
+    } };
+    const near = (try checkedDeploy(&s, marines, at(0, 0), from)).check;
+    // PLACE (10) from either Raider's Base: a circle round each.
+    try expectEqual(2, near.starts.len);
+    try expectEqual(at(2000, 1400), near.starts[1].a);
+    try expectEqual(at(2000, 1400), near.starts[1].b);
+    try expectEqual(1000 - radius + radiusOf(.raynors_raider), @as(i32, @intCast(near.range)));
+    const burrow: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
+    const edge = (try checkedDeploy(&s, roach, at(0, 0), burrow)).check;
+    try std.testing.expectEqualSlices(engine.geometry.Segment, edge.edges, edge.starts);
+    try expectEqual(1800 - radius, @as(i32, @intCast(edge.range)));
+}
+
 test "a table edge Deploy starts on the free stretch nearest the spot" {
     var s = GameScenario.init(table);
     defer s.deinit();

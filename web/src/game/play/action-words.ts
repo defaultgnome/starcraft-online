@@ -40,6 +40,9 @@ export const hand_words: Record<FollowersCheckProblem, string> = {
   not_in_coherency: "The Unit would not be In Coherency there.",
 };
 
+export const handRefusal = (problem: FollowersCheckProblem) =>
+  `${hand_words[problem]} Move it or use Auto coherency.`;
+
 export function isPath(kind: string): kind is PathKind {
   return kind === "move" || kind === "run" || kind === "disengage";
 }

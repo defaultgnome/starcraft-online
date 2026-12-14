@@ -11,9 +11,9 @@ import type {
   FreeEdge,
   DecisionReactionWindow,
   GameView,
-  Move,
   Point,
   PointAim,
+  Reach,
   TargetKind,
   TokenKind,
   Unit,
@@ -29,12 +29,23 @@ import {
   draftOf,
   type Edit,
   edit,
+  moveOf,
+  moverOf,
   type Opening,
   stagedOf,
   token_abilities,
 } from "./ability-draft";
 import { ownDeployed, ownerName, resourceAt, textOf } from "./ability-info";
 import { abilityMenu, costs } from "./ability-menu";
+import {
+  cohered,
+  downMove,
+  followerAim,
+  putFollower,
+  standsStill,
+  tapDown,
+  withFollowers,
+} from "./ability-place";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
 import { nearestOpen } from "./path-place";
@@ -73,27 +84,16 @@ interface Listed {
 
 type Held = { listed: Listed } | { draft: Draft };
 
-/**
- * The path as the board previews it, by the ability's own rule. The Unit that moves is a target in
- * Reserves if one is named, else the one acting.
- */
-function moverOf(view: GameView, { unit, targets }: Draft): number | null {
-  const arriving = targets.flatMap((target) => {
-    if (!("unit" in target)) return [];
-    const named = byId(view.units, target.unit);
-    return named !== undefined && named.models.length === 0 ? [named.id] : [];
-  });
-  return arriving[0] ?? unit;
-}
-
-function moveOf(view: GameView, draft: Draft): Move | null {
-  const { path, mode, ability } = draft;
+/** Where the Leading Model may go by the ability's path, for the board to shade. */
+function reachOf(options: AbilityPickOptions, draft: Draft): Reach | null {
+  const { aim, mode, ability, listed, path } = draft;
+  if (aim !== "path" || mode === "input" || !listed?.shaded) return null;
+  const view = options.view();
   const mover = moverOf(view, draft);
-  // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
-  if (path === null || mover === null || mode === "input") return null;
-  const rest = { waypoints: null, distance: null, charge_targets: [], ability };
-  const { leader, to } = path;
-  return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
+  if (mover === null || !byId(view.units, mover)?.models.length) return null;
+  const leader = path?.leader ?? 0;
+  const facing = path?.facing ?? null;
+  return { unit: mover, leader, distance: null, facing, ability };
 }
 
 /** The Unit in Reserves an input Deploys at its Faction Indicator, once it is named. */
@@ -113,7 +113,8 @@ function snapped(options: AbilityPickOptions, draft: Draft): Draft {
     return { ...draft, path: { ...draft.path, to: found.ok.to } };
   }
   const move = moveOf(options.view(), draft);
-  if (move === null || draft.path === null) return draft;
+  // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
+  if (move === null || draft.path === null || standsStill(options.view(), move)) return draft;
   const { to } = judgedEnd(options.engine(), options.view(), move);
   return { ...draft, path: { ...draft.path, to } };
 }
@@ -189,6 +190,10 @@ function createEditing(
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
     options.board.setPointAim(pointAimOf(options, next));
+    const down = downMove(options, next);
+    options.board.setReach(down === null ? reachOf(options, next) : null);
+    options.board.setPlaced(next.placed);
+    options.board.setFollowerAim(down && followerAim(options.view(), down, next.placed));
     showEdges(edgePick(options, next));
     options.stage(stagedOf(next));
   };
@@ -227,6 +232,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
   return {
     ...board,
     ...payments(options, { draft, shownDraft, change }),
+    ...followers(options, draft, change),
     open,
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
     drop() {
@@ -234,6 +240,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       options.board.setDraft(null);
       options.board.setGhosts([]);
       options.board.setPointAim(null);
+      options.board.setReach(null);
+      options.board.setPlaced([]);
+      options.board.setFollowerAim(null);
       showEdges(null);
     },
     ...turns(options, draft, change),
@@ -369,6 +378,28 @@ function payments(
       if (now?.aim !== "unit") return false;
       return now.targets.some((target) => "unit" in target && target.unit === unit);
     },
+  };
+}
+
+/** The Followers of the path aimed, once its Leading Model is down. */
+function followers(
+  options: AbilityPickOptions,
+  draft: () => Draft | null,
+  change: (part: Edit) => void,
+) {
+  return {
+    committed: () => downMove(options, draft()) !== null,
+    autoCoherency(): boolean {
+      const now = draft();
+      const down = downMove(options, now);
+      const found = now && down && cohered(options, down, now.placed);
+      if (!found) return false;
+      // With a Model left no spot the hand placements cannot be sent: they are dropped, and the
+      // engine places the Unit, with its removal warning.
+      change({ placed: found.all ? found.placed : [] });
+      return found.all;
+    },
+    withFollowers: (staged: Staged) => withFollowers(options, draft(), staged),
   };
 }
 
@@ -541,10 +572,18 @@ function boardPicks(
   draft: () => Draft | null,
   change: (part: Edit) => void,
 ) {
+  // With the Leading Model down, a tap is for the Followers, whatever it lands on.
+  const placeNext = (now: Draft, world: Point) => {
+    const down = downMove(options, now);
+    if (down === null) return false;
+    change(tapDown(options, { move: down, placed: now.placed }, world));
+    return true;
+  };
   return {
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
+      if (placeNext(now, world)) return true;
       const named = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
       // A tap on the acting Unit that names nothing is left to back out.
       const own = unit === now.unit && now.mode === "use";
@@ -557,6 +596,7 @@ function boardPicks(
     tapEnd(world: Point): boolean {
       const now = draft();
       if (now === null) return false;
+      if (placeNext(now, world)) return true;
       const to = onMap(options.view(), world);
       const path = now.aim === "path" ? { leader: now.path?.leader ?? 0, to } : null;
       const part = path === null ? spotted(options, now, world) : { path };
@@ -585,6 +625,13 @@ function boardPicks(
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       const now = draft();
       if (now?.aim !== "path" || now.unit !== unit || phase === "cancel") return;
+      const down = downMove(options, now);
+      // Any other Model dragged is a Follower being set.
+      if (down !== null && leading_model !== down.leader) {
+        const aim = { move: down, placed: now.placed, model: leading_model };
+        change({ placed: putFollower(options, aim, to) });
+        return;
+      }
       change({ path: { leader: leading_model, to } });
     },
   };
@@ -618,7 +665,11 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
     const to = onMap(view, world);
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
-    return { path: { leader: model, to: draft.path?.to ?? to } };
+    const { path } = draft;
+    const down = path !== null && !standsStill(view, { unit, leader: path.leader, to: path.to });
+    // Not down, it is only named: its end is where it stands.
+    const stood = byId(view.units, unit)?.models[model]?.position ?? to;
+    return { path: { leader: model, to: down ? path.to : stood } };
   }
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };

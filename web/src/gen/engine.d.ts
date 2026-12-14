@@ -232,6 +232,7 @@ export interface DeployCheck {
   edges: Segment[];
   starts: Segment[];
   radius: number;
+  range: number;
 }
 
 export interface Spot {
@@ -376,6 +377,7 @@ export interface AbilityOption {
   named: number[];
   target_kind: TargetKind | null;
   takes_path: boolean;
+  shaded: boolean;
 }
 
 export interface DeployWay {
@@ -1030,6 +1032,7 @@ export interface Reach {
   leader: number | null;
   distance: number | null;
   facing: number | null;
+  ability: AbilityId | null;
 }
 
 export type AbilityOwner =
@@ -1553,6 +1556,7 @@ export interface EngineExports {
    * the Leading Model's centre may end; cell (column, row) is centred on
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
    * `reach.leader` null marks where any Model of the Unit, leading, may end.
+   * `reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
    */
   moveReach(ptr: number, len: number): number;
   /**

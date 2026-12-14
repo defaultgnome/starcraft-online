@@ -97,7 +97,7 @@ export function createPathStage(options: PathPickOptions) {
     const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
     const any = pick.chosen ? leader : null;
     const moved = pick.committed;
-    showReach(moved ? null : { unit, leader: any, distance: shown, facing });
+    showReach(moved ? null : { unit, leader: any, distance: shown, facing, ability: null });
     options.board.setFollowerAim(moved ? followerAim(options.view(), pick) : null);
   };
   const modelOf = (index: number) => byId(options.view().units, pick?.unit ?? -1)?.models[index];

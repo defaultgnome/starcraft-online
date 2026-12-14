@@ -5,7 +5,7 @@ import { counted } from "../../ui/values";
 import { previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { action_labels, hand_words, problem_words } from "./action-words";
+import { action_labels, hand_words, handRefusal, problem_words } from "./action-words";
 import type { PathPick, PathPickOptions } from "./path-stage";
 import type { PathKind, Staged } from "./staged";
 
@@ -99,7 +99,7 @@ function followersPreview(
   problem: FollowersCheckProblem | null,
 ): Preview {
   if (problem !== null) {
-    const why = `${hand_words[problem]} Move it or use Auto coherency.`;
+    const why = handRefusal(problem);
     return { lines: [...lines, why], ready: false, lost: [], bad: true };
   }
   if (lost.length === 0) return { lines, ready: true, lost };
