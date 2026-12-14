@@ -89,14 +89,20 @@ export function ringLayout(
 
 /** Whether a petal centred here sits inside the board, clear of the turn pill and the card. */
 function fits(spot: ScreenPoint, size: Size): boolean {
+  const { left, right, top, bottom } = petalBounds(size);
+  return spot.x >= left && spot.x <= right && spot.y >= top && spot.y <= bottom;
+}
+
+/** Where a petal's centre may be. */
+function petalBounds(size: Size): Box {
   const margin = petal_px / 2 + edge_px;
-  const top = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
-  return (
-    spot.x >= margin &&
-    spot.x <= size.width - margin &&
-    spot.y >= top + petal_px / 2 &&
-    spot.y <= size.height - dock_bottom_px
-  );
+  const pill = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
+  return {
+    left: margin,
+    right: size.width - margin,
+    top: pill + petal_px / 2,
+    bottom: size.height - dock_bottom_px,
+  };
 }
 
 /** Petals evenly round the circle, else packed closer on the arc that fits; from the top. */
@@ -204,6 +210,7 @@ export type Petal =
   | { kind: "action"; action: ActionKind }
   | { kind: "ability"; source: AbilitySource }
   | { kind: "pass" }
+  | { kind: "coherency" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
 
@@ -219,10 +226,17 @@ export function petalsOf(from: {
   picking: MenuEntry[] | null;
   /** The Unit's info can be opened. */
   info: boolean;
+  /** The armed Action's petal: it stands alone until the Action is done or dropped. */
+  armed: Petal | null;
+  /** Auto coherency can run now. */
+  coherency: boolean;
 }): Petal[] {
   if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
   const petals: Petal[] = [];
-  if (from.acting) {
+  if (from.armed !== null) {
+    petals.push(from.armed);
+    if (from.coherency) petals.push({ kind: "coherency" });
+  } else if (from.acting) {
     for (const action of from.actions) {
       if (action === "ability") {
         petals.push(...from.sources.map((source) => ({ kind: "ability" as const, source })));

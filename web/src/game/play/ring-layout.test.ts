@@ -140,7 +140,10 @@ describe("petalsOf", () => {
     sources: [],
     ending: true,
     info: true,
+    armed: null,
+    coherency: false,
   };
+  const move = { kind: "action", action: "move" } as const;
 
   it("splits Ability into a petal for each place one comes from", () => {
     const petals = petalsOf({
@@ -170,6 +173,23 @@ describe("petalsOf", () => {
     const picking = [entry("Stim"), entry("Cloak")];
     const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking });
     expect(petals.map((petal) => petal.kind)).toEqual(["entry", "entry"]);
+  });
+
+  it("shows only the armed Action and info until it is done", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    expect(petalsOf({ ...from, armed: move })).toEqual([move, { kind: "info" }]);
+    expect(petalsOf({ ...from, armed: move, coherency: true })).toEqual([
+      move,
+      { kind: "coherency" },
+      { kind: "info" },
+    ]);
+  });
+
+  it("shows only the armed ability's source", () => {
+    const armed = { kind: "ability", source: "card" } as const;
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    const sources = ["unit" as const, "card" as const];
+    expect(petalsOf({ ...from, sources, armed })).toEqual([armed, { kind: "info" }]);
   });
 });
 

@@ -226,6 +226,20 @@ const crew: [number, number][] = [
 ];
 
 describe("activation", () => {
+  it("backs out of the Action when the Unit is tapped again, until the leader is down", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    pick(5);
+    expect(play.action()).toBeNull();
+    expect(play.staged()).toBeNull();
+    act(() => play.chooseAction("move"));
+    act(() => play.tap(null, { x: 900, y: 900 }));
+    pick(5);
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
   it("lists the selected Unit's actions only when the decision is yours", () => {
     const mine = setup();
     expect(mine.play.actions()).toEqual([]);

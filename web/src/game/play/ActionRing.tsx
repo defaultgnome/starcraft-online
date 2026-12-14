@@ -9,7 +9,7 @@ import type { IconName } from "../../ui/icons";
 import type { BoardModel } from "../board/board-state";
 import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
 import type { UnitModel } from "../view-model";
-import { action_labels } from "./action-words";
+import { action_labels, isPath } from "./action-words";
 import { AbilityPicker } from "./AbilityPicker";
 import { asksAction, passLabel } from "./decision";
 import { FormationControls } from "./FormationControls";
@@ -65,6 +65,21 @@ export function ActionRing(props: RingProps) {
   );
 }
 
+/** The armed Action's petal; `null` when none is armed. */
+function armedPetal(play: Play): Petal | null {
+  const action = play.action();
+  if (action === null) return null;
+  if (action !== "ability") return { kind: "action", action };
+  const source = play.abilitySource();
+  return source === null ? null : { kind: "ability", source };
+}
+
+/** A path's Leading Model is down, so the others may be placed for you. */
+function canCohere(play: Play): boolean {
+  const action = play.action();
+  return play.formationShown() && play.committed() && action !== null && isPath(action);
+}
+
 /** What the ring shows and where, from the play state and the camera. */
 function ringState(props: RingProps) {
   const model = () => {
@@ -93,6 +108,8 @@ function ringState(props: RingProps) {
       ending: acting() && isUnitTurn(),
       picking: picking(),
       info: model() !== undefined,
+      armed: armedPetal(props.play),
+      coherency: canCohere(props.play),
     }),
   );
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
@@ -125,6 +142,7 @@ function Ring(props: RingProps) {
   const press = (petal: Petal, from: Element) => {
     const found = model();
     if (petal.kind === "info") return found && openUnitInfo(found, from);
+    if (petal.kind === "coherency") return props.play.autoCoherency();
     const target = targetOf(petal);
     if (target !== null) props.play.fire(target);
   };
@@ -193,6 +211,8 @@ function PetalButton(props: {
   let button: HTMLButtonElement | undefined;
   const target = () => targetOf(props.petal);
   const info = () => props.petal.kind === "info";
+  // Info and Auto coherency act at once: they arm nothing.
+  const plain = () => info() || props.petal.kind === "coherency";
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
@@ -202,7 +222,7 @@ function PetalButton(props: {
       return (decision !== null && passLabel(decision)) || "End activation";
     }
     if (petal.kind === "entry") return petal.entry.label;
-    return "Unit info";
+    return petal.kind === "coherency" ? "Auto coherency" : "Unit info";
   };
   const armed = () => {
     const found = target();
@@ -217,6 +237,7 @@ function PetalButton(props: {
     const petal = props.petal;
     if (petal.kind === "action") return action_icons[petal.action];
     if (petal.kind === "ability") return ability_petals[petal.source].icon;
+    if (petal.kind === "coherency") return "models";
     return petal.kind === "pass" ? "check" : "info";
   };
   return (
@@ -226,7 +247,7 @@ function PetalButton(props: {
           ref={button}
           type="button"
           data-petal
-          data-option={info() ? undefined : ""}
+          data-option={plain() ? undefined : ""}
           class={[
             "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full",
             { "is-sel animate-pulse": armed() && !ready() && !waiting(), "is-sel": ready() },
@@ -234,7 +255,7 @@ function PetalButton(props: {
             { "[filter:drop-shadow(0_0_10px_var(--ehi))]": props.petal.kind === "pass" && armed() },
           ]}
           style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
-          aria-pressed={info() ? undefined : armed() ? "true" : "false"}
+          aria-pressed={plain() ? undefined : armed() ? "true" : "false"}
           aria-expanded={info() ? (unitInfoOpenFor(button) ? "true" : "false") : undefined}
           aria-label={label()}
           title={ready() ? `Click again to ${label()}` : label()}
