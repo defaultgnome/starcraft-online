@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { InfoPopover } from "../ui/InfoPopover";
 import { GroupHead } from "./GroupHead";
 import type { CardModel } from "./view-model";
@@ -20,8 +20,13 @@ export interface CardPaying {
 
 /** One line per card: name, status, ⓘ with what it is worth and its abilities. */
 export function CardsView(props: { cards: CardModel[]; pay?: CardPaying }) {
-  // Arm then fire: the card clicked once. A double-click is the two clicks.
-  const [armed, setArmed] = createSignal<number | null>(null);
+  // Arm then fire: the card clicked once. A double-click is the two clicks. The end of a pay
+  // step disarms, so the next one starts with two clicks again.
+  const paying = createMemo(() => props.pay !== undefined);
+  const [armed, setArmed] = createSignal<number | null>(() => {
+    paying();
+    return null;
+  });
   const isPaid = (card: CardModel) =>
     card.index !== null && props.pay?.paid.includes(card.index) === true;
   const offered = (card: CardModel) =>
