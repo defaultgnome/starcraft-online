@@ -26,8 +26,8 @@ export function DecisionPrompt(props: {
       <div
         class={[
           "items-stretch justify-center gap-4 p-2 empty:hidden",
-          // Cards to draft lie two to a row; more rows scroll with the panel.
-          "draft_pick" in props.decision ? "grid grid-cols-2" : "flex flex-wrap",
+          // Cards to draft lie two to a row, one where two would overlap; more rows scroll.
+          "draft_pick" in props.decision ? "grid @min-[30rem]:grid-cols-2" : "flex flex-wrap",
         ]}
       >
         <For each={options()} keyed={false}>
