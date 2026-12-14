@@ -23,7 +23,13 @@ export function DecisionPrompt(props: {
       <p class="t0 text-xl font-semibold">
         {promptTitle(props.decision, props.content, props.view)}
       </p>
-      <div class="flex flex-wrap items-stretch justify-center gap-4 p-2 empty:hidden">
+      <div
+        class={[
+          "items-stretch justify-center gap-4 p-2 empty:hidden",
+          // Cards to draft lie two to a row; more rows scroll with the panel.
+          "draft_pick" in props.decision ? "grid grid-cols-2" : "flex flex-wrap",
+        ]}
+      >
         <For each={options()} keyed={false}>
           {(option, at) => {
             const target = () => ({ kind: "option", option: at }) as const;
