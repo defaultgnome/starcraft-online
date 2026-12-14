@@ -232,6 +232,7 @@ export interface DeployCheck {
   edges: Segment[];
   starts: Segment[];
   radius: number;
+  range: number;
 }
 
 export interface Spot {
