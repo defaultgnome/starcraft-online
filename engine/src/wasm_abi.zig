@@ -131,6 +131,13 @@ pub const PointTargetsInput = struct {
     aim: query.PointAim,
 };
 
+/// `abilityDue`: an ability being aimed, and the discounts it names.
+pub const AbilityDueInput = struct {
+    view: GameView,
+    aim: query.PointAim,
+    discounts: []const @import("command.zig").Discount = &.{},
+};
+
 /// Two Units: `visibleModels` asks what `a` sees of `b`.
 pub const UnitPairInput = struct {
     view: GameView,
@@ -301,6 +308,14 @@ pub const queries = .{
     \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
     \\`WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts
     \\`aim.targets` and that point; an ability that takes several shades only the last.
+    },
+    .{ .name = "abilityTargets", .Input = PointTargetsInput, .run = query.abilityTargets, .doc =
+    \\The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
+    \\out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+    },
+    .{ .name = "abilityDue", .Input = AbilityDueInput, .run = query.abilityDue, .doc =
+    \\What the cards must still pay: JSON `AbilityDueInput` in, `WasmResult<number | null>`
+    \\out; null when the player chooses the amount or the use is refused.
     },
     .{ .name = "freeEdges", .Input = AvailableSupplyInput, .run = query.freeEdges, .doc =
     \\JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table

@@ -1570,6 +1570,16 @@ export interface EngineExports {
    */
   pointTargets(ptr: number, len: number): number;
   /**
+   * The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
+   * out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+   */
+  abilityTargets(ptr: number, len: number): number;
+  /**
+   * What the cards must still pay: JSON `AbilityDueInput` in, `WasmResult<number | null>`
+   * out; null when the player chooses the amount or the use is refused.
+   */
+  abilityDue(ptr: number, len: number): number;
+  /**
    * JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
    * edge that are no Entry Edge and not denied to `player`.
    */

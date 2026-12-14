@@ -343,6 +343,7 @@ describe("card status", () => {
     const shown = { ...view([]), players: [{ cards: states }, { cards: [] }] };
     const [own] = sides(shown as unknown as GameView, null);
     expect(own.cards.map((card) => card.status)).toEqual(["ready", "spent", "ready", "ready"]);
+    expect(own.cards.map((card) => card.index)).toEqual([0, 1, 2, null]);
   });
 });
 

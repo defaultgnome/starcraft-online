@@ -126,6 +126,8 @@ function Table(props: { content: ContentData }) {
       hovered={board.hovered()}
       onHover={board.setHovered}
       onUnit={play.select}
+      paying={play.paying()}
+      onPay={play.pay}
       controls={
         <PlayControls
           play={play}

@@ -65,6 +65,8 @@ function fakeExports(
     checkDeploy: answer,
     deployWays: answer,
     pointTargets: answer,
+    abilityTargets: answer,
+    abilityDue: answer,
     freeEdges: answer,
     casualtyChoices: answer,
     visibleModelsAll: answer,

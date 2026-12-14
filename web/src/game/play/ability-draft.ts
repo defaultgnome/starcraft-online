@@ -80,6 +80,12 @@ export function restingAim({ target_kind, takes_path }: Opening, targets: Target
   return target_kind ?? (takes_path ? "path" : "none");
 }
 
+/** Everything it is aimed at is named: what it costs may now be paid. */
+export function aimed({ target_kind, takes_path, targets, path }: Draft): boolean {
+  if (takes_path && path === null) return false;
+  return target_kind == null || targets.length > 0;
+}
+
 export function draftOf(opening: Opening): Draft {
   return {
     ...opening,
