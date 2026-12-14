@@ -312,6 +312,12 @@ export interface TokenBaseInput {
   kind: TokenKind;
 }
 
+export interface ChargeOptionsInput {
+  view: GameView;
+  unit: number;
+  targets: number[];
+}
+
 export interface ValidTargetsInput {
   view: GameView;
   unit: number;
@@ -1601,8 +1607,8 @@ export interface EngineExports {
    */
   tokenBase(ptr: number, len: number): number;
   /**
-   * JSON `UnitInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a Charge may
-   * name, with the roll each Model needs to lead into them.
+   * JSON `ChargeOptionsInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a
+   * Charge may name, with the roll each Model needs to lead into each and the chosen ones.
    */
   chargeOptions(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */

@@ -122,8 +122,8 @@ export interface Engine {
     centre: Point | null,
     attack: CommandAttack | null,
   ): EngineResult<BlastCover>;
-  /** The enemy Units a Charge may name. */
-  chargeOptions(view: GameView, unit: number): EngineResult<ChargeOption[]>;
+  /** The enemy Units a Charge may name, and the roll each takes on top of `targets`. */
+  chargeOptions(view: GameView, unit: number, targets: number[]): EngineResult<ChargeOption[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
   /** Whether a move of the Leading Model is legal, as its Action judges it, and its path. */
@@ -224,7 +224,7 @@ export function engineFrom(exports: EngineExports): Engine {
     unitWeapons: (view, unit) => ask("unitWeapons", view, { unit }),
     validTargets: (view, unit, weapon) => ask("validTargets", view, { unit, weapon }),
     blastCover: (view, centre, attack) => ask("blastCover", view, { centre, attack }),
-    chargeOptions: (view, unit) => ask("chargeOptions", view, { unit }),
+    chargeOptions: (view, unit, targets) => ask("chargeOptions", view, { unit, targets }),
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
     previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),

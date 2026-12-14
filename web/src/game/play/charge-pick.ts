@@ -27,7 +27,7 @@ interface Pick {
 export function createChargePick(options: ChargePickOptions) {
   const held = createHeld<Pick>();
   const update = (pick: Pick) => {
-    const next = pick.manual ? pick : { ...pick, leader: bestLeader(pick) };
+    const next = led(asked(options, pick));
     held.set(next);
     const { unit, leader, targets } = next;
     options.stage(targets.length === 0 ? null : { kind: "declare_charge", unit, leader, targets });
@@ -83,37 +83,37 @@ export function createChargePick(options: ChargePickOptions) {
 
 function startOf(options: ChargePickOptions, unit: number): Pick {
   const pick = { unit, candidates: [], targets: [], leader: 0, manual: false, failure: null };
-  const found = options.engine()?.chargeOptions(options.view(), unit);
+  return asked(options, pick);
+}
+
+/** `pick` with the engine's rolls for the targets chosen so far. */
+function asked(options: ChargePickOptions, pick: Pick): Pick {
+  const found = options.engine()?.chargeOptions(options.view(), pick.unit, pick.targets);
   if (found === undefined) return pick;
-  if ("failure" in found) return { ...pick, failure: found.failure };
-  return { ...pick, candidates: found.ok };
+  if ("failure" in found) return { ...pick, candidates: [], failure: found.failure };
+  return { ...pick, candidates: found.ok, failure: null };
 }
 
-/** What a Model needs to lead into `target`; null when no roll is enough. */
-const needOf = (pick: Pick, target: number, model: number): number | null =>
-  pick.candidates.find((option) => option.unit === target)?.needs[model] ?? null;
+/** Unless tapped by hand, the leader of the chosen targets is the best one for them. */
+function led(pick: Pick): Pick {
+  const [first] = pick.targets;
+  const option = pick.candidates.find((candidate) => candidate.unit === first);
+  return option === undefined ? pick : { ...pick, leader: leaderFor(pick, option) };
+}
 
+/** Who would lead with `option` chosen: the lowest roll, lowest index on ties. */
+function leaderFor(pick: Pick, option: ChargeOption): number {
+  if (pick.manual) return pick.leader;
+  const rolls = option.needs.map((need) => need ?? Number.POSITIVE_INFINITY);
+  const lowest = Math.min(...rolls);
+  return Number.isFinite(lowest) ? rolls.indexOf(lowest) : pick.leader;
+}
+
+/** What `target` takes, chosen or added to the chosen: "—" when no roll is enough. */
 function needText(pick: Pick, target: number): string {
-  const need = needOf(pick, target, pick.leader);
+  const option = pick.candidates.find((candidate) => candidate.unit === target);
+  const need = option?.needs[leaderFor(pick, option)] ?? null;
   return need === null ? "—" : `${need}+`;
-}
-
-/**
- * The Model whose hardest chosen target needs the lowest roll, lowest index on ties.
- * ponytail: targets are judged one at a time, so of a multi-Charge it may name a Model with no
- * one end Engaging all; the engine refuses that declaration and the player taps another.
- */
-function bestLeader(pick: Pick): number {
-  const models = pick.candidates[0]?.needs.length ?? 0;
-  const out_of_reach = 7;
-  let best = pick.leader;
-  let best_need = Number.POSITIVE_INFINITY;
-  for (let model = 0; model < models && pick.targets.length > 0; model++) {
-    const needs = pick.targets.map((target) => needOf(pick, target, model) ?? out_of_reach);
-    const need = Math.max(...needs);
-    if (need < best_need) [best, best_need] = [model, need];
-  }
-  return best;
 }
 
 function labelOf(options: ChargePickOptions, pick: Pick, target: number): string {

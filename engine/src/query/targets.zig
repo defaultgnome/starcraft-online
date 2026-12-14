@@ -27,7 +27,8 @@ pub const TargetOption = targeting.TargetOption;
 pub const ChargeOption = struct {
     unit: ids.UnitId,
     /// By Model of the charger: the die face (1..6) the Charge Roll's highest die must reach,
-    /// Speed and bonus counted; null when even a 6 falls short.
+    /// Speed and bonus counted, to end Engaged with the targets already chosen and this one;
+    /// null when even a 6 falls short.
     needs: []const ?u4,
 };
 
@@ -147,13 +148,20 @@ pub fn chargeTargets(
     return found.items;
 }
 
-/// `chargeTargets`, each with what it takes every Model of `unit` to lead into it.
+/// `chargeTargets`, each with what it takes every Model of `unit` to lead into it and all of
+/// `chosen`, in the order the declaration would name them. `chosen` are targets of the list,
+/// each once.
 pub fn chargeOptions(
     arena: Allocator,
     view: *const GameView,
     unit_id: ids.UnitId,
+    chosen: []const ids.UnitId,
 ) scene.Error![]const ChargeOption {
     const targets = try chargeTargets(arena, view, unit_id);
+    for (chosen, 0..) |id, at| {
+        if (std.mem.findScalar(ids.UnitId, targets, id) == null) return error.UnknownUnit;
+        if (std.mem.findScalar(ids.UnitId, chosen[0..at], id) != null) return error.UnknownUnit;
+    }
     if (targets.len == 0) return &.{};
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
@@ -167,33 +175,40 @@ pub fn chargeOptions(
         option.* = .{ .unit = target, .needs = needs[at * unit.models.len ..][0..unit.models.len] };
     }
     const crushing = try crushingBoardOf(&reader, board, unit_id);
+    const named = try arena.alloc([]const ids.UnitId, targets.len);
+    for (named, targets) |*list, target| {
+        list.* = if (std.mem.findScalar(ids.UnitId, chosen, target) != null)
+            chosen
+        else
+            try std.mem.concat(arena, ids.UnitId, &.{ chosen, &.{target} });
+    }
     // ponytail: up to 4 path searches per Model per target; share one reach field per leader if
     // it gets slow.
     for (0..unit.models.len) |leader| {
         const charger = try Charger.init(&reader, crushing, unit, @intCast(leader));
-        for (targets, 0..) |target, at| {
-            needs[at * unit.models.len + leader] = try lowestFace(&charger, target, speed, bonus);
+        for (named, 0..) |list, at| {
+            needs[at * unit.models.len + leader] = try lowestFace(&charger, list, speed, bonus);
         }
     }
     try scratch.check();
     return found;
 }
 
-/// The lowest die face with which `charger` ends Engaged with `target`; null when a 6 does not.
+/// The lowest die face with which `charger` ends Engaged with `targets`; null when a 6 does not.
 /// A further Charge reaches all a shorter one does, so the faces are searched by halving.
 fn lowestFace(
     charger: *const Charger,
-    target: ids.UnitId,
+    targets: []const ids.UnitId,
     speed: u8,
     bonus: u8,
 ) Allocator.Error!?u4 {
     const six = chargeDistance(speed, charge_roll_max_inches +| bonus);
-    if (!try charger.leads(target, six)) return null;
+    if (!try charger.leads(targets, six)) return null;
     var low: u4 = 1;
     var high: u4 = charge_roll_max_inches;
     while (low < high) {
         const face = (low + high) / 2;
-        if (try charger.leads(target, chargeDistance(speed, face +| bonus))) {
+        if (try charger.leads(targets, chargeDistance(speed, face +| bonus))) {
             high = face;
         } else {
             low = face + 1;
@@ -213,7 +228,7 @@ fn chargeable(
     const crushing = try crushingBoardOf(reader, board, unit.id);
     for (0..unit.models.len) |leader| {
         const charger = try Charger.init(reader, crushing, unit, @intCast(leader));
-        if (try charger.leads(target, distance)) return true;
+        if (try charger.leads(&.{target}, distance)) return true;
     }
     return false;
 }
@@ -250,14 +265,14 @@ const Charger = struct {
         };
     }
 
-    /// Whether a Charge of `distance` ends Engaged with `target`. A search too complex to
-    /// finish says yes.
+    /// Whether a Charge of `distance` ends Engaged with every one of `targets`, heading for
+    /// the first as `declare_charge` does. A search too complex to finish says yes.
     fn leads(
         charger: *const Charger,
-        target: ids.UnitId,
+        targets: []const ids.UnitId,
         distance: u32,
     ) Allocator.Error!bool {
-        const aimed = charger.reader.view.findUnit(target).?.models;
+        const aimed = charger.reader.view.findUnit(targets[0]).?.models;
         var prefer = aimed[0].position;
         for (aimed[1..]) |model| {
             const squared = geometry.int_math.distanceSquared(charger.start, model.position);
@@ -265,7 +280,6 @@ const Charger = struct {
                 prefer = model.position;
             }
         }
-        const targets: []const ids.UnitId = &.{target};
         const found = geometry.charge_end.findChargeEnd(
             charger.reader.arena,
             &charger.obstacles,
