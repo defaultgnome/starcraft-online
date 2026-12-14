@@ -41,6 +41,9 @@ pub const UnitWeapon = struct {
     upgrade: ?data.UpgradeId,
     /// How many Models carry it: 0 for a weapon an Upgrade replaced.
     models: u8,
+    /// May be picked now: SIEGE MODE allows it and, for an Assault weapon, a Model has yet
+    /// to fire it.
+    usable: bool,
 };
 
 /// The Unit's weapons by slot index, which is what `Command.Attack.weapon` names.
@@ -53,10 +56,13 @@ pub fn unitWeapons(
     const carried = loadout.ofUnit(view.rules_version, unit);
     const found = try arena.alloc(UnitWeapon, carried.count);
     for (carried.slots(), found) |*slot, *listed| {
+        const fired = slot.weapon.phase == .assault and
+            targeting.unfiredModels(unit, &carried, slot) == 0;
         listed.* = .{
             .weapon = slot.weapon.id,
             .upgrade = slot.upgrade,
             .models = @popCount(slot.carriers),
+            .usable = carried.usableNow(slot) and !fired,
         };
     }
     return found;
