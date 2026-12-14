@@ -1,4 +1,5 @@
-//! A finished game, to watch again: the view it began with and each command's events.
+//! A finished game, to watch again: the view it began with and each command's events, re-run
+//! from its commands and seed.
 
 const std = @import("std");
 const api = @import("api");
@@ -16,15 +17,22 @@ pub fn replayOf(store: *Store, arena: Allocator, game_id: api.GameId) !?envelope
     const exported = try games.exportFinished(store, arena, game_id) orelse return null;
     // This game's own Setup and seed, as `Room.load` uses; the seed stays here.
     const stored = try games.loadForRoom(store, arena, game_id) orelse return null;
-    const state = try game_setup.open(arena, arena, game_id, stored);
+    // Opened twice: `step` changes its State in place, and the start must not change with it.
+    const start = try game_setup.open(arena, arena, game_id, stored);
+    var state = try game_setup.open(arena, arena, game_id, stored);
+    var scratch: std.heap.ArenaAllocator = .init(arena);
     var steps: std.ArrayList([]const engine.Event) = .empty;
+    // ponytail: the State's garbage stays in the request arena; compact like
+    // `Room.compactWhenLarge` if long replays get heavy.
     for (exported.commands) |row| {
         // A room entry (flag, play-on, save, clock) changes no view.
-        if (row.user_id == null) continue;
-        const events = std.json.parseFromSliceLeaky(
-            []const engine.Event,
+        const user_id = row.user_id orelse continue;
+        const seat = std.mem.findScalar(api.UserId, &stored.players, user_id) orelse
+            return error.Corrupt;
+        const asked = std.json.parseFromSliceLeaky(
+            engine.Command,
             arena,
-            row.events_json,
+            row.command_json,
             .{},
         ) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -32,8 +40,15 @@ pub fn replayOf(store: *Store, arena: Allocator, game_id: api.GameId) !?envelope
             log.warn(what, .{ game_id, row.seq, err });
             return error.Corrupt;
         };
-        try steps.append(arena, events);
+        const stepped = try engine.step(arena, &scratch, &state, @intCast(seat), asked);
+        switch (stepped) {
+            .accepted => |events| try steps.append(arena, events),
+            .rejected => {
+                log.warn("game {d}: row {d} of its log no longer replays", .{ game_id, row.seq });
+                return error.Corrupt;
+            },
+        }
     }
     // Not redacted: a finished game hides nothing (ADR-0012).
-    return .{ .start = state.public, .steps = steps.items };
+    return .{ .start = start.public, .steps = steps.items };
 }

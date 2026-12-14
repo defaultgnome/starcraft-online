@@ -779,7 +779,7 @@ Ranked games count for rating and achievements.
 _Avoid_: competitive
 
 **Replay**:
-A finished game replayed from its events by the current wasm `apply`; available for 7 days after the game ends.
+A finished game re-run from its commands and seed, shown with the current wasm `apply`; available for 7 days after the game ends.
 _Avoid_: recording
 
 **Builder Step**:

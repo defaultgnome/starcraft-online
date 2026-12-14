@@ -306,7 +306,6 @@ export interface GameExportCommand {
   user_id: number | null;
   ts_s: number;
   command_json: string;
-  events_json: string;
 }
 
 export interface GameInfoPlayer {

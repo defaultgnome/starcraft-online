@@ -30,3 +30,4 @@ How it works:
   The view holds the Decisions, so the State hash of a game waiting on one of these changes. A client still running the old wasm shows a desync and refetches state: reload after deploy.
 - Pre-release exception, again (#85): SIEGE MODE now bars Move, Disengage, Run and Charge under `2026.12.0` (R-202). A stored game whose log moved, ran or charged a sieged Unit no longer rebuilds; reset the database.
 - Pre-release exception, again (#86): R-034 and the shipped map data changed under `2026.12.0` (access points moved to ramps). Stored games keep the map they started with, and a platform there keeps its own access points.
+- Pre-release exception (#86): stored events were dropped and replays are re-run from commands ([ADR-0034](0034-game-logs-keep-orders-only.md)), so a rules change can break a replay under a week old.
