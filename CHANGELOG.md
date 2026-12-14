@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.5.0](https://github.com/defaultgnome/starcraft-online/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* choose an ability's targets before paying, and pay from the Cards tab ([8f6fd92](https://github.com/defaultgnome/starcraft-online/commit/8f6fd929d0c9f65d6aa2d3ee2f76615930fcf624))
+* close ranks before a close combat attack ([4e84067](https://github.com/defaultgnome/starcraft-online/commit/4e84067f60cd419da2ff77afe3b87bb13c1b1d2e))
+* delete replays a week after a game ends, keeping the final score ([4f7bcb0](https://github.com/defaultgnome/starcraft-online/commit/4f7bcb00bc64a99c6dc26db84c24fedc9c40008e))
+* download a match from its replay ([8f02142](https://github.com/defaultgnome/starcraft-online/commit/8f02142cee2409925defaa5d5931e23ea20f4afb))
+* end an activation from the unit's action ring ([aaf2fea](https://github.com/defaultgnome/starcraft-online/commit/aaf2fea904f27c32d93c61e8f363b70a941714a1))
+* highlight the units an ability can target ([0cbf3e1](https://github.com/defaultgnome/starcraft-online/commit/0cbf3e10e46e1efd527198472168624e6346a48d))
+* keep only players' orders for replays ([d20c1c3](https://github.com/defaultgnome/starcraft-online/commit/d20c1c3e18e946ca8e1a3922d37c58cc659b4a9f))
+* lay draft cards out two to a row ([55cf32d](https://github.com/defaultgnome/starcraft-online/commit/55cf32d5b8b603810d1ee86dd4b2bf708b05f716))
+* lock map zoom and preview all deployment zones in the map editor ([0830224](https://github.com/defaultgnome/starcraft-online/commit/08302241a87f354e3aea24ddd1d68a2154cdc7ca))
+* pick casualties on the board and confirm them above the unit ([ac677ce](https://github.com/defaultgnome/starcraft-online/commit/ac677ce5bb0b7cade283aa9b5a290498a442bca5))
+* place the rest of the unit by hand after an ability moves it ([6295ade](https://github.com/defaultgnome/starcraft-online/commit/6295adeb14130de5691f5bdf755820d851743ca8))
+* put access points on ramps only, in the map editor and both maps ([2de4edd](https://github.com/defaultgnome/starcraft-online/commit/2de4edd8219d019c04793836a04eaec51947d466))
+* remove saving, resuming and playing on after time runs out ([7ee95bd](https://github.com/defaultgnome/starcraft-online/commit/7ee95bd4c8c1f1ed1099a6e880093ff12d4c5dc2))
+* remove the closed lists option so army lists are always open ([d13edd0](https://github.com/defaultgnome/starcraft-online/commit/d13edd0da5f3447e14f392b841a87234cb36123e))
+* show Mission Marker Colour as its outline and its controller as the fill ([fc3d337](https://github.com/defaultgnome/starcraft-online/commit/fc3d3379947e6d04b0c92434392a29c9b2520ac9))
+* show only the chosen action in the ring until it is done ([83800c6](https://github.com/defaultgnome/starcraft-online/commit/83800c6ffa33f3a5a27c4e73126f4be2cff06741))
+* show the range of a deploy that sets a unit down ([09575eb](https://github.com/defaultgnome/starcraft-online/commit/09575eb92f1506826ab37675460b97b9b43c7f5c))
+* show the roll a charge needs and the dice an attack rolls above each target ([79e927d](https://github.com/defaultgnome/starcraft-online/commit/79e927d5609cc61abd5ae935feda737c6fa9685f))
+* show the whole base of the leading model in the movement preview ([e64cf6f](https://github.com/defaultgnome/starcraft-online/commit/e64cf6ffa16997947c57647255f53f082473dfcf))
+* show where an ability can move or place a unit ([d5ae17e](https://github.com/defaultgnome/starcraft-online/commit/d5ae17ef6daa7c848fddb08d8210c12699ae9dd7))
+* snap a deploy aimed out of range back to the nearest spot in range ([ec8904a](https://github.com/defaultgnome/starcraft-online/commit/ec8904a7b24a3ee48a3ac204f4172c06e7e16518))
+
+
+### Bug Fixes
+
+* draw overlapping Zones of Influence as one layer ([25f8c3b](https://github.com/defaultgnome/starcraft-online/commit/25f8c3b547cbe1130ef6f9a50f06ee73f690a507))
+* lead a charge with the model that needs the lowest roll ([dc23c76](https://github.com/defaultgnome/starcraft-online/commit/dc23c762c4e700218ef7952c395a93a20003a432))
+* no Colour is pre-selected when choosing yours ([240a2a5](https://github.com/defaultgnome/starcraft-online/commit/240a2a5a8c09853721797d78a8a740c082ea1230))
+* offer only the orders a unit can take, and keep sieged units in place ([6c8dabd](https://github.com/defaultgnome/starcraft-online/commit/6c8dabd200c111c6479d97005c3e39747a5e5214))
+* offer only the weapons a Unit can fire now ([3aa36fa](https://github.com/defaultgnome/starcraft-online/commit/3aa36fa658bc43512753ce91e889023300952536))
+* shade only the spots where a model can keep coherency, not high ground it cannot link to ([07d914f](https://github.com/defaultgnome/starcraft-online/commit/07d914f8c42b251d9593818c59e152fa06c56ee9))
+
 ## [0.4.0](https://github.com/defaultgnome/starcraft-online/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 
