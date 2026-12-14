@@ -314,6 +314,8 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
     if (path.leader >= found.models.len) return .end_illegal;
     // Only a Deploy comes in from somewhere.
     if (path.via != .entry_edge) return .not_eligible_now;
+    // Part 11, SIEGE MODE: no Move, Disengage or Run. R-202: an ability's Move included.
+    if (found.statuses.siege_mode) return .not_eligible_now;
     return pointsProblem(exec, path);
 }
 

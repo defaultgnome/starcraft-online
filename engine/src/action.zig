@@ -32,7 +32,8 @@ pub fn actionsInPhase(phase: Phase) []const ActionKind {
 
 /// The Actions of the Phase a Unit may take, a Mission's aside: in the Movement Phase a Unit in
 /// Reserves only Deploys and no other Unit does, and a Disengage takes Ranged Attack and Charge
-/// for the Round (rules 8.5.4). What `legalActions` offers and the command refuses.
+/// for the Round (rules 8.5.4). The command refuses any other; `legalActions` also leaves out what
+/// this Unit cannot do now.
 pub fn unitActionsInPhase(
     phase: Phase,
     deployed: bool,
