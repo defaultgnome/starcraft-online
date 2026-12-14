@@ -9,7 +9,7 @@ export interface WeaponChoice {
   name: string;
 }
 
-/** The carried weapons of one Phase. */
+/** The carried weapons of one Phase that may be picked now. */
 export function weaponsFor(
   content: ContentData,
   profile: string,
@@ -17,9 +17,9 @@ export function weaponsFor(
   phase: WeaponPhase,
 ): WeaponChoice[] {
   const known = weaponsOf(content, profile);
-  return slots.flatMap(({ weapon, models }, slot) => {
+  return slots.flatMap(({ weapon, models, usable }, slot) => {
     const found = byId(known, weapon);
-    if (models === 0 || found?.phase !== phase) return [];
+    if (models === 0 || !usable || found?.phase !== phase) return [];
     return [{ slot, name: found.name }];
   });
 }

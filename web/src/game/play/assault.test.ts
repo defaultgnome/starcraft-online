@@ -59,7 +59,7 @@ const content = {
   ],
 } as unknown as ContentData;
 
-const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models });
+const slot = (weapon: string, models = 2) => ({ weapon, upgrade: null, models, usable: true });
 
 /** What the engine answers wrongly, or refuses. */
 interface Broken {
