@@ -349,6 +349,7 @@ export interface UnitWeapon {
   weapon: WeaponId;
   upgrade: UpgradeId | null;
   models: number;
+  usable: boolean;
 }
 
 export interface EligibleReactionsInput {

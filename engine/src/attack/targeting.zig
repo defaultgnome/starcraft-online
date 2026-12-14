@@ -316,7 +316,7 @@ fn weaponRefusal(
 
 /// The Models that may still fire `slot`: a profile fires one Batch, and a Model fires one
 /// weapon without SIDEARM (R-082).
-fn unfiredModels(
+pub fn unfiredModels(
     unit: *const Unit,
     carried: *const loadout.Loadout,
     slot: *const loadout.WeaponSlot,
