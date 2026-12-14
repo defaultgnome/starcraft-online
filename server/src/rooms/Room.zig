@@ -63,7 +63,7 @@ pub const Outcome = union(enum) {
 };
 
 /// The only way a room comes to exist: the stored Setup, then every row of the log again.
-/// `error.RebuildMismatch`: a row no longer does what it did. `error.ReplayPurged`: the log is
+/// `error.RebuildMismatch`: a row is now refused. `error.ReplayPurged`: the log is
 /// deleted, and the Setup alone would pass for the game.
 pub fn load(
     gpa: Allocator,
@@ -167,7 +167,6 @@ pub fn command(
         .user_id = user_id,
         .ts_s = now_s,
         .command_json = try std.json.Stringify.valueAlloc(arena, asked, .{}),
-        .events_json = try std.json.Stringify.valueAlloc(arena, events, .{}),
     };
     try room.append(row, room.endingOf(events, now_s));
     room.clock.advance(now_s);
@@ -323,7 +322,7 @@ fn takeOver(room: *Room, temporary: Allocator, stored: games.StoredGame) !void {
     room.clock.run(room.toAct());
 }
 
-/// One stored row, with the same effect it had when written.
+/// One stored row, run again. Only a command the engine now refuses is a mismatch.
 fn replay(room: *Room, row: game_log.Row) !void {
     var temporary: std.heap.ArenaAllocator = .init(room.gpa);
     defer temporary.deinit();
@@ -358,8 +357,6 @@ fn replay(room: *Room, row: game_log.Row) !void {
         asked,
     );
     if (stepped != .accepted) return room.mismatch(row.seq);
-    const events_json = try std.json.Stringify.valueAlloc(arena, stepped.accepted, .{});
-    if (!std.mem.eql(u8, events_json, row.events_json)) return room.mismatch(row.seq);
     room.next_seq += 1;
     room.follow(stepped.accepted, row.ts_s);
 }
@@ -424,7 +421,6 @@ fn writeEntry(room: *Room, now_s: u32, entry: RoomEntry, ending: ?games.Outcome)
         .user_id = null,
         .ts_s = now_s,
         .command_json = writer.buffered(),
-        .events_json = "[]",
     }, ending);
     room.clock.advance(now_s);
     room.apply(entry, now_s);
