@@ -237,10 +237,21 @@ export function createAbilityPick(options: AbilityPickOptions) {
       return found !== undefined && "ok" in found ? found.ok : null;
     },
     marked(): number[] {
-      const targets = shownDraft()?.targets ?? [];
-      return targets.flatMap((target) => ("unit" in target ? [target.unit] : []));
+      const now = shownDraft();
+      if (now === null) return [];
+      const named = now.targets.flatMap((target) => ("unit" in target ? [target.unit] : []));
+      return [...new Set([...named, ...targetable(options, now)])];
     },
   };
+}
+
+/** The Units the engine would take as the next target. */
+function targetable(options: AbilityPickOptions, draft: Draft): number[] {
+  const { aim, mode, unit, owner, ability, option, targets, facings } = draft;
+  if (aim !== "unit" || mode !== "use" || unit === null) return [];
+  const asked = { unit, owner, ability, option, targets, facings };
+  const found = options.engine()?.abilityTargets(options.view(), asked);
+  return found !== undefined && "ok" in found ? found.ok : [];
 }
 
 /**

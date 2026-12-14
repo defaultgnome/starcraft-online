@@ -142,3 +142,24 @@ test "Crushing Grip: refused for a friendly Unit" {
     });
     try expectEqual(.target_illegal, refused);
 }
+
+test "abilityTargets: Crushing Grip lists the enemy in range, and no one else" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(1000, 1000)} });
+    const near = try s.put(1, .marine, .{ .at = &.{at(1800, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3500, 1000)} });
+    _ = try s.put(0, .roach, .{ .at = &.{at(1000, 1500)} });
+    try beginKitTurn(&s, .movement, .roach_warren);
+    var aim: engine.query.PointAim = .{
+        .unit = kerrigan,
+        .owner = .{ .unit = kerrigan },
+        .ability = .crushing_grip,
+    };
+    const found = try engine.query.abilityTargets(s.arena.allocator(), s.view(), aim);
+    try std.testing.expectEqualSlices(engine.UnitId, &.{near}, found);
+    // Not aimed at a Unit.
+    aim.ability = .leaping_strike;
+    const none = try engine.query.abilityTargets(s.arena.allocator(), s.view(), aim);
+    try expectEqual(0, none.len);
+}

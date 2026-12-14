@@ -20,6 +20,7 @@ import type {
   ListTotalsInput,
   Measure,
   DeployCheck,
+  Discount,
   DeployVia,
   DeployWay,
   Move,
@@ -165,6 +166,10 @@ export interface Engine {
    * accepts `aim.targets` and that point.
    */
   pointTargets(view: GameView, aim: PointAim): EngineResult<Shading>;
+  /** The Units an ability may target next, after `aim.targets`. */
+  abilityTargets(view: GameView, aim: PointAim): EngineResult<number[]>;
+  /** What the cards must still pay for it; null when the player chooses, or it is refused. */
+  abilityDue(view: GameView, aim: PointAim, discounts: Discount[]): EngineResult<number | null>;
   /** The stretches of table edge that are no Entry Edge and not denied to `player`. */
   freeEdges(view: GameView, player: number): EngineResult<FreeEdge[]>;
   /** Under a casualties Decision: `picked` with what it forces, and what may be picked next. */
@@ -234,6 +239,8 @@ export function engineFrom(exports: EngineExports): Engine {
     checkDeploy: (view, unit, to, via, facing = null) =>
       ask("checkDeploy", view, { unit, to, via, facing }),
     pointTargets: (view, aim) => ask("pointTargets", view, { aim }),
+    abilityTargets: (view, aim) => ask("abilityTargets", view, { aim }),
+    abilityDue: (view, aim, discounts) => ask("abilityDue", view, { aim, discounts }),
     freeEdges: (view, player) => ask("freeEdges", view, { player }),
     casualtyChoices: (view, picked) => ask("casualtyChoices", view, { picked }),
     deployWays: (view, unit) => ask("deployWays", view, { unit }),
