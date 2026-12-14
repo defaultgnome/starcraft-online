@@ -475,7 +475,7 @@ fn exportCommands(
     game_id: api.GameId,
 ) ![]const api.GameExportCommand {
     const statement = try store.db.prepare(
-        \\SELECT seq, user_id, ts, command_json, events_json FROM game_commands
+        \\SELECT seq, user_id, ts, command_json FROM game_commands
         \\WHERE game_id = ?1 ORDER BY seq
     );
     defer statement.deinit();
@@ -487,7 +487,6 @@ fn exportCommands(
             .user_id = try statement.columnOptionalInt(api.UserId, 1),
             .ts_s = try statement.columnInt(u32, 2),
             .command_json = try statement.columnText(arena, 3),
-            .events_json = try statement.columnText(arena, 4),
         });
     }
     return commands.items;

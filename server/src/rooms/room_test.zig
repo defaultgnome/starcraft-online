@@ -178,7 +178,7 @@ test "a stored game goes through a room, and its rebuild agrees" {
     try expectEqual(players[1].victory_points, try second.columnInt(u32, 0));
 }
 
-test "a log whose events are not what its commands give does not rebuild" {
+test "a log whose command is refused does not rebuild" {
     std.testing.log_level = .err;
     defer std.testing.log_level = .warn;
     var fixture: Fixture = undefined;
@@ -187,7 +187,9 @@ test "a log whose events are not what its commands give does not rebuild" {
     const room = try fixture.load(100);
     defer room.destroy();
     try expect(try fixture.play(room, 101, 0) == .accepted);
-    try fixture.store.db.exec("UPDATE game_commands SET events_json = '[]'");
+    try fixture.store.db.exec(
+        \\UPDATE game_commands SET command_json = '{"hold":{"unit":1}}'
+    );
     try std.testing.expectError(error.RebuildMismatch, fixture.load(102));
 }
 
@@ -232,6 +234,14 @@ test "a finished game replays from its first Decision to its final view" {
     // Still live.
     try expectEqual(null, try replayOf(&fixture.store, arena, 1));
     try expect(try fixture.send(room, 102, 1, .concede) == .accepted);
+    // What an older log stored as events is never read.
+    try fixture.store.db.exec("UPDATE game_commands SET events_json = 'x'");
+    const rebuilt = try fixture.load(103);
+    defer rebuilt.destroy();
+    try expectEqualStrings(
+        try room.hashFor(arena, null),
+        try rebuilt.hashFor(arena, null),
+    );
 
     const found = (try replayOf(&fixture.store, arena, 1)).?;
     try expectEqual(try fixture.rows(), found.steps.len);
@@ -255,7 +265,9 @@ test "a replay of a log that no longer parses is corrupt" {
     const room = try fixture.load(100);
     defer room.destroy();
     try expect(try fixture.send(room, 101, 1, .concede) == .accepted);
-    try fixture.store.db.exec("UPDATE game_commands SET events_json = 'x'");
+    try fixture.store.db.exec(
+        "UPDATE game_commands SET command_json = 'x' WHERE user_id IS NOT NULL",
+    );
     const arena = fixture.arena.allocator();
     try expectError(error.Corrupt, replayOf(&fixture.store, arena, 1));
 }
