@@ -18,7 +18,7 @@ import {
   ungroupPieces,
 } from "./ops";
 import { type EditorState, piece_props_default } from "./state";
-import { must, piece, rect, seedState, stateWith } from "./test-helpers";
+import { must, piece, rampState, rect, seedState, stateWith } from "./test-helpers";
 
 const wall = piece_props_default;
 
@@ -258,24 +258,34 @@ describe("setPieceProps", () => {
 
 describe("access points", () => {
   it("adds one on an edge and refuses off-edge ones and a fifth", () => {
-    const state = seedState();
-    const on_top = { a: { x: 700, y: 600 }, b: { x: 900, y: 600 } };
-    const added = must(
-      addAccessPoint(state, 0, { a: { x: 2400, y: 1600 }, b: { x: 2400, y: 1800 } }),
-    );
-    expect(added.state.pieces[0]?.access_points).toHaveLength(1);
-    expect(addAccessPoint(state, 1, { a: { x: 5, y: 5 }, b: { x: 6, y: 6 } }).ok).toBe(false);
+    const state = rampState();
+    expect(addAccessPoint(state, 3, { a: { x: 5, y: 5 }, b: { x: 6, y: 6 } }).ok).toBe(false);
+    const along_top = (k: number) => ({
+      a: { x: 300 + k * 80, y: 900 },
+      b: { x: 360 + k * 80, y: 900 },
+    });
     let current = state;
     for (let k = 0; k < 3; k += 1) {
-      current = must(
-        addAccessPoint(current, 1, {
-          a: { x: 700 + k * 200, y: 600 },
-          b: { x: 800 + k * 200, y: 600 },
-        }),
-      ).state;
+      current = must(addAccessPoint(current, 3, along_top(k))).state;
     }
-    expect(current.pieces[1]?.access_points).toHaveLength(4);
-    expect(addAccessPoint(current, 1, on_top).ok).toBe(false);
+    expect(current.pieces[3]?.access_points).toHaveLength(4);
+    expect(addAccessPoint(current, 3, along_top(3)).ok).toBe(false);
+  });
+
+  it("refuses a platform and a wall", () => {
+    const on_top = { a: { x: 700, y: 600 }, b: { x: 900, y: 600 } };
+    const refused = { ok: false, reason: "Access points go on ramps" };
+    expect(addAccessPoint(rampState(), 1, on_top)).toEqual(refused);
+    const on_wall = { a: { x: 2400, y: 1600 }, b: { x: 2400, y: 1800 } };
+    expect(addAccessPoint(rampState(), 0, on_wall)).toEqual(refused);
+  });
+
+  it("go when a ramp becomes something else, and stay on a legacy platform otherwise", () => {
+    const flat = must(setPieceProps(rampState(), [3], { kind: "platform" }));
+    expect(flat.state.pieces[3]?.access_points).toEqual([]);
+    const resized = must(setPieceProps(rampState(), [1, 3], { size: 1 }));
+    expect(resized.state.pieces[1]?.access_points).toHaveLength(1);
+    expect(resized.state.pieces[3]?.access_points).toHaveLength(1);
   });
 
   it("removes one by index", () => {

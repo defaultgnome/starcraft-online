@@ -199,11 +199,11 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
       size: u8,
       kind: enum { wall, platform, ramp, grass },
       on: ?TerrainId = null,                  // stacked: Effective Size += parent's
-      access_points: []const Segment = &.{},  // where elevation changes
+      access_points: []const Segment = &.{},  // on a ramp: where elevation changes
       art: ?Art = null,                       // drawing only
   };
   ```
-  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform with no access points). Grass removal is game state. Doorways are space between two pieces.
+  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform no ramp's access point touches; maps stored before #86 may still hold platform access points, which keep working). Grass removal is game state. Doorways are space between two pieces.
 - **Line of sight:** (1) exact per-piece blocker filter for the pair (Full Cover, Direct Cover, Flying, Close Quarters, Elevation Dead Zone); (2) points every ~0.25" (up to ~0.3" on the largest base) around each base edge (comptime integer offset table); visible if any segment avoids every blocker (exact integer segment-vs-convex-polygon test). Ceiling: may miss gaps thinner than ~0.25" (~0.3" on the largest base).
 - **Movement:** only the Leading Model moves along a path (≤ Speed; Charge: Speed + D6); the others are *set* in coherency. Paths use a visibility graph per elevation layer over obstacles grown by gap clearance/2 (Size ≤ 2 → 1", 3+ → 3") as integer polygons with flat-cut corners; access points link layers; Dijkstra. The command holds the endpoint plus optional waypoints (to route around grass). Ceiling: corner paths up to ~4% long.
 - **Reachable-area highlight:** exact for the leader (Dijkstra once per drag, a 0.25" display grid); a green/red outline per follower. An out-of-range drop clamps to the nearest reachable point.

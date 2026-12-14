@@ -246,7 +246,7 @@ fn climbablePieces(board: *const Board, mover: Mover) board_types.TerrainMask {
     var climbable: board_types.TerrainMask = 0;
     for (board.battlefield.terrain, 0..) |piece, index| {
         if (!terrain_rules.isStandable(piece)) continue;
-        if (terrain_rules.isImpassable(piece)) continue;
+        if (terrain_rules.isImpassable(board.battlefield.terrain, @intCast(index))) continue;
         climbable |= board_types.terrainBit(@intCast(index));
     }
     return climbable;

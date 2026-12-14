@@ -270,7 +270,8 @@ The level a Model stands at, derived from its position. Zig: `Elevation`, `stand
 _Avoid_: altitude, floor
 
 **Access Point**:
-A stretch of a platform's or ramp's edge where elevation changes. Zig: `Terrain.access_points`.
+A stretch of a ramp's edge where elevation changes; along a platform's edge it leads onto the
+platform. Zig: `Terrain.access_points`.
 _Avoid_: door, entrance
 
 **Gap Clearance**:
