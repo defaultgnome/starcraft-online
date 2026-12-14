@@ -272,6 +272,23 @@ test "a replay of a log that no longer parses is corrupt" {
     try expectError(error.Corrupt, replayOf(&fixture.store, arena, 1));
 }
 
+test "a replay of a log with a refused command is corrupt" {
+    std.testing.log_level = .err;
+    defer std.testing.log_level = .warn;
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const room = try fixture.load(100);
+    defer room.destroy();
+    try expect(try fixture.play(room, 101, 0) == .accepted);
+    try expect(try fixture.send(room, 102, 1, .concede) == .accepted);
+    try fixture.store.db.exec(
+        \\UPDATE game_commands SET command_json = '{"hold":{"unit":1}}' WHERE seq = 1
+    );
+    const arena = fixture.arena.allocator();
+    try expectError(error.Corrupt, replayOf(&fixture.store, arena, 1));
+}
+
 test "a Closed Lists replay starts with every Unit shown" {
     var fixture: Fixture = undefined;
     try fixture.init(null);
@@ -675,4 +692,32 @@ test "a resumed game exports every row of its lineage, and no seed" {
     const first: api.UserId = if (fixture.replay.commands[0].player == 0) 3 else 2;
     try expectEqual(@as(?api.UserId, first), exported.commands[0].user_id);
     for (exported.commands, 1..) |row, seq| try expectEqual(@as(u32, @intCast(seq)), row.seq);
+}
+
+test "a resumed game replays its lineage, each seat by its new holder" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const parent = try fixture.load(100);
+    defer parent.destroy();
+    for (0..5) |index| try expect(try fixture.play(parent, 101, index) == .accepted);
+    try fixture.store.db.exec("UPDATE games SET status = 'abandoned'");
+    // User 3 takes the seat user 1 held.
+    const child_id = try resumedChild(&fixture, .{ 3, 2 });
+    const child = try Room.load(std.testing.allocator, &fixture.store, child_id, 5001);
+    defer child.destroy();
+    try expect(try playSeat(&fixture, child, 5002, 5) == .accepted);
+    try expect(try fixture.send(child, 5003, 3, .concede) == .accepted);
+
+    const found = (try replayOf(&fixture.store, arena, child_id)).?;
+    try expectEqual(@as(usize, 7), found.steps.len);
+    var view = found.start;
+    for (found.steps) |events| {
+        for (events) |event| try engine.apply(arena, &view, event);
+    }
+    try expectEqualStrings(
+        try engine.query.hashView(arena, &child.state.public),
+        try engine.query.hashView(arena, &view),
+    );
 }
