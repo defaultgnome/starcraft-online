@@ -146,7 +146,7 @@ Pure Zig, no I/O, caller-provided allocator.
   if (ctx.before(.v2026_06)) { range = 6; } else { range = 8; } // FAQ 2026.06
   ```
   `RulesVersion` is an ordered enum. `ctx.before(X)` is a `@compileError` once `X <= oldest_supported`, so retiring a version lists every dead branch. Ability code never uses `==` on versions.
-- **Retiring a version:** only when no unfinished game uses it (one SQL query, by hand). Live games idle more than 6 months become abandoned (no result, replay kept). Retiring = raise `oldest_supported`, delete the oldest override folder, delete each dead branch the compiler names. Keep every `data-<ver>.json` forever so old replays render.
+- **Retiring a version:** only when no unfinished game uses it (one SQL query, by hand). Live games idle more than 6 months become abandoned (no result). Retiring = raise `oldest_supported`, delete the oldest override folder, delete each dead branch the compiler names. Keep every `data-<ver>.json` forever.
 
 ### 6.3 Abilities: Zig functions on a `Ctx` API
 
@@ -309,7 +309,7 @@ POST   /api/tables/:id/join | /api/tables/:id/leave | /api/tables/:id/start
 PUT    /api/tables/:id/seat
 GET    /api/games/:id             → ws, channel, players, status, rules_version, ranked, seat, clock
 GET    /api/me/game               → the caller's newest live game, if any
-GET    /api/games/:id/export.json → setup + seed + game_commands; finished games only (the seed leaves the server only here, ADR-0029); rate-limited per address
+GET    /api/games/:id/export.json → setup + seed + game_commands; finished games whose log is kept only (the seed leaves the server only here, ADR-0029); rate-limited per address
 GET    /api/games/:id/replay      → the start view (nothing hidden) + each command's events; finished games only, the export.json gate; signed in; rate-limited per address, from export.json's allowance. The server builds the start view: a resumed game's seed stays on it (ADR-0029)
 GET    /ws
 ```
@@ -337,7 +337,8 @@ email_tokens(token_hash, user_id, kind 'verify'|'reset', email, expires_at, used
 achievements(user_id, achievement_id, rank, progress, unlocked_at)
 lists(id, user_id, name, faction, scale, payload_json, updated_at)
 games(id, status, settings_json, setup_json, map_id, mission_id, deployment_id, seed,
-      rules_version, ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id)
+      rules_version, ranked, parent_game_id, parent_seq, created_at, ended_at, winner_user_id,
+      replay_purged_at)
 game_players(game_id, user_id, seat, list_snapshot_json, vp, result)
 game_commands(game_id, seq, user_id, ts, command_json, events_json)   PK(game_id, seq)
 chat_messages(id, channel, user_id, text, ts)
@@ -348,7 +349,7 @@ chat_messages(id, channel, user_id, text, ts)
 - **Sessions:** random 32-byte token in an `HttpOnly; Secure; SameSite=Lax` cookie; the DB stores only its sha256; 30-day sliding expiry. A guest's cookie has no `Max-Age` (it goes when the browser closes) and its session expires after 24 h idle.
 - **Email tokens:** a verify or reset link carries a random token; the DB stores only its hash, with the email it was sent to, an expiry and a used time (single use).
 - **Account deletion:** one transaction wipes email, password, Discord id, sessions, lists, settings, icon and achievement progress, and replaces chat text with "[deleted]". The user row and username stay on finished games (username reserved forever). Unfinished games are conceded.
-- **Game logs** stay as `game_commands` rows. Rebuilds and `export.json` read them; a single replay read path (`loadReplay`) is not built. Cost-cut plan, only when needed (e.g. DB > 5 GB): (1) zstd-archive finished games into one blob row each; (2) move blobs to object storage; (3) drop commands of retired versions, keep events.
+- **Game logs** are `game_commands` rows; rebuilds and `export.json` read them. They are deleted 7 days after the game ends (abandoned: after its last command), with resumed games going together; the game, lists, result and score stay (`store/retention.zig`, [ADR-0032](docs/adr/0032-replays-deleted-after-a-week.md)). The server's ticker runs it at start and hourly.
 
 ### Migrations
 

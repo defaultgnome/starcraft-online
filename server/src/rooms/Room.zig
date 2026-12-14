@@ -63,7 +63,8 @@ pub const Outcome = union(enum) {
 };
 
 /// The only way a room comes to exist: the stored Setup, then every row of the log again.
-/// `error.RebuildMismatch`: a row no longer does what it did.
+/// `error.RebuildMismatch`: a row no longer does what it did. `error.ReplayPurged`: the log is
+/// deleted, and the Setup alone would pass for the game.
 pub fn load(
     gpa: Allocator,
     store: *Store,
@@ -74,6 +75,7 @@ pub fn load(
     defer temporary.deinit();
     const arena = temporary.allocator();
     const stored = try games.loadForRoom(store, arena, game_id) orelse return error.GameNotFound;
+    if (stored.replay_purged) return error.ReplayPurged;
     const room = try create(gpa, store, game_id, stored);
     errdefer room.destroy();
     for (try games.lineage(store, arena, game_id)) |generation| {

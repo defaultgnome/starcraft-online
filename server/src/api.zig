@@ -228,6 +228,8 @@ pub const HistoryEntry = struct {
     /// False when the stored game no longer parses under the current content: `scale`, `me` and
     /// `opponent` (but the opponent's user) are neutral placeholders.
     readable: bool,
+    /// The replay is deleted (ADR-0032); the score stays.
+    replay_purged: bool,
     /// Null: a Custom game.
     scale: ?EngagementScale,
     created_at_s: u32,
@@ -289,8 +291,11 @@ pub const GameInfo = struct {
     seat: ?u8,
     /// Per player; null is no clock.
     clock_minutes: ?u32,
+    /// Set once the replay is deleted (ADR-0032): all that is left to show. Indexed by seat.
+    summary: ?[2]GameScore,
 };
 pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
+pub const GameScore = struct { vp: u32, result: ?GameResult };
 /// `GET /api/me/game`: the caller's newest `live` game, or one lost on time that can be played on.
 pub const ActiveGame = struct { game_id: ?GameId };
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };

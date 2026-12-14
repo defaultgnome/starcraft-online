@@ -55,6 +55,8 @@ pub const StoredGame = struct {
     players: [2]api.UserId,
     /// The seat the database names as winner.
     winner: ?engine.PlayerId,
+    /// The command log is deleted (ADR-0032): nothing to rebuild from.
+    replay_purged: bool,
 };
 
 pub const FinishedPlayer = struct {
@@ -138,7 +140,8 @@ pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?Store
     const statement = try store.db.prepare(
         \\SELECT status, settings_json, setup_json, seed, rules_version, created_at,
         \\  (SELECT seat FROM game_players p
-        \\  WHERE p.game_id = games.id AND p.user_id = games.winner_user_id)
+        \\  WHERE p.game_id = games.id AND p.user_id = games.winner_user_id),
+        \\  replay_purged_at IS NOT NULL
         \\FROM games WHERE id = ?1
     );
     defer statement.deinit();
@@ -154,6 +157,7 @@ pub fn loadForRoom(store: *Store, arena: Allocator, game_id: api.GameId) !?Store
         .created_at_s = try statement.columnInt(u32, 5),
         .players = try seatedUsers(store.db, game_id),
         .winner = try statement.columnOptionalInt(engine.PlayerId, 6),
+        .replay_purged = try statement.columnInt(u1, 7) == 1,
     };
 }
 
@@ -211,7 +215,7 @@ pub fn info(
         stored.settings_json,
         .{ .ignore_unknown_fields = true },
     ) catch return error.Corrupt;
-    const factions = try seatedFactions(store, arena, game_id);
+    const sides = try seatedSides(store, arena, game_id);
     var result: api.GameInfo = .{
         .game_id = game_id,
         .status = stored.status,
@@ -222,9 +226,10 @@ pub fn info(
         .players = undefined,
         .seat = null,
         .clock_minutes = settings.clock_minutes,
+        .summary = if (stored.replay_purged) .{ sides[0].score, sides[1].score } else null,
     };
-    for (&result.players, stored.players, factions, 0..) |*player, id, faction, seat| {
-        player.* = .{ .user = try users.publicUser(store, arena, id), .faction = faction };
+    for (&result.players, stored.players, sides, 0..) |*player, id, side, seat| {
+        player.* = .{ .user = try users.publicUser(store, arena, id), .faction = side.faction };
         if (id == user_id) result.seat = @intCast(seat);
     }
     return result;
@@ -265,21 +270,33 @@ pub fn liveTimedGamesOf(
     return ids.items;
 }
 
-fn seatedFactions(store: *Store, arena: Allocator, game_id: api.GameId) ![2]api.Faction {
+const Side = struct { faction: api.Faction, score: api.GameScore };
+
+fn seatedSides(store: *Store, arena: Allocator, game_id: api.GameId) ![2]Side {
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        "SELECT faction FROM game_players WHERE game_id = ?1 ORDER BY seat",
+        "SELECT faction, vp, result FROM game_players WHERE game_id = ?1 ORDER BY seat",
     );
     defer statement.deinit();
     try statement.bind(.{game_id});
-    var factions: [2]api.Faction = undefined;
-    for (&factions) |*faction| {
+    var sides: [2]Side = undefined;
+    for (&sides) |*side| {
         if (!try statement.step()) return error.Corrupt;
-        const text = try statement.columnText(arena, 0);
-        faction.* = std.meta.stringToEnum(api.Faction, text) orelse return error.Corrupt;
+        const faction = try statement.columnText(arena, 0);
+        const result = try statement.columnOptionalText(arena, 2);
+        side.* = .{
+            .faction = std.meta.stringToEnum(api.Faction, faction) orelse return error.Corrupt,
+            .score = .{
+                .vp = try statement.columnInt(u32, 1),
+                .result = if (result) |text|
+                    std.meta.stringToEnum(api.GameResult, text) orelse return error.Corrupt
+                else
+                    null,
+            },
+        };
     }
-    return factions;
+    return sides;
 }
 
 pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
@@ -317,7 +334,8 @@ pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
 /// would pass for a whole one.
 pub const export_commands_max = 100_000;
 
-/// The export of a finished game, or null when there is no such game or it is not finished: a
+/// The export of a finished game, or null when there is no such game, it is not finished or its
+/// replay is deleted (ADR-0032): a
 /// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8), and
 /// its seed must not leave the server (6.5). Only a finished game's seed is exported (ADR-0029),
 /// and not that of a resumed game or the one it was resumed from, which share dice.
@@ -383,13 +401,13 @@ fn checkCommandCount(store: *Store, game_id: api.GameId, commands_max: u32) !voi
     }
 }
 
-/// Null unless the game exists, is finished and may be shown.
+/// Null unless the game exists, is finished, still has its log and may be shown.
 fn exportHeader(store: *Store, arena: Allocator, game_id: api.GameId) !?api.GameExport {
     const statement = try store.db.prepare(
         \\SELECT status, rules_version, ranked, created_at, ended_at, settings_json, seed,
         \\  setup_json, parent_game_id IS NOT NULL
         \\  OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = games.id)
-        \\FROM games WHERE id = ?1
+        \\FROM games WHERE id = ?1 AND replay_purged_at IS NULL
     );
     defer statement.deinit();
     try statement.bind(.{game_id});

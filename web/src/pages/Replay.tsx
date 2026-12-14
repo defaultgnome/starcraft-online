@@ -45,7 +45,13 @@ function Found(props: { game_id: number }) {
 }
 
 function NoReplay() {
-  return <EmptyState title="No replay for this game" action={<BackToHistory />} />;
+  return (
+    <EmptyState
+      title="No replay for this game"
+      body="Replays are deleted a week after the game ends."
+      action={<BackToHistory />}
+    />
+  );
 }
 
 function BackToHistory() {

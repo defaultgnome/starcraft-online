@@ -18,6 +18,8 @@ const log = std.log.scoped(.rooms);
 
 /// ms between two looks at the clocks.
 const room_tick_ms = 1000;
+/// ms between two deletions of old replays.
+const purge_interval_ms = 60 * 60 * 1000;
 /// Soft limit, s: an unwatched room leaves memory after this; it loads again when asked.
 const room_idle_s_max = 30 * 60;
 
@@ -172,16 +174,25 @@ fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
     }
 }
 
-/// The server's ticker thread, until `stopping`.
+/// The server's ticker thread, until `stopping`. It also deletes old replays, on its first
+/// round and then hourly.
 pub fn runTicker(app: anytype, stopping: *std.atomic.Value(bool)) void {
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
+    var purged_at_ms: i64 = 0;
     while (!stopping.load(.acquire)) {
         app.io.sleep(.fromMilliseconds(room_tick_ms), .awake) catch |err| {
             log.warn("the room ticker stops: {t}", .{err});
             return;
         };
-        tick(app, arena.allocator(), std.Io.Clock.real.now(app.io).toMilliseconds());
+        const now_ms = std.Io.Clock.real.now(app.io).toMilliseconds();
+        tick(app, arena.allocator(), now_ms);
+        if (now_ms - purged_at_ms >= purge_interval_ms) {
+            purged_at_ms = now_ms;
+            _ = games.purgeReplays(app.rooms.store, seconds(now_ms)) catch |err| {
+                log.warn("old replays not deleted: {t}", .{err});
+            };
+        }
         _ = arena.reset(.retain_capacity);
     }
 }

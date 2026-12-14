@@ -100,13 +100,16 @@ function Row(props: { entry: HistoryEntry }) {
 }
 
 function ReplayButton(props: { entry: HistoryEntry }) {
-  const watchable = () => props.entry.status === "finished" && props.entry.readable;
+  const watchable = () =>
+    props.entry.status === "finished" && props.entry.readable && !props.entry.replay_purged;
+  const why = () =>
+    props.entry.replay_purged ? "Replays are deleted after a week" : "No replay for this game";
   return (
     <Button
       size="small"
       href={paths.game(props.entry.game_id).replay()}
       disabled={!watchable()}
-      title={watchable() ? undefined : "No replay for this game"}
+      title={watchable() ? undefined : why()}
       class="max-md:!px-3"
     >
       Replay

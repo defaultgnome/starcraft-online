@@ -107,7 +107,7 @@ A big map in the middle, with:
 
 Every action by both players is recorded, so a game can be replayed later, and a desync between players can be traced.
 
-→ Stored as command and event rows in the database, with a JSON export on request, rather than as `.json` files (ADR-0020).
+→ Stored as command and event rows in the database, with a JSON export on request, rather than as `.json` files (ADR-0020); kept for a week after the game (ADR-0032).
 
 ## Quality of life
 
