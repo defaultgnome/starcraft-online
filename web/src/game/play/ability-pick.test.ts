@@ -791,6 +791,18 @@ describe("aim first, then pay from the Cards tab", () => {
     made.dispose();
   });
 
+  it("filters a side panel pick as a tap, and still takes a named one back", () => {
+    const made = aimedAt("orders");
+    made.act(() => made.play.select(3));
+    expect(targets(made)).toEqual([]);
+    expect(made.play.paying()).toBeNull();
+    made.act(() => made.play.select(2));
+    expect(targets(made)).toEqual([{ unit: 2 }]);
+    made.act(() => made.play.select(2));
+    expect(targets(made)).toEqual([]);
+    made.dispose();
+  });
+
   // A check that needs two targets lists none for the first.
   it("names a tapped Unit while the engine lists no first target", () => {
     reach = [];

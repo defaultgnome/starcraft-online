@@ -568,7 +568,14 @@ function boardPicks(
       const now = draft();
       if (now === null) return false;
       // While a move is aimed, a side panel still names the Unit in Reserves that arrives.
-      if (["unit", "model", "point", "path"].includes(now.aim)) change({ target: { unit } });
+      if (!["unit", "model", "point", "path"].includes(now.aim)) return true;
+      // A row tapped again takes its Unit back; a new one is filtered as a tap on the board is.
+      const named = now.targets.some((other) => "unit" in other && other.unit === unit);
+      const filtered = now.aim === "unit" && !named;
+      const part = filtered
+        ? taken(options, now, unit, targetable(options, now))
+        : { target: { unit } };
+      if (part !== null) change(part);
       return true;
     },
     draggable(unit: Unit): boolean {
