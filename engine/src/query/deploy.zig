@@ -348,20 +348,14 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
     check.starts = starts;
     const inches = speed orelse return;
     check.reach = @min(@as(u32, inches) * units_per_inch, geometry.limits.distance_query_max);
+    const asked = check.to;
+    // Where the Base would hang off the battlefield, the nearest spot it does not.
+    check.to = inset(&view.map, check.radius, asked);
     const start = switch (check.via) {
         .entry_unit => |from| contact(view.findUnit(from.unit).?, check.radius, check.to),
         else => nearest(starts, check.to) orelse return,
     };
     check.from = start;
-    if (geometry.int_math.lengthFloor(start, check.to) > check.reach) {
-        const asked = inset(&view.map, check.radius, check.to);
-        const along = pulled(start, asked, check.reach);
-        const to = inset(&view.map, check.radius, along);
-        // Kept as asked where the Base cannot be both in reach and on the battlefield.
-        if (geometry.int_math.lengthFloor(start, to) <= check.reach) check.to = to;
-    }
-    check.length = geometry.int_math.lengthFloor(start, check.to);
-    check.within = check.length <= check.reach;
     if (check.via == .table_edge) {
         const free = try freeStretches(reader.arena, view, unit.owner);
         for (starts, free) |line, edge| {
@@ -370,6 +364,17 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
             break;
         }
     }
+    check.within = true;
+    if (geometry.int_math.lengthFloor(start, check.to) > check.reach) {
+        const along = pulled(start, check.to, check.reach);
+        check.to = inset(&view.map, check.radius, along);
+        // Kept as asked where the Base cannot be both in reach and on the battlefield.
+        if (geometry.int_math.lengthFloor(start, check.to) > check.reach) {
+            check.to = asked;
+            check.within = false;
+        }
+    }
+    check.length = geometry.int_math.lengthFloor(start, check.to);
 }
 
 /// The point nearest `to` where a Base of `radius` touches a Model of `anchor` and overlaps none

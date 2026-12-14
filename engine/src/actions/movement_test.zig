@@ -553,6 +553,24 @@ test "checkDeploy calls no spot within reach that hangs off the table" {
     try std.testing.expectEqual(asked, far.to);
 }
 
+test "checkDeploy moves a spot in reach but hanging off the table onto it" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    // On the Entry Edge itself: well within the Speed, half the Base off the table.
+    const near = try query.checkDeploy(arena, view, marines, at(1000, 0), .entry_edge, null);
+    try std.testing.expect(near.within);
+    try std.testing.expectEqual(at(1000, 63), near.to);
+    try expectAccepted(try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = near.from,
+        .to = near.to,
+    }));
+}
+
 test "a Deploy starts from the nearest of several Entry Edge stretches" {
     var game: Game = undefined;
     try game.init(.acropolis);
