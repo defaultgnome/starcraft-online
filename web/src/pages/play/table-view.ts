@@ -37,7 +37,6 @@ export const default_settings: TableSettings = {
   ranked: false,
   map: "hollowmere_divide",
   private: false,
-  closed_lists: false,
 };
 
 export function timerChoice(clock_minutes: number | null): TimerChoice {

@@ -19,7 +19,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 - **A1.** First playtest: a few friends, real accounts and the list builder, open tables only (no matchmaking). Desktop.
 - **A6.** First playtest content, wave 1 units only: Terran **Raynor's Raiders** against Protoss **Khalai**.
-- **A5.** If v1 runs late, cut in this order (first cut → kept longest): Discord login, replays, achievements, player icons, Closed Lists, game helpers, matchmaking. Not cuttable: building lists and checking their legality.
+- **A5.** If v1 runs late, cut in this order (first cut → kept longest): Discord login, replays, achievements, player icons, game helpers, matchmaking. Not cuttable: building lists and checking their legality.
 
 ## B. Game content
 
@@ -55,7 +55,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 ## E. Hidden information and fairness
 
 - **E1.** Nothing is hidden: everything is public in this game.
-- **E2.** Open Lists by default; Closed Lists is a table option (it hides only the undeployed roster).
+- **E2.** Lists are always open ([ADR-0032](../adr/0032-lists-are-always-open.md)).
 - **E3.** No dice verification; the server is trusted. (Left blank by product; engineering default, [ADR-0007](../adr/0007-dice-seeded-prng-trusted-server.md).)
 - **E4.** Spectators see all public information, which is everything.
 

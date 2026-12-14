@@ -286,7 +286,8 @@ test "legalActions offers Deploy to Reserves only, and Hold to the battlefield o
     try expectEqual(1, waiting.len);
     try expectEqual(.deploy, waiting[0]);
     const moving = engine.legalActions(view, mover);
-    try expectEqual(3, moving.len);
+    // Not Engaged, so no Disengage.
+    try expectEqual(2, moving.len);
     try expect(std.mem.findScalar(@TypeOf(moving[0]), moving, .deploy) == null);
 }
 

@@ -17,7 +17,7 @@ Feature scope (from the pitch, [`docs/product/PITCH.md`](docs/product/PITCH.md))
 
 Product answers that shape the engine:
 - **The engine is final:** no undo, no overrides, no take-backs after Confirm (C1, C2). Rule bugs are fixed in the next rules version.
-- **Nothing is hidden** except the undeployed roster under Closed Lists, which is a table option (E1, E2).
+- **Nothing is hidden:** lists are always open (E1, E2). Games started under the old Closed Lists option still hide the undeployed roster.
 - **Content changes often:** a new unit every 2–3 months and FAQ/points twice a year, followed within days (B3, B4). **A game finishes under the rules it started with** (C6).
 - Optional reactions are offered only when one is possible and affordable (C4). Choices come with an engine default that the player confirms or changes (C5); the Colour is pre-selected for no one, its default applying only on timeout.
 
@@ -199,11 +199,11 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
       size: u8,
       kind: enum { wall, platform, ramp, grass },
       on: ?TerrainId = null,                  // stacked: Effective Size += parent's
-      access_points: []const Segment = &.{},  // where elevation changes
+      access_points: []const Segment = &.{},  // on a ramp: where elevation changes
       art: ?Art = null,                       // drawing only
   };
   ```
-  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform with no access points). Grass removal is game state. Doorways are space between two pieces.
+  Platform Size 1–2 = MID GROUND, 3+ = HIGH GROUND. IMPASSABLE is derived (a platform no ramp's access point touches; maps stored before #86 may still hold platform access points, which keep working). Grass removal is game state. Doorways are space between two pieces.
 - **Line of sight:** (1) exact per-piece blocker filter for the pair (Full Cover, Direct Cover, Flying, Close Quarters, Elevation Dead Zone); (2) points every ~0.25" (up to ~0.3" on the largest base) around each base edge (comptime integer offset table); visible if any segment avoids every blocker (exact integer segment-vs-convex-polygon test). Ceiling: may miss gaps thinner than ~0.25" (~0.3" on the largest base).
 - **Movement:** only the Leading Model moves along a path (≤ Speed; Charge: Speed + D6); the others are *set* in coherency. Paths use a visibility graph per elevation layer over obstacles grown by gap clearance/2 (Size ≤ 2 → 1", 3+ → 3") as integer polygons with flat-cut corners; access points link layers; Dijkstra. The command holds the endpoint plus optional waypoints (to route around grass). Ceiling: corner paths up to ~4% long.
 - **Reachable-area highlight:** exact for the leader (Dijkstra once per drag, a 0.25" display grid); a green/red outline per follower. An out-of-range drop clamps to the nearest reachable point.
@@ -211,7 +211,7 @@ All rules geometry is integer: positions `i32` in 1/100 inch, distances compared
 
 ### 6.8 Hidden information
 
-The only secret is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over. For the table option and exports see the [ADR-0012](docs/adr/0012-hidden-info-per-player-view.md) amendment.
+New games hide nothing (ADR-0032). The only secret, in an old game, is the opponent's **undeployed roster under Closed Lists**. `view(state, player)` replaces it with a count. No event names a hidden unit except those that reveal it in full: `unit_deployed` and `unit_revealed`. A hidden unit is revealed when it is deployed, named as a target, named to activate next (R-170), or uses an ability from Reserves, and at the latest as the game ends. Open Lists: view = full state minus the seed (always, even once the game is over; only `export.json` carries it, for finished games). Spectators get a view with both rosters hidden; replays show everything once the game is over. For the table option and exports see the [ADR-0012](docs/adr/0012-hidden-info-per-player-view.md) amendment.
 
 ### 6.9 Engine tests
 
@@ -424,7 +424,7 @@ Then two pillars in parallel (separate branches or worktrees):
 
 **Merge** when Pillar B's room is real: swap the fixture for the live channel → **first playtest** over Tailscale (desktop; friends, real accounts, list builder, open tables). Pillar B is the long pole and sets the date; Pillar A's spare time goes to data entry, then mobile layouts. Playtest content: wave 1, Raynor's Raiders vs Khalai (A6).
 
-**After the playtest**, in the product's cut order (last listed is cut first): mobile game screen → matchmaking + ratings → helper polish → Closed Lists redaction → icons → achievements → replays UI. VM + domain + backups before inviting beyond friends.
+**After the playtest**, in the product's cut order (last listed is cut first): mobile game screen → matchmaking + ratings → helper polish → icons → achievements → replays UI. VM + domain + backups before inviting beyond friends.
 
 ## 17. Open questions and risks
 

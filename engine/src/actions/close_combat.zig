@@ -63,7 +63,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
     if (engaged.len == 0) return .unit_not_engaged;
     const carried = exec.reader().loadout(command.unit);
     // A Unit with nothing to strike with still Activates: it only may Close Ranks.
-    if (canStrike(&carried)) {
+    if (carried.armed(.combat)) {
         if (weaponProblem(&carried, command.weapon)) |rejection| return rejection;
     }
     // Part 11, SIEGE MODE.
@@ -89,7 +89,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     if (!reader.onBattlefield(resolution.unit)) return;
     // Part 11: a Unit still BURROWED does not attack.
     if (reader.hasStatus(resolution.unit, .burrowed)) return;
-    if (!canStrike(&exec.reader().loadout(resolution.unit))) return;
+    if (!exec.reader().loadout(resolution.unit).armed(.combat)) return;
     const batches = resolution.batches orelse try declareAttackers(exec, resolution);
     const carried = exec.reader().loadout(resolution.unit);
     for (batches, 1..) |batch, next| {
@@ -107,13 +107,6 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
 /// A Combat weapon the Unit may use now (`Loadout.usableNow`).
 fn usable(carried: *const loadout.Loadout, slot: *const loadout.WeaponSlot) bool {
     return slot.weapon.phase == .combat and carried.usableNow(slot);
-}
-
-fn canStrike(carried: *const loadout.Loadout) bool {
-    for (carried.weapons[0..carried.count]) |*slot| {
-        if (slot.carriers != 0 and usable(carried, slot)) return true;
-    }
-    return false;
 }
 
 /// The first weapon the rules accept for an attack now, else 0 (a Unit that cannot strike

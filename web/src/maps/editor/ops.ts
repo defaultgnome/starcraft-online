@@ -249,6 +249,8 @@ function patchedPiece(piece: Piece, patch: PiecePatch): Piece | string {
     ...piece,
     kind,
     size,
+    // Access points go on ramps only. A stored platform keeps its own until it changes kind.
+    access_points: piece.kind === "ramp" && kind !== "ramp" ? [] : piece.access_points,
     on: patch.on === undefined ? piece.on : patch.on,
     art: patch.art === undefined ? piece.art : patch.art,
     comment: patch.comment === undefined ? piece.comment : [...patch.comment],
@@ -259,6 +261,7 @@ export function addAccessPoint(state: EditorState, id: PieceId, segment: Segment
   const position = pieceIndex(state, id);
   if (position < 0) return refuse("No such piece");
   const piece = at(state.pieces, position);
+  if (piece.kind !== "ramp") return refuse("Access points go on ramps");
   if (piece.access_points.length >= access_point_count_max) {
     return refuse(`A piece has at most ${access_point_count_max} access points`);
   }

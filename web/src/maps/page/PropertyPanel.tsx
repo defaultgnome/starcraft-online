@@ -153,7 +153,9 @@ function PieceFields(props: { page: EditorPage; pieces: Piece[] }) {
           value={first().comment.join("\n")}
           onCommit={(text) => patch({ comment: text === "" ? [] : text.split("\n") })}
         />
-        <AccessPointList page={page} piece={first()} />
+        <Show when={first().kind === "ramp" || first().access_points.length > 0}>
+          <AccessPointList page={page} piece={first()} />
+        </Show>
       </Show>
     </>
   );

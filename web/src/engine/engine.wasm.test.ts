@@ -209,7 +209,7 @@ test("views past the held limit are dropped, and memory stays bounded", () => {
 });
 
 test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
-  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "disengage", "hold"] });
+  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "hold"] });
   expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
 });
 
