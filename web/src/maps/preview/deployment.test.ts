@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeploymentCard } from "../../gen/data";
-import { all_markers, cardFits, deploymentPreview } from "./deployment";
+import { all_markers, all_zones, cardFits, deploymentPreview } from "./deployment";
 
 const skirmish = { width: 3600, height: 3600 };
 
@@ -31,6 +31,13 @@ describe("deployment preview", () => {
   it("shows every marker spot once, from the cards of this battlefield size", () => {
     const shown = deploymentPreview(cards, all_markers, skirmish);
     expect(shown).toEqual({ zones: [], markers: [{ x: 600, y: 1800 }] });
+  });
+
+  it("stacks every fitting card's zones and markers, each once", () => {
+    const shown = deploymentPreview(cards, all_zones, skirmish);
+    expect(shown?.zones).toEqual(deploymentPreview(cards, "acropolis", skirmish)?.zones);
+    expect(shown?.markers).toEqual([{ x: 600, y: 1800 }]);
+    expect(shown?.stacked).toBe(true);
   });
 
   it("shows nothing for no choice or a card of another size", () => {
