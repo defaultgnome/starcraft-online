@@ -385,8 +385,8 @@ _Avoid_: game size, mode
 
 **Army List**:
 A player's chosen Units, upgrades and cards, including 2 Mission and 2 Deployment Cards, checked for
-legality. "Open Lists" show it; "Closed
-Lists" hide the undeployed roster.
+legality. Lists are always open; only games from before that hide the undeployed roster ("Closed
+Lists").
 _Avoid_: roster (only for the hidden part), deck
 
 **Violation**:
@@ -533,7 +533,7 @@ Everything one player or a Spectator may see of a game; the browser holds it. Zi
 _Avoid_: client state, snapshot
 
 **Spectator**:
-Someone watching a game without a seat; under Closed Lists both players' undeployed rosters are
+Someone watching a game without a seat; in an old Closed Lists game both players' undeployed rosters are
 hidden from them. Zig: a null `PlayerId`.
 _Avoid_: observer
 

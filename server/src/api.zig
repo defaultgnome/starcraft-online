@@ -304,8 +304,6 @@ pub const TableSettings = struct {
     map: MapId,
     /// Invite only: hidden from the table list, joined with the invite code.
     private: bool,
-    /// Closed Lists: each side's undeployed Units are hidden from the other (rules 9.1.10).
-    closed_lists: bool = false,
 };
 pub const Seat = struct { user: PublicUser, list: ?ListSummary, ready: bool };
 pub const TableStatus = enum { waiting, ready, started };
@@ -394,7 +392,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"ranked":false,"map":"hollowmere_divide",
     ++
-        \\"private":false,"closed_lists":false},
+        \\"private":false},
     ++
         \\"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);
