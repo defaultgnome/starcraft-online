@@ -325,6 +325,11 @@ export interface TargetOption {
   uses: AbilityId | null;
 }
 
+export interface ChargeOption {
+  unit: number;
+  needs: (number | null)[];
+}
+
 export interface BlastCoverInput {
   view: GameView;
   centre: Point | null;
@@ -1596,10 +1601,10 @@ export interface EngineExports {
    */
   tokenBase(ptr: number, len: number): number;
   /**
-   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-   * Distance is not considered.
+   * JSON `UnitInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a Charge may
+   * name, with the roll each Model needs to lead into them.
    */
-  chargeTargets(ptr: number, len: number): number;
+  chargeOptions(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */
   usableAbilities(ptr: number, len: number): number;
   /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */

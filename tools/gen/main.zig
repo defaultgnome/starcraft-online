@@ -50,6 +50,7 @@ const engine_typescript = header ++ typescript.generate(&.{
     .{ .name = "TokenBaseInput", .type = engine.wasm_abi.TokenBaseInput },
     .{ .name = "ValidTargetsInput", .type = engine.wasm_abi.ValidTargetsInput },
     .{ .name = "TargetOption", .type = engine.query.TargetOption },
+    .{ .name = "ChargeOption", .type = engine.query.ChargeOption },
     .{ .name = "BlastCoverInput", .type = engine.wasm_abi.BlastCoverInput },
     .{ .name = "BlastCover", .type = engine.query.BlastCover },
     .{ .name = "CoveredUnit", .type = engine.query.CoveredUnit },

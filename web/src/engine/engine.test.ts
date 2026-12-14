@@ -73,7 +73,7 @@ function fakeExports(
     legalActions: answer,
     unitWeapons: answer,
     validTargets: answer,
-    chargeTargets: answer,
+    chargeOptions: answer,
     usableAbilities: answer,
     eligibleReactions: answer,
     triggerNamed: answer,
@@ -269,7 +269,7 @@ test("the attack queries send the view's handle, the Unit and the weapon slot", 
   const view = { round: 1 } as unknown as GameView;
   engine.unitWeapons(view, 4);
   engine.validTargets(view, 4, 1);
-  engine.chargeTargets(view, 4);
+  engine.chargeOptions(view, 4);
   expect(seen).toEqual([
     '{"view":1,"unit":4}',
     '{"view":1,"unit":4,"weapon":1}',

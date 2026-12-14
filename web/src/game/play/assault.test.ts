@@ -69,6 +69,8 @@ interface Broken {
   blast?: boolean;
   /** The game takes no commands, so nothing staged is sendable. */
   closed?: boolean;
+  /** By Model of the charger, the die face each target needs. */
+  needs?: Record<number, (number | null)[]>;
   /** The rules leave Model 0 no way out of the casualties. */
   forced?: boolean;
 }
@@ -89,7 +91,12 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       broken.targets !== undefined
         ? { failure: broken.targets }
         : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
-    chargeTargets: () => ({ ok: [8, 9] }),
+    chargeOptions: () => ({
+      ok: Object.entries(broken.needs ?? { 8: [2, 2], 9: [4, 4] }).map(([unit, needs]) => ({
+        unit: Number(unit),
+        needs,
+      })),
+    }),
     blastCover: () =>
       broken.blast
         ? {
@@ -305,6 +312,16 @@ describe("a Charge", () => {
     expect(play.staged()).toEqual({ ...charge, leader: 1, targets: [9] });
     tap(9);
     expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("is led by the Model needing the lowest roll, not Model 0", () => {
+    const needs = { 8: [5, 2], 9: [null, 4] };
+    const { play, tap, act, dispose } = setup(["charge", "hold"], activation(), { needs });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(8);
+    expect(play.staged()).toEqual({ kind: "declare_charge", unit: 1, leader: 1, targets: [8] });
     dispose();
   });
 
