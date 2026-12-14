@@ -37,7 +37,14 @@ import {
 } from "./ability-draft";
 import { ownDeployed, ownerName, resourceAt, textOf } from "./ability-info";
 import { abilityMenu, costs } from "./ability-menu";
-import { cohered, downMove, followerAim, putFollower, withFollowers } from "./ability-place";
+import {
+  cohered,
+  downMove,
+  followerAim,
+  putFollower,
+  tapDown,
+  withFollowers,
+} from "./ability-place";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
 import { nearestOpen } from "./path-place";
@@ -561,19 +568,18 @@ function boardPicks(
   draft: () => Draft | null,
   change: (part: Edit) => void,
 ) {
-  // With the Leading Model down, a tap places the next Follower.
+  // With the Leading Model down, a tap is for the Followers, whatever it lands on.
   const placeNext = (now: Draft, world: Point) => {
     const down = downMove(options, now);
     if (down === null) return false;
-    const aim = followerAim(options.view(), down, now.placed);
-    change({ placed: putFollower(options, aim, world) });
+    change(tapDown(options, { move: down, placed: now.placed }, world));
     return true;
   };
   return {
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      if (unit !== moverOf(options.view(), now) && placeNext(now, world)) return true;
+      if (placeNext(now, world)) return true;
       const named = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
       // A tap on the acting Unit that names nothing is left to back out.
       const own = unit === now.unit && now.mode === "use";

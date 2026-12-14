@@ -19,7 +19,7 @@ import { type AbilitySource, inputOpening, reactionRow } from "./ability-pick";
 import type { BoardModel, Readout } from "../board/board-state";
 import { baseOfCircle, baseReach } from "../board/base-shape";
 import { tools } from "../tools";
-import { ability_problem_words, hand_words, problem_words, isPath } from "./action-words";
+import { ability_problem_words, handRefusal, problem_words, isPath } from "./action-words";
 import { createActivation, isPathStaged } from "./activation";
 import { casualtiesStaged, casualtyMenu, casualtyTapped } from "./casualties";
 import { nearestModel } from "./attack-pick";
@@ -726,14 +726,19 @@ function previewOf(
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
-  const { move, check, lost, hand_problem } = answer.value;
+  const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
   if (!same) return { lines: [], ready: sendable, lost: [] };
   const { problem } = check;
   // An ability has no removal flag: Followers it would refuse hold the send.
   if (problem === null && hand_problem) {
-    const why = `${hand_words[hand_problem]} Move it or use Auto coherency.`;
-    return { lines: [why], ready: false, lost: [], bad: true };
+    return { lines: [handRefusal(hand_problem)], ready: false, lost: [], bad: true };
+  }
+  // A use names a spot for every Follower or for none, so hand placements beside a Model with no
+  // spot cannot be sent as the ghost shows them.
+  if (problem === null && lost.length > 0 && placed.length > 0 && manual.length === 0) {
+    const why = "Place the Models with no spot too, or use Auto coherency.";
+    return { lines: [why], ready: false, lost, bad: true };
   }
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
   // A Unit in Reserves has nothing on the board to preview; its use sets it.

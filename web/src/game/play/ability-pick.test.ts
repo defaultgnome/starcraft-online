@@ -430,6 +430,38 @@ describe("aiming an ability", () => {
       made.dispose();
     });
 
+    // Unit 1 stands at (100,100): taps there hit its own Models, not ghosts.
+    it("places on a tap on the Unit's own Models, keeping the Leading Model down", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
+    it("takes the Leading Model back up on a tap on its ghost, to be named and put again", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("holds the send where a Model with no spot is left and others are placed by hand", () => {
+      const move = { unit: 1, leader: 0, to: { x: 300, y: 500 } };
+      const placed = [{ model: 1, at: manual[0] }];
+      const short = { move, check: { problem: null }, lost: [2], manual: [], placed };
+      const made = moved({ ...short, hand_problem: null });
+      expect(made.play.preview()).toMatchObject({ ready: false, bad: true, lost: [2] });
+      expect(made.play.confirmable()).toBe(false);
+      made.dispose();
+    });
+
     it("drops the hand placements when the Leading Model moves", () => {
       const made = moved();
       made.act(() => made.play.tap(null, { x: 420, y: 420 }));
@@ -572,6 +604,8 @@ describe("aiming an ability", () => {
         move: { unit: 1, leader: 0, to: { x: 300, y: 500 } },
         check: { problem, path: [], length: 0 },
         lost,
+        placed: [],
+        manual: [],
       },
     });
     const dragged = (answer: unknown) => {
