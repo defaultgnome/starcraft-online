@@ -38,6 +38,8 @@ interface StagedAttack {
   target_model: number | null;
   /** Where the template was slid to on that Model's base; null: centred. */
   template_at: Point | null;
+  /** The Close Ranks made first (rules 8.8.1); null attacks from where the Unit stands. */
+  close_ranks: LeaderPath | null;
 }
 
 interface StagedUse {
@@ -78,6 +80,8 @@ export type Staged =
   | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
   | StagedDeploy
   | StagedAttack
+  // The Leading Model's end of a Close Ranks: it goes into its attack, never sent alone.
+  | { kind: "close_ranks"; unit: number; leader: number; to: Point; facing?: number }
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
@@ -135,6 +139,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     }
     case "ability_input":
       return inputOf(staged, decision);
+    case "close_ranks":
+      return null;
     case "displace":
       return "displacement" in decision ? { displace: { to: staged.at } } : null;
     default:
@@ -234,7 +240,7 @@ function attackOf(staged: StagedAttack): Command {
     target,
     weapon,
     spotter,
-    close_ranks: null,
+    close_ranks: staged.close_ranks,
     targets: [],
     uses,
     target_model,

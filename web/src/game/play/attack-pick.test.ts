@@ -263,3 +263,54 @@ describe("slid", () => {
     }
   });
 });
+
+describe("createAttackPick for a Close Ranks", () => {
+  it("stages only with both the Leading Model's end and a target", () => {
+    const stage = vi.fn();
+    const engine = {
+      unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 2, usable: true }] }),
+      validTargets: () => ({ ok: [{ unit: 8, dice: 4, spotter: null, uses: null }] }),
+    } as unknown as Engine;
+    const melee = {
+      units: [
+        {
+          id: "marine",
+          weapons: [{ id: "bayonet", name: "Bayonet", phase: "combat" }],
+          upgrades: [],
+          name: "Marine",
+        },
+      ],
+    } as unknown as ContentData;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => view,
+        engine: () => engine,
+        content: () => melee,
+        stage,
+      });
+      const end = { kind: "close_ranks", unit: 1, leader: 1, to: { x: 5, y: 6 } } as const;
+      pick.start(1, "close_combat_attack", true);
+      pick.tap(8);
+      flush();
+      expect(stage).toHaveBeenLastCalledWith(null);
+      pick.closeRanks(end);
+      expect(stage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: "close_combat_attack",
+          target: 8,
+          close_ranks: {
+            leader: 1,
+            to: { x: 5, y: 6 },
+            waypoints: [],
+            followers: [],
+            facing: null,
+            follower_facings: [],
+          },
+        }),
+      );
+      pick.closeRanks(null);
+      expect(stage).toHaveBeenLastCalledWith(null);
+      dispose();
+    });
+  });
+});

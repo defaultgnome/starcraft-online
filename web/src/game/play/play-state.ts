@@ -717,7 +717,10 @@ function previewOf(
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
-  if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
+  // A Close Ranks' end alone never leaves the pick.
+  if (staged === null || !("to" in staged) || staged.kind === "close_ranks") {
+    return { lines, ready: sendable, lost: [] };
+  }
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
 }

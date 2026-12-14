@@ -226,6 +226,7 @@ describe("attacks", () => {
       // The tap names the Model of the target nearest it, for a Blast Template.
       target_model: 0,
       template_at: null,
+      close_ranks: null,
     });
     dispose();
   });
@@ -391,6 +392,7 @@ describe("a Charge", () => {
       distance: 3000,
       facing: null,
       ability: null,
+      close_ranks: false,
     });
     expect(board.selected()).toBe(1);
     // Another Unit cannot be picked up while the move is owed.

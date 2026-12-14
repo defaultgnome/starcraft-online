@@ -60,13 +60,24 @@ describe("commandOf in the Assault and Combat Phases", () => {
   const attack = { ...aim, close_ranks: null, targets: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
-    const ranged = { kind: "ranged_attack", ...aim } as const;
-    const melee = { kind: "close_combat_attack", ...aim } as const;
+    const ranged = { kind: "ranged_attack", ...aim, close_ranks: null } as const;
+    const melee = { kind: "close_combat_attack", ...aim, close_ranks: null } as const;
     expect(commandOf(ranged, activation())).toEqual({ ranged_attack: attack });
     expect(commandOf(melee, activation())).toEqual({ close_combat_attack: attack });
     expect(commandOf(ranged, unitTurn(0, "in_action"))).toEqual({ ranged_attack: attack });
     expect(commandOf(melee, unitTurn(0, "in_action"))).toBeNull();
     expect(commandOf(ranged, unitTurn(0, "after_action"))).toBeNull();
+  });
+
+  it("sends the Close Ranks with its attack, and never an end alone", () => {
+    const path = { leader: 0, to: { x: 1, y: 2 }, waypoints: [], followers: [] };
+    const close_ranks = { ...path, facing: null, follower_facings: [] };
+    const melee = { kind: "close_combat_attack", ...aim, close_ranks } as const;
+    expect(commandOf(melee, activation())).toEqual({
+      close_combat_attack: { ...attack, close_ranks },
+    });
+    const end = { kind: "close_ranks", unit: 1, leader: 0, to: { x: 1, y: 2 } } as const;
+    expect(commandOf(end, activation())).toBeNull();
   });
 
   it("declares a Charge only with a target", () => {

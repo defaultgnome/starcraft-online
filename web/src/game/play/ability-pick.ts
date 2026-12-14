@@ -93,7 +93,7 @@ function reachOf(options: AbilityPickOptions, draft: Draft): Reach | null {
   if (mover === null || !byId(view.units, mover)?.models.length) return null;
   const leader = path?.leader ?? 0;
   const facing = path?.facing ?? null;
-  return { unit: mover, leader, distance: null, facing, ability };
+  return { unit: mover, leader, distance: null, facing, ability, close_ranks: false };
 }
 
 /** The Unit in Reserves an input Deploys at its Faction Indicator, once it is named. */

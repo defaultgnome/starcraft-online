@@ -2,7 +2,15 @@
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { BlastCover, GameView, Model, Point, TargetOption, Unit } from "../../gen/engine";
+import type {
+  BlastCover,
+  GameView,
+  LeaderPath,
+  Model,
+  Point,
+  TargetOption,
+  Unit,
+} from "../../gen/engine";
 import { blast_template_inches, units_per_inch } from "../../gen/limits";
 import {
   baseHalfWidth,
@@ -37,12 +45,21 @@ interface Pick {
   /** Where the template is slid to on that Model's base; null: centred. */
   at: Point | null;
   failure: string | null;
+  /** A Close Ranks goes first: nothing is staged until its end and a target are both picked. */
+  ranks: boolean;
+  end: LeaderPath | null;
 }
+
+type RanksEnd = Extract<Staged, { kind: "close_ranks" }>;
 
 export function createAttackPick(options: AttackPickOptions) {
   const held = createHeld<Pick>();
   /** The Model the target was aimed by when a drag began: what a cancelled drag returns to. */
   let grabbed: number | null | undefined;
+  const hold = (pick: Pick) => {
+    held.set(pick);
+    options.stage(stagedOf(pick));
+  };
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
     const found = targetsOf(options, pick, weapon.slot);
@@ -53,23 +70,25 @@ export function createAttackPick(options: AttackPickOptions) {
     const found = pick?.targets.find((target) => target.unit === unit);
     if (pick === null || pick.weapon === null || found === undefined) return false;
     const model = world === null ? null : nearestModel(options.view(), unit, world);
-    held.set({ ...pick, target: unit, model, at: null });
-    const { spotter, uses } = found;
-    const weapon = pick.weapon.slot;
-    const staged = { kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses };
-    options.stage({ ...staged, target_model: model, template_at: null });
+    hold({ ...pick, target: unit, model, at: null });
     return true;
   };
 
   return {
-    start(unit: number, kind: AttackKind) {
-      const pick = startOf(options, unit, kind);
+    start(unit: number, kind: AttackKind, ranks = false) {
+      const pick = { ...startOf(options, unit, kind), ranks, end: null };
       held.set(pick);
       // The first weapon is the default; the weapons row shows only when there is a choice.
       const [first] = pick.weapons;
       if (first !== undefined) arm(pick, first);
     },
     drop: () => held.set(null),
+    /** The Leading Model's end of the Close Ranks; null takes it back. */
+    closeRanks(to: RanksEnd | null) {
+      const pick = held.now();
+      if (pick === null) return;
+      hold({ ...pick, end: to === null ? null : leaderPath(to) });
+    },
     tap: aim,
     /** The Blast Template of the aim so far: null for a weapon with none. */
     blast: () => coverOf(options, held.read()),
@@ -87,12 +106,7 @@ export function createAttackPick(options: AttackPickOptions) {
       const at = cancelled ? null : slid(base, template_radius, to);
       const model = cancelled ? grabbed : leading_model;
       if (phase !== "move") grabbed = undefined;
-      held.set({ ...pick, model, at });
-      const found = pick.targets.find((target) => target.unit === unit);
-      if (pick.weapon === null || found === undefined) return;
-      const { spotter, uses } = found;
-      const staged = { kind: pick.kind, unit: pick.unit, weapon: pick.weapon.slot, target: unit };
-      options.stage({ ...staged, spotter, uses, target_model: model, template_at: at });
+      hold({ ...pick, model, at });
     },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
     /** Over the aimed Unit, the dice the attack rolls. */
@@ -107,7 +121,8 @@ export function createAttackPick(options: AttackPickOptions) {
       const weapons = pick.weapons.map((weapon) => ({
         label: weapon.name,
         selected: pick.weapon?.slot === weapon.slot,
-        choose: () => arm(pick, weapon),
+        // The end of a Close Ranks may have been picked since this row was made.
+        choose: () => arm(held.now() ?? pick, weapon),
         fires: false as const,
       }));
       const targets = pick.targets.map((target) => ({
@@ -118,6 +133,16 @@ export function createAttackPick(options: AttackPickOptions) {
       return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
     },
   };
+}
+
+/** The aim so far as a Staged Action; null while a part of it is still to pick. */
+function stagedOf(pick: Pick): Staged | null {
+  const found = pick.targets.find((target) => target.unit === pick.target);
+  if (pick.weapon === null || found === undefined || (pick.ranks && pick.end === null)) return null;
+  const { kind, unit, model, at, end } = pick;
+  const { spotter, uses } = found;
+  const aimed = { kind, unit, weapon: pick.weapon.slot, target: found.unit, spotter, uses };
+  return { ...aimed, target_model: model, template_at: at, close_ranks: end };
 }
 
 /** World units: a Blast Template is `blast_template_inches` across. */
@@ -252,7 +277,16 @@ function nearestWithinArm(spines: Spine[], rho: number, to: Point): Point | null
   return best;
 }
 
-function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pick {
+function leaderPath({ leader, to, facing }: RanksEnd): LeaderPath {
+  const none = { waypoints: [], followers: [], follower_facings: [] };
+  return { leader, to, ...none, facing: facing ?? null };
+}
+
+function startOf(
+  options: AttackPickOptions,
+  unit: number,
+  kind: AttackKind,
+): Omit<Pick, "ranks" | "end"> {
   const pick = { unit, kind, weapon: null, targets: [], target: null, model: null, at: null };
   const engine = options.engine();
   const view = options.view();
@@ -286,7 +320,9 @@ function noteOf(pick: Pick): string | null {
   if (pick.failure !== null) return pick.failure;
   if (pick.weapons.length === 0) return "This Unit has no weapon for this attack.";
   if (pick.weapon === null) return "Pick a weapon.";
-  if (pick.targets.length > 0) return null;
+  if (pick.targets.length > 0) {
+    return pick.ranks && pick.end === null ? "Move the Leading Model, then pick a target." : null;
+  }
   if (pick.kind === "ranged_attack") return "This weapon has no target.";
   return "No enemy Unit is Engaged with it.";
 }

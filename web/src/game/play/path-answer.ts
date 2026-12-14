@@ -14,6 +14,7 @@ const move_kinds: Record<PathPick["kind"], MoveKind> = {
   run: "run",
   disengage: "disengage",
   charge_move: "charge",
+  close_ranks: "close_ranks",
 };
 
 export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;

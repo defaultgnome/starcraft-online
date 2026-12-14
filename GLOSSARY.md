@@ -225,6 +225,12 @@ Two Bases touching, with a gap of at most 0.02" (R-024). A Charge and Close Rank
 where they can. Zig: `inBaseContact`.
 _Avoid_: touching, b2b
 
+**Close Ranks**:
+The 3" move of the Leading Model, ending closer to the enemy, made before a Close Combat Attack
+(rules 8.8.1). The UI offers it as its own petal in the Combat Phase; the Command is the attack
+with `close_ranks` filled.
+_Avoid_: pile in
+
 **Pinned**:
 A Model already in Base-to-Base contact when Close Ranks starts, which is not moved. Zig:
 `CloseRanks.pinned`.

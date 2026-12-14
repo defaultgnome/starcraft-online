@@ -220,7 +220,14 @@ test("the board's queries send the view's handle with their argument", () => {
   });
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
-  const reach = { unit: 1, leader: 0, distance: null, facing: null, ability: null };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  };
   const rest = { waypoints: null, charge_targets: [], ability: null };
   const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };
   const placed = [{ model: 1, at: { x: 3, y: 4 } }];

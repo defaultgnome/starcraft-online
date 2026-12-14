@@ -163,7 +163,14 @@ function okOf<T>(result: { ok: T } | { failure: string }): T {
 }
 
 test("the board's queries answer on the fixture", () => {
-  const reach = { unit: 1, leader: 0, distance: null, facing: null, ability: null };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  };
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
@@ -233,6 +240,7 @@ test("a boxed-in Leading Model has no reach, and staying is a failed Disengage",
     unit: own.id,
     leader: 0,
     ability: null,
+    close_ranks: false,
     distance: null,
     facing: null,
   });

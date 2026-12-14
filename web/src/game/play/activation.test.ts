@@ -46,6 +46,7 @@ const content = {
       name: "Marine",
       abilities: [{ id: "burrow_ambush", name: "Burrow Ambush" }],
       upgrades: [],
+      weapons: [{ id: "bayonet", name: "Bayonet", phase: "combat" }],
       base_diameter_mm: 32,
       base_shape: { round: {} },
       speed_inches: 6,
@@ -90,6 +91,8 @@ interface Setup {
   seat?: number;
   /** Where Unit 5's Models stand; one at (500, 500) by default. */
   crew?: [number, number][];
+  /** Unit 5 is a Marine, with the weapons of one. */
+  armed?: boolean;
   /** The most the engine says the move may go, 1/100 inch. */
   reach?: number;
   /** Units added to the four on the board. */
@@ -109,6 +112,8 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
+    unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 1, usable: true }] }),
+    validTargets: () => ({ ok: [{ unit: 3, dice: 2, spotter: null, uses: null }] }),
     // Staying is what the engine judges when a Disengage starts.
     checkMove: () => ({
       ok: { problem: options.trapped ? "disengage_fails" : "end_illegal", path: [], length: 0 },
@@ -146,7 +151,8 @@ function setup(options: Setup = {}) {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [placed, setPlaced] = createSignal<HandPlaced[]>([], { ownedWrite: true });
-    const first = options.crew === undefined ? undefined : unitAt(5, options.crew);
+    const marine = options.armed ? { profile: "marine" as const } : {};
+    const first = unitAt(5, options.crew ?? [[500, 500]], marine);
     const [view, setView] = createSignal(
       viewOf(activation(), options.extra, options.colour, first),
     );
@@ -243,6 +249,27 @@ describe("activation", () => {
     dispose();
   });
 
+  it("opens the path and the attack for Close Ranks, and drops both", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const { play, board, pick, act, dispose } = setup({ legal, armed: true });
+    pick(5);
+    act(() => play.chooseAction("close_ranks"));
+    expect(play.action()).toBe("close_ranks");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ close_ranks: true }));
+    act(() => play.tap(null, { x: 600, y: 600 }));
+    expect(play.staged()).toBeNull();
+    pick(3);
+    const to = { x: 600, y: 600 };
+    expect(play.staged()).toMatchObject({ target: 3, close_ranks: { leader: 0, to } });
+    // Another tap re-aims the Leading Model.
+    act(() => play.tap(null, { x: 700, y: 700 }));
+    expect(play.staged()).toMatchObject({ close_ranks: { to: { x: 700, y: 700 } } });
+    pick(2);
+    expect(play.staged()).toBeNull();
+    expect(board.setReach).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
   it("backs out of an Action with no path on any tap on the Unit", () => {
     const { play, pick, act, dispose } = setup({ crew });
     pick(5);
@@ -308,10 +335,10 @@ describe("activation", () => {
     act(() => play.drag(drag(700, 0, "move")));
     act(() => play.drag(drag(700, 1, "move")));
     expect(board.setReach.mock.calls).toEqual([
-      [{ unit: 5, leader: 0, distance: null, facing: null, ability: null }],
+      [{ unit: 5, leader: 0, distance: null, facing: null, ability: null, close_ranks: false }],
       // Another Model leads: the pick starts over, any Model until this one is named.
-      [{ unit: 5, leader: null, distance: null, facing: null, ability: null }],
-      [{ unit: 5, leader: 1, distance: null, facing: null, ability: null }],
+      [{ unit: 5, leader: null, distance: null, facing: null, ability: null, close_ranks: false }],
+      [{ unit: 5, leader: 1, distance: null, facing: null, ability: null, close_ranks: false }],
     ]);
     act(() => play.drag(drag(700, 1)));
     expect(board.setReach).toHaveBeenLastCalledWith(null);
@@ -713,6 +740,7 @@ describe("turning (R-192)", () => {
       distance: null,
       facing: 8,
       ability: null,
+      close_ranks: false,
     });
     act(play.confirm);
     expect(sent).toMatchObject([

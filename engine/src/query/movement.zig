@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const data = @import("data");
 const followers_action = @import("../actions/followers.zig");
 const movement_action = @import("../actions/movement.zig");
@@ -11,6 +12,7 @@ const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const place_query = @import("place.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
@@ -65,7 +67,8 @@ pub const Move = struct {
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
     facing: ?geometry.Facing = null,
 
-    pub const Kind = enum { move, run, disengage, charge };
+    /// A `close_ranks` goes `close_combat.close_ranks_distance_max` unless `distance` says.
+    pub const Kind = enum { move, run, disengage, charge, close_ranks };
 };
 
 pub const MoveCheck = struct {
@@ -105,6 +108,8 @@ pub const Judged = struct {
         leader: Leader,
         /// Where the Unit's Models may end.
         rule: movement_rules.EndRule,
+        /// Where its Followers go.
+        goal: geometry.place_followers.Goal,
     };
 };
 
@@ -144,7 +149,12 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
     const ending = try endingOf(reader, &leader, move, way);
     const check = try judge(reader, &leader, move, way, ending);
     if (check.problem != null) return .{ .check = check, .legal = null };
-    return .{ .check = check, .legal = .{ .leader = leader, .rule = ending.rule } };
+    const goal: geometry.place_followers.Goal = if (move.kind == .close_ranks)
+        .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } }
+    else
+        .keep_shape;
+    const legal: Judged.Legal = .{ .leader = leader, .rule = ending.rule, .goal = goal };
+    return .{ .check = check, .legal = legal };
 }
 
 /// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
@@ -158,7 +168,7 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     }
     const way = try wayOf(reader, move);
     const asked: ?u32 = switch (way) {
-        .ordinary => move.distance,
+        .ordinary => askedOf(move),
         .move => |distance| @intCast(distance),
         .place => null,
         .no_path, .unchecked => return null,
@@ -168,7 +178,7 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     if (way == .place) return nearestPlaced(reader, &leader, move, way);
     const ending = try endingOf(reader, &leader, move, way);
     const distance = try distanceOf(reader, &leader, asked);
-    return nearestLegalEnd(reader.arena, &leader, ending, move.to, distance);
+    return nearestLegalEnd(reader.arena, &leader, move.leader, ending, move.to, distance);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -197,7 +207,7 @@ pub fn followersOf(
         arena,
         &legal.leader.obstacles,
         legal.rule,
-        .keep_shape,
+        legal.goal,
         move.leader,
         path,
     ) catch |err| switch (err) {
@@ -252,6 +262,7 @@ pub fn followersCheckOf(
     const request: followers_action.Request = .{
         .path = path,
         .rule = legal.rule,
+        .goal = legal.goal,
         .manual = followers,
         .removes_out_of_coherency = true,
     };
@@ -409,23 +420,62 @@ pub fn reachOf(reader: *const Reader, move: Move) ?u32 {
             .place, .morph, .none => null,
         };
     }
-    if (move.distance) |distance| return distance;
+    if (askedOf(move)) |distance| return distance;
     const inches = characteristics.speed(reader, move.unit) orelse return null;
     return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
 }
 
+/// The distance the move names, or that its kind fixes; null is the card's Speed.
+fn askedOf(move: Move) ?u32 {
+    if (move.distance) |distance| return distance;
+    return if (move.kind == .close_ranks) close_combat.close_ranks_distance_max else null;
+}
+
 /// How the move's end is judged.
-const Ending = struct {
+pub const Ending = struct {
     rule: movement_rules.EndRule,
     /// The Units the Leading Model must each end Engaged with: the charged ones still standing.
     engaged: []const ids.UnitId = &.{},
+    /// A Close Ranks: the enemy Units to end closer to (R-085), and the Models that stay.
+    closing: []const ids.UnitId = &.{},
+    pinned: []const ids.ModelIndex = &.{},
 };
+
+/// Rules 8.8.1: no new Engagement; a Model in Base contact neither moves nor leads.
+pub fn closeRanksEnding(reader: *const Reader, leader: *const Leader) Error!Ending {
+    const board = leader.obstacles.board;
+    const unit = leader.unit.id;
+    const engaged = try close_combat.engagedUnits(reader.arena, board, unit);
+    return .{
+        .rule = .{ .charge = engaged },
+        .closing = engaged,
+        .pinned = try close_combat.pinnedModels(reader.arena, board, unit, engaged),
+    };
+}
+
+/// Whether the Unit's Model `index`, leading, may end at `end`, the way there aside.
+pub fn endAllowed(
+    ending: Ending,
+    obstacles: *const geometry.obstacles.Obstacles,
+    index: ids.ModelIndex,
+    model: Model,
+    end: Point,
+) bool {
+    if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) return false;
+    // Engaged with none, a Close Ranks has nothing to close on.
+    if (ending.closing.len == 0) return true;
+    if (std.mem.findScalar(ids.ModelIndex, ending.pinned, index) != null) return false;
+    // R-085: as the Model stands, not as it ends turned.
+    const mover = obstacles.faced(model.facing).mover;
+    return close_combat.closesIn(obstacles.board, mover, model.position, end, ending.closing);
+}
 
 /// The end rule of the way: a PLACE may engage in the Assault Phase, a Charge its targets.
 fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!Ending {
     if (way == .place) {
         return .{ .rule = try place_query.endRule(reader, leader, move.to, way.place.rule) };
     }
+    if (move.kind == .close_ranks) return closeRanksEnding(reader, leader);
     if (move.kind != .charge) return .{ .rule = .move };
     const board = leader.obstacles.board;
     const owner = leader.unit.owner;
@@ -458,7 +508,7 @@ fn judge(
         return error.OutsideBattlefield;
     }
     return switch (way) {
-        .ordinary => judgeMove(reader, leader, move, move.distance, ending),
+        .ordinary => judgeMove(reader, leader, move, askedOf(move), ending),
         .move => |distance| judgeMove(reader, leader, move, @intCast(distance), ending),
         .place => |placed| place_query.judge(reader, leader, move, placed, ending.rule),
         .no_path => .{ .problem = .end_illegal, .path = &.{}, .length = 0 },
@@ -483,7 +533,8 @@ fn judgeMove(
         try drawnPath(arena, leader, waypoints, move.to, distance)
     else
         try shortestPath(arena, leader, move.to, distance);
-    if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, move.to)) {
+    const model = leader.unit.models[move.leader];
+    if (!endAllowed(ending, obstacles, move.leader, model, move.to)) {
         found.problem = .end_illegal;
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
@@ -570,6 +621,7 @@ fn drawnPath(
 fn nearestLegalEnd(
     arena: Allocator,
     leader: *const Leader,
+    index: ids.ModelIndex,
     ending: Ending,
     to: Point,
     distance: u32,
@@ -602,7 +654,7 @@ fn nearestLegalEnd(
                 if (best) |nearest| if (!nearer(to, end, nearest)) continue;
             }
             if (!geometry.reach.reachable(&found, end)) continue;
-            if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) continue;
+            if (!endAllowed(ending, obstacles, index, leader.unit.models[index], end)) continue;
             if (ending.engaged.len == 0) {
                 best = end;
             } else if (movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged)) {

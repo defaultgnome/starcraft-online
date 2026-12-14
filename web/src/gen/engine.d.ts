@@ -1033,6 +1033,7 @@ export interface Reach {
   distance: number | null;
   facing: number | null;
   ability: AbilityId | null;
+  close_ranks: boolean;
 }
 
 export type AbilityOwner =
@@ -1243,7 +1244,7 @@ export type ListLocation =
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
 
-export type MoveKind = "move" | "run" | "disengage" | "charge";
+export type MoveKind = "move" | "run" | "disengage" | "charge" | "close_ranks";
 
 export interface DeployViaTableEdge {
   edge: EdgeRef;

@@ -13,7 +13,7 @@ import { turned } from "./turn";
 export function createPathGestures(stage: PathStage) {
   const { options } = stage;
 
-  const start = (unit: number, kind: PathKind, leader: number) => {
+  const start = (unit: number, kind: PathKind | "close_ranks", leader: number) => {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
     stage.begin(newPick({ unit, kind, leader, stuck, distance: null, targets: [] }));
   };

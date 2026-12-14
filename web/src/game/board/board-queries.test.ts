@@ -26,7 +26,14 @@ const spots = [
 
 test("without an engine or a question, the answer is waiting", () => {
   expect(
-    shadingOf(null, view, { unit: 1, leader: 0, distance: null, facing: null, ability: null }).kind,
+    shadingOf(null, view, {
+      unit: 1,
+      leader: 0,
+      distance: null,
+      facing: null,
+      ability: null,
+      close_ranks: false,
+    }).kind,
   ).toBe("waiting");
   expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
   expect(previewOf(null, view, move).kind).toBe("waiting");

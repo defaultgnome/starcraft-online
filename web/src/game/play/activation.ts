@@ -14,7 +14,7 @@ import {
   sourcesOf,
   usableOf,
 } from "./ability-pick";
-import { isBuilt, isPath } from "./action-words";
+import { isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
 import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
@@ -54,7 +54,6 @@ export function createActivation(options: ActivationOptions) {
     leader = 0,
     from: AbilitySource | null = null,
   ) => {
-    if (!isBuilt(kind)) return;
     // Run after a drag keeps where the Move was going.
     if (isPath(kind) && picks.rekind(unit, kind)) return void setAction(kind);
     drop();
@@ -242,13 +241,39 @@ function nextUnit(
   return stepped(able.length > 0 ? able : own, options.board.selected(), step);
 }
 
-type Picked = Exclude<ActionKind, "ability" | "close_ranks">;
+type Picked = Exclude<ActionKind, "ability">;
+
+/** The path and attack picks: a Close Ranks opens both, the path's end going to the attack. */
+function createPathAndAttack(options: ActivationOptions) {
+  const attack = createAttackPick(options);
+  let ranks = false;
+  const path = createPathPick({
+    ...options,
+    stage: (staged) =>
+      ranks
+        ? attack.closeRanks(staged?.kind === "close_ranks" ? staged : null)
+        : options.stage(staged),
+  });
+  return {
+    path,
+    attack,
+    closeRanks(unit: number, leader: number) {
+      ranks = true;
+      attack.start(unit, "close_combat_attack", true);
+      path.start(unit, "close_ranks", leader);
+    },
+    dropBoth() {
+      ranks = false;
+      path.drop();
+      attack.drop();
+    },
+  };
+}
 
 /** The picks an Action can open; one at a time. */
 function createPicks(options: ActivationOptions) {
-  const path = createPathPick(options);
+  const { path, attack, closeRanks, dropBoth } = createPathAndAttack(options);
   const entry = createEntryPick(options);
-  const attack = createAttackPick(options);
   const charge = createChargePick(options);
   const mission = createMissionPick(options);
   const ability = createAbilityPick(options);
@@ -260,15 +285,15 @@ function createPicks(options: ActivationOptions) {
     marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
     start(unit: number, kind: Picked, leader: number) {
       if (isPath(kind)) return path.start(unit, kind, leader);
+      if (kind === "close_ranks") return closeRanks(unit, leader);
       if (kind === "deploy") return entry.start(unit);
       if (kind === "charge") return charge.start(unit);
       if (kind === "sabotage" || kind === "gather") return mission.start(unit, kind);
       if (kind === "ranged_attack" || kind === "close_combat_attack") attack.start(unit, kind);
     },
     drop() {
-      path.drop();
+      dropBoth();
       entry.drop();
-      attack.drop();
       charge.drop();
       mission.drop();
       ability.drop();
@@ -314,7 +339,7 @@ function createPicks(options: ActivationOptions) {
       blast: () => attack.blast() ?? ability.blast(),
       ...coherencyOf(path, ability),
       ...abilityAsked(ability),
-      preview: (staged: Extract<Staged, { to: Point }>) =>
+      preview: (staged: Aimed) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
       sent: (staged: Staged, remove = false): Staged =>
@@ -345,6 +370,9 @@ function abilityAsked(ability: ReturnType<typeof createAbilityPick>) {
     namedTarget: ability.named,
   };
 }
+
+/** A Staged Action with an end of its own to judge. */
+export type Aimed = Exclude<Extract<Staged, { to: Point }>, { kind: "close_ranks" }>;
 
 export function isPathStaged(staged: Staged): staged is PathStaged {
   const { kind } = staged;
