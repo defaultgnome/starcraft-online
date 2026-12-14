@@ -112,6 +112,9 @@ const engine = {
   // Every Deploy at an indicator is drawn up to the same spot.
   checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
   legalActions: () => ({ ok: [] }),
+  abilityTargets: () => ({ ok: [2] }),
+  // What the cards still owe: 2 once the Unit is named.
+  abilityDue: () => ({ ok: 2 }),
   usableAbilities: () => ({
     ok: [
       { ...orders, payers: [0, 1], named: [] },
@@ -527,6 +530,7 @@ describe("aiming an ability", () => {
 
   it("offers the cards that discount, and sends the one named", () => {
     const made = aimed();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.choose("Discount: Daelaam");
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({ use_ability: { discounts: [{ card: 1 }] } });
@@ -535,11 +539,12 @@ describe("aiming an ability", () => {
 
   it("names the Model a Consume removes", () => {
     const made = aimed();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.choose("Consume");
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({
-      use_ability: { targets: [], discounts: [{ consume: { unit: 1, model: 0 } }] },
+      use_ability: { targets: [{ unit: 2 }], discounts: [{ consume: { unit: 1, model: 0 } }] },
     });
     made.dispose();
   });
@@ -662,6 +667,95 @@ describe("turning an ability's path (R-192)", () => {
     const made = moving(false);
     made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(made.play.turnable()).toBe(false);
+    made.dispose();
+  });
+});
+
+describe("aim first, then pay from the Cards tab", () => {
+  const aimedAt = (name: string, extra: unknown[] = []) => {
+    const made = setup(activation(), [], false, extra);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose(name);
+    return made;
+  };
+  const named = () => {
+    const made = aimedAt("orders");
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    return made;
+  };
+  const free = {
+    owner: { unit: 1 },
+    ability: "consume",
+    ...only,
+    ...aims("unit"),
+    payers: [],
+    named: [],
+  };
+
+  it("asks for payment only once the ability is aimed, and lists no Pay chips", () => {
+    const made = aimedAt("orders");
+    expect(made.play.paying()).toBeNull();
+    expect(chips(made.play)).toEqual(["Critical Hit (2)", "Ignore Disengage", orders_options[2]]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.play.paying()).toEqual({ payable: [0, 1], paid: [] });
+    expect(chips(made.play)).toContain("Discount: Daelaam");
+    expect(chips(made.play).filter((label) => label.startsWith("Pay "))).toEqual([]);
+    made.dispose();
+  });
+
+  it("marks the Units the engine says it may target", () => {
+    const made = aimedAt("orders");
+    expect(made.board.setMarked).toHaveBeenLastCalledWith([2]);
+    made.dispose();
+  });
+
+  // The Khalai card gives 2 and the Daelaam card 1; 2 is owed.
+  it("sends once the cards cover what is owed", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    expect(made.sent).toEqual([]);
+    expect(made.play.paying()?.paid).toEqual([1]);
+    made.act(() => made.play.pay(1));
+    expect(made.play.paying()?.paid).toEqual([]);
+    made.act(() => made.play.pay(0));
+    expect(made.sent).toEqual([expect.objectContaining({ use_ability: expect.anything() })]);
+    expect(made.sent[0]).toMatchObject({
+      use_ability: { targets: [{ unit: 2 }], payment: [0] },
+    });
+    made.dispose();
+  });
+
+  it("does not send a payment with a card it is paid without", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    made.act(() => made.play.pay(0));
+    expect(made.sent).toEqual([]);
+    made.dispose();
+  });
+
+  it("keeps the target, and sends nothing, when it is tapped again unpaid", () => {
+    const made = named();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toEqual([]);
+    expect(made.play.staged()).toMatchObject({ targets: [{ unit: 2 }] });
+    made.dispose();
+  });
+
+  it("sends a free ability when its target is tapped again", () => {
+    const made = aimedAt("consume", [free]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toEqual([]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toMatchObject([{ use_ability: { targets: [{ unit: 2 }] } }]);
+    made.dispose();
+  });
+
+  it("cancels on a tap of the acting Unit where it is no target", () => {
+    const made = named();
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    expect(made.play.staged()).toBeNull();
+    expect(made.play.paying()).toBeNull();
     made.dispose();
   });
 });

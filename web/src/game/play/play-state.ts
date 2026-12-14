@@ -1,5 +1,5 @@
 // The play controller: what is staged under the decision on top, and the one Command in flight.
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, flush } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
@@ -128,11 +128,8 @@ export function createPlay(options: PlayOptions) {
     preview,
     confirmable,
     pending: sender.pending,
-    ...actionControlsOf(activation),
-    select: selectFrom(options.board, activation),
-    ability: activation.aimed,
-    draggable: activation.draggable,
-    drag: activation.drag,
+    ...actionControlsOf(options.board, activation),
+    ...createAbilityControls({ yours, activation, confirmable, sender, confirmation }),
     warning,
     ...createTurning({ decision, yours, staged, activation, sender }),
     ...confirmation,
@@ -269,11 +266,14 @@ function glowAble(
   );
 }
 
-/** The selected Unit's Actions, and arming one. */
-function actionControlsOf(activation: Activation) {
+/** The selected Unit's Actions, arming one, and picking or dragging a Unit. */
+function actionControlsOf(board: BoardModel, activation: Activation) {
   const { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle } =
     activation;
-  return { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle };
+  const { draggable, drag } = activation;
+  const select = selectFrom(board, activation);
+  const armed = { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle };
+  return { ...armed, select, draggable, drag };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -416,11 +416,19 @@ function createFiring(parts: Firing) {
     if (!armed(target)) return arm(target);
     if (confirmable()) parts.confirm();
   };
+  const send = () => confirmable() && parts.confirm();
+  /** The staged target tapped again: a second click sends, as on a petal. */
+  const again = (unit: number | null) => {
+    if (unit === null || !activation.namedTarget(unit)) return resent(staged(), unit, send);
+    // Named already: the tap takes nothing back, and sends only once all is paid.
+    if (activation.settled()) send();
+    return true;
+  };
   return {
     armed,
-    /** A tap on the board; the staged attack's target again sends it, as a petal does. */
+    /** A tap on the board; the staged target again sends it. */
     tap(unit: number | null, world: Point) {
-      if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
+      if (!again(unit)) {
         tapOn(board, activation, unit, world, () => parts.pending() || restage(decision()));
       }
     },
@@ -442,6 +450,34 @@ function createFiring(parts: Firing) {
       }
       if (activation.action() !== null) return restage(top);
       if (board.selected() !== null) activation.select(null);
+    },
+  };
+}
+
+interface Paying {
+  yours: () => boolean;
+  activation: Activation;
+  confirmable: () => boolean;
+  sender: Sender;
+  confirmation: { confirm: () => void };
+}
+
+/**
+ * The ability being aimed, and its pay step: cards locked in from the Cards tab, and enough of
+ * them sends it.
+ */
+function createAbilityControls({ yours, activation, confirmable, sender, confirmation }: Paying) {
+  return {
+    ability: activation.aimed,
+    paying: () => activation.paying(),
+    /** Locks the card at `index` in, or takes it out again. */
+    pay(index: number) {
+      if (!yours() || sender.pending()) return;
+      activation.pay(index);
+      // The staged use and its preview are read below.
+      flush();
+      const locked = activation.paying()?.paid.includes(index) === true;
+      if (locked && activation.settled() && confirmable()) confirmation.confirm();
     },
   };
 }

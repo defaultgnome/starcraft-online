@@ -32,6 +32,8 @@ export type SideCards = Pick<ListInput, "faction_card" | "tactical_cards" | "cre
 
 export interface CardModel {
   id: string;
+  /** Its place in the player's cards of the Game View, as a payment names it; null off them. */
+  index: number | null;
   name: string;
   /** The resource the card gives when Exhausted, e.g. "2 CP". */
   worth: string | null;
@@ -248,11 +250,14 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
 
 // A List may hold two of a Tactical Card, so each state answers for one of them.
 function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
-  const left = [...held];
+  const taken = new Set<number>();
   return models.map((model) => {
-    const at = left.findIndex(({ card }) => Object.values(card)[0] === model.id);
-    const [state] = at < 0 ? [] : left.splice(at, 1);
-    return state?.exhausted ? { ...model, status: "spent" } : model;
+    const index = held.findIndex(
+      ({ card }, at) => !taken.has(at) && Object.values(card)[0] === model.id,
+    );
+    if (index < 0) return model;
+    taken.add(index);
+    return { ...model, index, status: held[index]?.exhausted ? "spent" : model.status };
   });
 }
 
@@ -262,6 +267,7 @@ function cardModel(
 ): CardModel {
   return {
     id: card.id,
+    index: null,
     name: card.name,
     worth,
     abilities: card.abilities.map(({ name, text }) => ({ name, text })),

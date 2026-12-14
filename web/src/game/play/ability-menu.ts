@@ -2,8 +2,8 @@
 import type { ContentData } from "../../gen/data";
 import type { AbilityOption, Discount, GameView, Point, Target } from "../../gen/engine";
 import { inchLabel } from "../board/ruler";
-import { type Aim, type Draft, type Edit, restingAim, targets_max } from "./ability-draft";
-import { cardOf, discounters, optionName, ownDeployed, payers, textOf } from "./ability-info";
+import { type Aim, aimed, type Draft, type Edit, restingAim, targets_max } from "./ability-draft";
+import { cardOf, discounters, optionName, ownDeployed, textOf } from "./ability-info";
 import type { Menu, MenuEntry } from "./menu";
 import { unitName } from "../unit-name";
 
@@ -33,21 +33,24 @@ const indicator_notes: Partial<Record<Aim, string>> = {
   path: "Tap where its Leading Model goes, beside the Faction Indicator.",
 };
 
+const pay_note = "Click a card twice to pay with it.";
+
 const side_labels = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
 
 export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
+  const paying = costs(input, draft) && aimed(draft);
   const rows = [
     unitRow(input, draft),
-    aimRow(input, draft),
+    paying ? aimRow(input, draft) : [],
     pickRow(input, draft),
     targetRow(input, draft),
-    paymentRow(input, draft),
-    discountRow(input, draft),
+    paying ? discountRow(input, draft) : [],
     optionRow(input, draft),
   ];
   const full = draft.targets.length >= targets_max;
   const special = draft.indicator == null ? undefined : indicator_notes[draft.aim];
-  const note = full ? `No more than ${targets_max} targets.` : (special ?? aim_notes[draft.aim]);
+  const asked = paying && draft.aim !== "consume" ? pay_note : (special ?? aim_notes[draft.aim]);
+  const note = full ? `No more than ${targets_max} targets.` : asked;
   return { rows, note };
 }
 
@@ -76,14 +79,17 @@ function aimRow(input: AbilityMenuInput, draft: Draft) {
 }
 
 // An `ability_input` was paid for when the ability was used.
-function costs({ content, view, seat }: AbilityMenuInput, draft: Draft): boolean {
+export function costs(
+  { content, view, seat }: Pick<AbilityMenuInput, "content" | "view" | "seat">,
+  draft: Draft,
+): boolean {
   const cost = textOf(content, view, seat, draft.owner, draft.ability)?.cost;
   return draft.mode !== "input" && cost !== null && cost !== undefined;
 }
 
 function canConsume(input: AbilityMenuInput, draft: Draft): boolean {
   const { content, view, seat } = input;
-  if (draft.unit === null || !costs(input, draft)) return false;
+  if (draft.unit === null) return false;
   return textOf(content, view, seat, { unit: draft.unit }, "consume") !== undefined;
 }
 
@@ -126,17 +132,8 @@ function targetWords(content: ContentData, view: GameView, target: Target): stri
   return "A card";
 }
 
-function paymentRow(input: AbilityMenuInput, draft: Draft) {
-  if (!costs(input, draft)) return [];
-  const { content, view, seat, edit } = input;
-  return payers(content, view, seat, input.listed?.payers ?? []).map(({ index, label }) =>
-    entry(label, draft.payment.includes(index), () => edit({ pay: index })),
-  );
-}
-
 // A card discount is the player's Reaction, so a Reaction takes none (R-104).
 function discountRow(input: AbilityMenuInput, draft: Draft) {
-  if (!costs(input, draft)) return [];
   const { content, view, seat, edit } = input;
   const named = (discount: Discount) =>
     draft.discounts.some((other) => JSON.stringify(other) === JSON.stringify(discount));

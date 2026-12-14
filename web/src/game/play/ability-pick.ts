@@ -24,6 +24,7 @@ import { modelAt, tap_slop_world } from "../board/hit";
 import { nearestEdge } from "./ability-aim";
 import {
   type Aim,
+  aimed,
   type Draft,
   draftOf,
   type Edit,
@@ -32,8 +33,8 @@ import {
   stagedOf,
   token_abilities,
 } from "./ability-draft";
-import { ownDeployed, ownerName, textOf } from "./ability-info";
-import { abilityMenu } from "./ability-menu";
+import { ownDeployed, ownerName, resourceAt, textOf } from "./ability-info";
+import { abilityMenu, costs } from "./ability-menu";
 import { baseOfProfile } from "./reserve-base";
 import { createHeld, type Menu } from "./menu";
 import { nearestOpen } from "./path-place";
@@ -199,6 +200,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
 
   return {
     ...board,
+    ...payments(options, { draft, shownDraft, change }),
     open,
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
     drop() {
@@ -245,13 +247,70 @@ export function createAbilityPick(options: AbilityPickOptions) {
   };
 }
 
+/** The ability as the engine is asked about it; null while no Unit acts. */
+function askedOf({ unit, owner, ability, option, targets, facings }: Draft): PointAim | null {
+  return unit === null ? null : { unit, owner, ability, option, targets, facings };
+}
+
 /** The Units the engine would take as the next target. */
 function targetable(options: AbilityPickOptions, draft: Draft): number[] {
-  const { aim, mode, unit, owner, ability, option, targets, facings } = draft;
-  if (aim !== "unit" || mode !== "use" || unit === null) return [];
-  const asked = { unit, owner, ability, option, targets, facings };
-  const found = options.engine()?.abilityTargets(options.view(), asked);
+  const aim = draft.aim === "unit" && draft.mode === "use" ? askedOf(draft) : null;
+  if (aim === null) return [];
+  const found = options.engine()?.abilityTargets(options.view(), aim);
   return found !== undefined && "ok" in found ? found.ok : [];
+}
+
+/** Whether what was aimed and locked in covers the ability, so that it may be sent. */
+function settledOf(options: AbilityPickOptions, draft: Draft): boolean {
+  const seat = options.seat();
+  if (seat === null || !aimed(draft)) return false;
+  const [content, view] = [options.content(), options.view()];
+  if (!costs({ content, view, seat }, draft)) return true;
+  const aim = askedOf(draft);
+  if (aim === null) return false;
+  const found = options.engine()?.abilityDue(view, aim, draft.discounts);
+  if (found === undefined || !("ok" in found) || found.ok === null) return false;
+  const given = draft.payment.map((index) => resourceAt(content, view, seat, index));
+  const over = given.reduce((sum, one) => sum + one, 0) - found.ok;
+  // The engine refuses a card the cost is paid without.
+  return over >= 0 && (given.length === 0 || over < Math.min(...given));
+}
+
+/** The pay step: what may pay the aimed ability, and locking it in. */
+function payments(
+  options: AbilityPickOptions,
+  {
+    draft,
+    shownDraft,
+    change,
+  }: {
+    draft: () => Draft | null;
+    shownDraft: () => Draft | null;
+    change: (part: Edit) => void;
+  },
+) {
+  return {
+    /** By card index; null until the ability is aimed, or where it costs nothing. */
+    paying(): { payable: number[]; paid: number[] } | null {
+      const now = shownDraft();
+      const seat = options.seat();
+      if (now === null || seat === null || !aimed(now)) return null;
+      const input = { content: options.content(), view: options.view(), seat };
+      if (!costs(input, now)) return null;
+      return { payable: [...(now.listed?.payers ?? [])], paid: now.payment };
+    },
+    pay: (index: number) => change({ pay: index }),
+    settled(): boolean {
+      const now = draft();
+      return now !== null && settledOf(options, now);
+    },
+    /** A Unit already named as the target: tapping it again asks to send. */
+    named(unit: number): boolean {
+      const now = draft();
+      if (now?.aim !== "unit") return false;
+      return now.targets.some((target) => "unit" in target && target.unit === unit);
+    },
+  };
 }
 
 /**
@@ -428,6 +487,10 @@ function boardPicks(
       const now = draft();
       if (now === null) return false;
       const part = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
+      // A tap on the acting Unit that names nothing is left to back out.
+      const own = unit === now.unit && now.mode === "use";
+      const refused = now.aim === "unit" && !targetable(options, now).includes(unit);
+      if (own && (part === null || refused)) return false;
       if (part !== null) change(part);
       return true;
     },
