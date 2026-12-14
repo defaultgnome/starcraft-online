@@ -4,7 +4,7 @@ import type { Me, Table } from "../../gen/api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { OpenSeat, TakenSeat } from "./Seats";
 import { copyInvite } from "./invite";
-import { listLine, savedSideLine } from "./table-view";
+import { listLine } from "./table-view";
 import type { useOpenTable } from "./use-open-table";
 
 interface Props {
@@ -70,15 +70,11 @@ export function TableSeats(props: Props) {
 function MySeat(props: Props) {
   const draft = () => props.state.picked.selected(props.state.options().settings);
   const list = () => (props.table ? props.state.mySeat()?.list : draft());
-  const resumed = () => props.table?.resumed ?? null;
   const line = () => {
-    const sides = resumed();
-    if (sides) return savedSideLine(sides.factions[props.state.hosting() ? 0 : 1]);
     const found = list();
     return found ? listLine(found) : "No list chosen";
   };
-  // A resumed table needs no list to be ready.
-  const canReady = () => props.state.mySeat()?.list || resumed();
+  const canReady = () => props.state.mySeat()?.list;
   const seat = () => ({
     user: { ...props.me, deleted: false },
     list: null,
@@ -90,7 +86,7 @@ function MySeat(props: Props) {
       host={props.state.hosting()}
       mine
       list={line()}
-      onChangeList={resumed() ? undefined : props.onChangeList}
+      onChangeList={props.onChangeList}
       onReady={
         canReady()
           ? (ready) => props.state.takeList(props.state.mySeat()?.list?.id ?? null, ready)
@@ -104,9 +100,6 @@ function TheirSeat(props: Props) {
   const taken = () =>
     props.table?.seats.find((seat) => seat && seat.user.id !== props.me.id) ?? null;
   const line = () => {
-    const sides = props.table?.resumed;
-    // The other seat of the table: the guest's when this player hosts.
-    if (sides) return savedSideLine(sides.factions[props.state.hosting() ? 1 : 0]);
     const list = taken()?.list;
     return list ? listLine(list) : "No list chosen";
   };

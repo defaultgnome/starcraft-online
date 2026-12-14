@@ -510,3 +510,38 @@ test "a Blast Template smaller than the base stays wholly within it (R-178)" {
     shot.template_at = at(1800 + 40, 1000);
     try expect((try s.command(0, .{ .ranged_attack = shot })) == .accepted);
 }
+
+/// Which of the Unit's weapon slots `unitWeapons` offers now.
+fn expectUsable(s: *GameScenario, unit: engine.UnitId, wanted: []const bool) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const view = s.view();
+    const listed = try engine.query.unitWeapons(arena.allocator(), view, unit);
+    try expectEqual(wanted.len, listed.len);
+    for (wanted, listed) |usable, held| try expectEqual(usable, held.usable);
+}
+
+test "a fired weapon is no longer listed usable; a SIDEARM stays" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const raynor = try s.put(0, .jim_raynor, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .zealot, .{
+        .at = &.{ at(1400, 1000), at(1400, 1150), at(1400, 1300) },
+    });
+    try assault(&s);
+    // Commando Rifle, "Justice" Revolver (SIDEARM), Bayonet.
+    try expectUsable(&s, raynor, &.{ true, true, true });
+    _ = try batch(&s, raynor, 0, enemy);
+    try expectUsable(&s, raynor, &.{ false, true, true });
+    _ = try batch(&s, raynor, 1, enemy);
+}
+
+test "Part 11 SIEGE MODE decides which weapons are listed usable" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tank = try s.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
+    // Twin Cannon, Shock Cannon (Siege), Rolling Over.
+    try expectUsable(&s, tank, &.{ true, false, true });
+    try status(&s, tank, .siege_mode);
+    try expectUsable(&s, tank, &.{ false, true, false });
+}

@@ -123,6 +123,7 @@ describe("defaultStaged (C5)", () => {
   it("stages nothing where there is no default", () => {
     expect(defaultStaged(draftPick("pick_mission", [3, 4]))).toBeNull();
     expect(defaultStaged(activation())).toBeNull();
+    expect(defaultStaged(choice("colour", 1))).toBeNull();
     expect(defaultStaged(unitTurn())).toBeNull();
   });
 });
@@ -259,7 +260,7 @@ describe("commandOf with a turned Model (R-192)", () => {
 
 describe("isDefault", () => {
   it("tells a decision's default from another staging", () => {
-    const start = defaultStaged(choice("colour", 1));
+    const start = defaultStaged(choice("first_player_marker", 1));
     expect(isDefault({ kind: "choose", option: 1 }, start)).toBe(true);
     expect(isDefault({ kind: "choose", option: 0 }, start)).toBe(false);
     expect(isDefault(null, null)).toBe(true);

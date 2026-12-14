@@ -9,8 +9,9 @@ import type { IconName } from "../../ui/icons";
 import type { BoardModel } from "../board/board-state";
 import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
 import type { UnitModel } from "../view-model";
-import { action_labels } from "./action-words";
+import { action_labels, isPath } from "./action-words";
 import { AbilityPicker } from "./AbilityPicker";
+import { CasualtyCheck } from "./CasualtyCheck";
 import { asksAction, passLabel } from "./decision";
 import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
@@ -23,10 +24,13 @@ import {
   deployAnchor,
   dockLayout,
   type Petal,
+  petal_class,
+  petalKey,
   petalsOf,
   type RingLayout,
   ringLayout,
   ringedModels,
+  shownAt,
 } from "./ring-layout";
 
 const ability_petals = {
@@ -59,10 +63,28 @@ interface RingProps {
 
 export function ActionRing(props: RingProps) {
   return (
-    <Show when={props.board.selected() !== null}>
-      <Ring {...props} />
-    </Show>
+    <>
+      <Show when={props.board.selected() !== null}>
+        <Ring {...props} />
+      </Show>
+      <CasualtyCheck play={props.play} board={props.board} view={props.view} />
+    </>
   );
+}
+
+/** The armed Action's petal; `null` when none is armed. */
+function armedPetal(play: Play): Petal | null {
+  const action = play.action();
+  if (action === null) return null;
+  if (action !== "ability") return { kind: "action", action };
+  const source = play.abilitySource();
+  return source === null ? null : { kind: "ability", source };
+}
+
+/** A path's Leading Model is down, so the others may be placed for you. */
+function canCohere(play: Play): boolean {
+  const action = play.action();
+  return play.formationShown() && play.committed() && action !== null && isPath(action);
 }
 
 /** What the ring shows and where, from the play state and the camera. */
@@ -85,7 +107,7 @@ function ringState(props: RingProps) {
     props.play.action() === "ability" && props.play.ability() === null
       ? (props.play.menu()?.rows[0] ?? null)
       : null;
-  const petals = createMemo(() =>
+  const listed = (armed: Petal | null) =>
     petalsOf({
       actions: props.play.actions(),
       sources: props.play.abilitySources(),
@@ -93,8 +115,12 @@ function ringState(props: RingProps) {
       ending: acting() && isUnitTurn(),
       picking: picking(),
       info: model() !== undefined,
-    }),
-  );
+      armed,
+      coherency: canCohere(props.play),
+    });
+  const petals = createMemo(() => listed(armedPetal(props.play)));
+  // What the digit keys count.
+  const numbered = createMemo(() => listed(null));
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
     deployAnchor(last ?? null, {
       unit: props.board.selected(),
@@ -116,19 +142,21 @@ function ringState(props: RingProps) {
     const ring = ringLayout(models, props.board.camera(), size, count);
     return ring === "dock" ? dockLayout(size, count) : ring;
   });
-  return { model, acting, picking, petals, layout };
+  return { model, acting, picking, petals, numbered, layout };
 }
 
 function Ring(props: RingProps) {
-  const { model, acting, picking, petals, layout } = ringState(props);
+  const { model, acting, picking, petals, numbered, layout } = ringState(props);
   let root: HTMLDivElement | undefined;
   const press = (petal: Petal, from: Element) => {
     const found = model();
     if (petal.kind === "info") return found && openUnitInfo(found, from);
+    if (petal.kind === "coherency") return props.play.autoCoherency();
     const target = targetOf(petal);
     if (target !== null) props.play.fire(target);
   };
-  usePetalKeys((index) => {
+  usePetalKeys((digit) => {
+    const index = shownAt(petals(), numbered(), digit);
     const petal = petals()[index];
     const button = root?.querySelectorAll("button[data-petal]")[index];
     // Petals are hidden while gripping, and so are their keys.
@@ -152,11 +180,11 @@ function Ring(props: RingProps) {
     <div ref={root} class="pointer-events-none absolute inset-0 z-10">
       <Show when={!props.board.gripping() ? layout() : null}>
         {(spot) => (
-          <For each={petals()} keyed={false}>
+          <For each={petals()} keyed={petalKey}>
             {(petal, index) => (
               <PetalButton
                 petal={petal()}
-                at={spot().petals[index]}
+                at={spot().petals[index()]}
                 play={props.play}
                 onPress={press}
               />
@@ -193,6 +221,8 @@ function PetalButton(props: {
   let button: HTMLButtonElement | undefined;
   const target = () => targetOf(props.petal);
   const info = () => props.petal.kind === "info";
+  // Info and Auto coherency act at once: they arm nothing.
+  const plain = () => info() || props.petal.kind === "coherency";
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
@@ -202,7 +232,7 @@ function PetalButton(props: {
       return (decision !== null && passLabel(decision)) || "End activation";
     }
     if (petal.kind === "entry") return petal.entry.label;
-    return "Unit info";
+    return petal.kind === "coherency" ? "Auto coherency" : "Unit info";
   };
   const armed = () => {
     const found = target();
@@ -217,6 +247,7 @@ function PetalButton(props: {
     const petal = props.petal;
     if (petal.kind === "action") return action_icons[petal.action];
     if (petal.kind === "ability") return ability_petals[petal.source].icon;
+    if (petal.kind === "coherency") return "models";
     return petal.kind === "pass" ? "check" : "info";
   };
   return (
@@ -226,15 +257,15 @@ function PetalButton(props: {
           ref={button}
           type="button"
           data-petal
-          data-option={info() ? undefined : ""}
+          data-option={plain() ? undefined : ""}
           class={[
-            "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full",
+            petal_class,
             { "is-sel animate-pulse": armed() && !ready() && !waiting(), "is-sel": ready() },
             // The first click on End activation must be hard to miss: the next one sends.
             { "[filter:drop-shadow(0_0_10px_var(--ehi))]": props.petal.kind === "pass" && armed() },
           ]}
           style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
-          aria-pressed={info() ? undefined : armed() ? "true" : "false"}
+          aria-pressed={plain() ? undefined : armed() ? "true" : "false"}
           aria-expanded={info() ? (unitInfoOpenFor(button) ? "true" : "false") : undefined}
           aria-label={label()}
           title={ready() ? `Click again to ${label()}` : label()}

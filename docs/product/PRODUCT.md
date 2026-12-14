@@ -40,7 +40,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 - **C2.** Every action needs Confirm. Before Confirm a player can back out and choose another action; after Confirm it's done.
 - **C3.** When a rule is ambiguous and the FAQ doesn't cover it, the engineer picks the simplest ruling and the product lead reviews it. Rulings are recorded in `RULINGS.md`. Reviewed and accepted: R-001 (a model's "no legal position" is judged one model at a time, given where the others stand; auto-coherency tries three placement orders, and players can always place by hand).
 - **C4.** An optional reaction is offered only when one can actually be triggered and paid for. No asking every time: there's no bluffing in an open-information game.
-- **C5.** When a player must choose (e.g. casualties), the engine picks a default by the rules, and the defending player confirms it or picks another eligible option.
+- **C5.** When a player must choose (e.g. casualties), the engine picks a default by the rules, and the defending player confirms it or picks another eligible option. Except the Colour: none is pre-selected, and its default applies only on timeout.
 - **C6.** A game finishes under the rules version it started with, even after an FAQ update.
 - **C7.** Losing models to coherency is rarely on purpose, so every time a move would remove models that way, a pop-up says so before it happens. That includes auto-coherency failing to place every model after its three tries.
 
@@ -62,13 +62,13 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 ## F. Getting into a game
 
 - **F1.** "Find a match" lets a player choose: Engagement Scale, clock length, casual or ranked.
-- **F2.** An Open Table can also set: a specific map, a specific mission and deployment (skipping the draft), a custom points limit, a password or invite only, no clock or a custom clock, saving and continuing later, and special units (e.g. Tauren Marine). Any custom rule makes the game unranked.
+- **F2.** An Open Table can also set: a specific map, a specific mission and deployment (skipping the draft), a custom points limit, a password or invite only, no clock or a custom clock, and special units (e.g. Tauren Marine). Any custom rule makes the game unranked.
 - **F3.** Mission and deployment: the rulebook Draft in matchmaking games; any method (draft, random, creator picks) in custom tables.
 - **F4.** Chess clock: total time per player. Default: **45 min** for Skirmish, **90 min** for Standard; custom tables can change it (F2).
-- **F5.** A player whose clock runs out loses. There is no extra time. If both players then agree, they may play the game on; that does not change the result.
+- **F5.** A player whose clock runs out loses, and the game is over. There is no extra time.
 - **F6.** Disconnect in matchmaking: wait 3 minutes if the game is under 5 minutes old, 5 minutes if under 20, otherwise 8. Then the opponent chooses: claim the win or keep waiting.
   - Gap: not built yet (no disconnect timers, no claim win).
-- **F7.** Any player can save the current game. Later, a lobby opens starting from that state, with the same opponent or another player. A resumed game is always unranked. Saving a ranked game needs both players to agree, and the ranked game then ends with no result.
+- **F7.** No saving: a game is played to its end or conceded.
 - **F8.** A player can concede at any time; it counts as a loss.
 - **F9.** A player's record shows wins/losses, wins/losses per faction, and a rating for matchmaking games only.
 - **F10.** Free-text chat with report and mute buttons.
@@ -93,7 +93,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 ## H. The game screen
 
-- **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected).
+- **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected; no Colour is, its default applies only on timeout).
 - **H2.** Nothing happens before the explicit Confirm button (Enter on desktop) (C2).
 - **H3.** Dice: quick roll animation, tap to skip, setting for instant.
 - **H4.** Board tools, always shown: Ruler, Line of sight, Grid. Effect bubbles and Starting zone of influence come later, once the board draws them.

@@ -27,8 +27,8 @@ describe("createAttackPick", () => {
     const engine = {
       unitWeapons: () => ({
         ok: [
-          { weapon: "rifle", upgrade: null, models: 2 },
-          { weapon: "nades", upgrade: null, models: 2 },
+          { weapon: "rifle", upgrade: null, models: 2, usable: true },
+          { weapon: "nades", upgrade: null, models: 2, usable: true },
         ],
       }),
       validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
@@ -45,6 +45,35 @@ describe("createAttackPick", () => {
       expect(pick.menu()?.rows[0]?.map((entry) => entry.selected)).toEqual([true, false]);
       pick.tap(8);
       expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ weapon: 0, target: 8 }));
+      dispose();
+    });
+  });
+});
+
+describe("createAttackPick with a weapon the engine no longer offers", () => {
+  it("leaves it out and arms the next one", () => {
+    const validTargets = vi.fn(() => ({ ok: [] }));
+    const engine = {
+      unitWeapons: () => ({
+        ok: [
+          { weapon: "rifle", upgrade: null, models: 2, usable: false },
+          { weapon: "nades", upgrade: null, models: 2, usable: true },
+        ],
+      }),
+      validTargets,
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => view,
+        engine: () => engine,
+        content: () => content,
+        stage: vi.fn(),
+      });
+      pick.start(1, "ranged_attack");
+      flush();
+      expect(validTargets).toHaveBeenLastCalledWith(view, 1, 1);
+      // One weapon left: no weapons row to choose from.
+      expect(pick.menu()?.rows[0]).toEqual([]);
       dispose();
     });
   });

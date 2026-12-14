@@ -5,11 +5,6 @@ import { gameChannel, type HeldView, resyncs_in_a_row_max } from "./game-channel
 const room: RoomStatus = {
   clock: null,
   result: null,
-  play_on: [false, false],
-  save: [false, false],
-  saved: false,
-  save_offer: 0,
-  untimed: false,
   closed: false,
   review: null,
 };
@@ -88,9 +83,9 @@ test("the ability Choice options sent with events land on the applied view", () 
 test("a room change keeps the view and takes a seq", () => {
   const { deliver, events, states } = setup();
   deliver(3, "view", { view: view(1), room });
-  deliver(4, "room", { room: { ...room, untimed: true } });
+  deliver(4, "room", { room: { ...room, closed: true } });
   events(5, "round 2");
-  expect(states.map((state) => state.room.untimed)).toEqual([false, true, false]);
+  expect(states.map((state) => state.room.closed)).toEqual([false, true, false]);
   expect(states.map((state) => state.view.round)).toEqual([1, 1, 2]);
 });
 

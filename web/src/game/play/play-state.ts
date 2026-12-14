@@ -41,7 +41,7 @@ export interface PlayOptions {
   seat: () => number | null;
   engine: () => Engine | null;
   content: () => ContentData;
-  /** Feed live, and no result or playing on untimed. */
+  /** Feed live, and no result. */
   open: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
@@ -271,8 +271,8 @@ function glowAble(
 
 /** The selected Unit's Actions, and arming one. */
 function actionControlsOf(activation: Activation) {
-  const { action, actions, abilitySources, chooseAction, cycle } = activation;
-  return { action, actions, abilitySources, chooseAction, cycle };
+  const { action, actions, abilitySource, abilitySources, chooseAction, cycle } = activation;
+  return { action, actions, abilitySource, abilitySources, chooseAction, cycle };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -420,7 +420,7 @@ function createFiring(parts: Firing) {
     /** A tap on the board; the staged attack's target again sends it, as a petal does. */
     tap(unit: number | null, world: Point) {
       if (!resent(staged(), unit, () => confirmable() && parts.confirm())) {
-        tapOn(board, activation, unit, world);
+        tapOn(board, activation, unit, world, () => parts.pending() || restage(decision()));
       }
     },
     /** Armed and sendable: a second click sends. */
@@ -743,8 +743,17 @@ function towards(from: Point, distance: number, to: Point): Point {
   };
 }
 
-/** A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. */
-function tapOn(board: BoardModel, activation: Activation, unit: number | null, world: Point) {
+/**
+ * A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. On the
+ * selected Unit it drops the armed Action: of a path, on its leader and until that is down.
+ */
+function tapOn(
+  board: BoardModel,
+  activation: Activation,
+  unit: number | null,
+  world: Point,
+  disarm: () => void,
+) {
   const selected = board.selected();
   // A Unit in Reserves sees nothing, so it aims at nothing; the observer is never its own aim.
   const aiming =
@@ -754,6 +763,8 @@ function tapOn(board: BoardModel, activation: Activation, unit: number | null, w
     unit !== board.sightTarget();
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
+  const again = unit === selected && unit !== null && activation.action() !== null;
+  if (again && !activation.committed() && activation.backsOut(unit, world)) return disarm();
   if (unit !== null && activation.tapOwn(unit, world)) return;
   if (unit !== null && activation.slipped(unit, world)) return void activation.tapEnd(world);
   if (unit === null && activation.tapEnd(world)) return;

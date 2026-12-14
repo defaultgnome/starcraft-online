@@ -1,5 +1,7 @@
 # One `rules_version`; one binary runs every live version
 
+Superseded in part by [ADR-0031](0031-no-save-resume-or-play-on.md): there are no saved games, so none go idle or get resumed.
+
 Engine code and data share one date-based `rules_version` (e.g. `2026.12.0`), bumped on any rules change (ability code, stats, points) and tagged in git. Each game stores its version and finishes on it, including saved games resumed weeks later (PRODUCT C6, F7). Content changes every 2–3 months and must ship within days (B3, B4), so instead of keeping old builds running, one server binary and one wasm hold every live version.
 
 How it works:
