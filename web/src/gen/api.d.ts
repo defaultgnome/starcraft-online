@@ -331,7 +331,6 @@ export interface TableSettings {
   ranked: boolean;
   map: MapId;
   private: boolean;
-  closed_lists: boolean;
 }
 
 export type TableStatus = "waiting" | "ready" | "started";

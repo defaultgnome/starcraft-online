@@ -228,7 +228,7 @@ pub const HistoryEntry = struct {
     /// False when the stored game no longer parses under the current content: `scale`, `me` and
     /// `opponent` (but the opponent's user) are neutral placeholders.
     readable: bool,
-    /// The replay is deleted (ADR-0032); the score stays.
+    /// The replay is deleted (ADR-0033); the score stays.
     replay_purged: bool,
     /// Null: a Custom game.
     scale: ?EngagementScale,
@@ -291,7 +291,7 @@ pub const GameInfo = struct {
     seat: ?u8,
     /// Per player; null is no clock.
     clock_minutes: ?u32,
-    /// Set once the replay is deleted (ADR-0032): all that is left to show. Indexed by seat.
+    /// Set once the replay is deleted (ADR-0033): all that is left to show. Indexed by seat.
     summary: ?[2]GameScore,
 };
 pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
@@ -309,8 +309,6 @@ pub const TableSettings = struct {
     map: MapId,
     /// Invite only: hidden from the table list, joined with the invite code.
     private: bool,
-    /// Closed Lists: each side's undeployed Units are hidden from the other (rules 9.1.10).
-    closed_lists: bool = false,
 };
 pub const Seat = struct { user: PublicUser, list: ?ListSummary, ready: bool };
 pub const TableStatus = enum { waiting, ready, started };
@@ -399,7 +397,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"ranked":false,"map":"hollowmere_divide",
     ++
-        \\"private":false,"closed_lists":false},
+        \\"private":false},
     ++
         \\"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);

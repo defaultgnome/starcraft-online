@@ -48,7 +48,7 @@ function NoReplay() {
   return (
     <EmptyState
       title="No replay for this game"
-      body="Replays are deleted a week after the game ends."
+      body="Replays are kept for a week after a game ends."
       action={<BackToHistory />}
     />
   );

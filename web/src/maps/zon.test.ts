@@ -45,7 +45,7 @@ describe("seed golden", () => {
   it("serializes the parsed seed to identical bytes", () => {
     const parsed = parseOk(seed_text);
     expect(serializeMapZon(parsed.map, parsed.comments)).toBe(seed_text);
-    expect(parsed.map.terrain).toHaveLength(3);
+    expect(parsed.map.terrain).toHaveLength(5);
     expect(parsed.map.terrain[2]?.on).toBe(1);
     expect(parsed.dropped_comment_count).toBe(0);
   });

@@ -3,6 +3,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const TerrainId = @import("../ids.zig").TerrainId;
+const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
 const shapes = @import("shapes.zig");
 
@@ -13,7 +14,7 @@ pub const Terrain = struct {
     kind: Kind,
     /// Stacked on another piece: Effective Size adds the parent's.
     on: ?TerrainId = null,
-    /// Where elevation changes. A platform without any is IMPASSABLE.
+    /// Where elevation changes. On a ramp; maps stored before #86 also have them on platforms.
     access_points: []const shapes.Segment = &.{},
     /// Shared by the convex parts of one physical piece (R-023).
     group: ?u16 = null,
@@ -47,9 +48,18 @@ pub fn isStandable(piece: Terrain) bool {
     return piece.kind == .platform or piece.kind == .ramp;
 }
 
-/// R-034: only a platform can be IMPASSABLE.
-pub fn isImpassable(piece: Terrain) bool {
-    return piece.kind == .platform and piece.access_points.len == 0;
+/// R-034: a platform no access point leads onto. A ramp's access point along one of its sides
+/// leads onto it; its own (stored maps) still count.
+pub fn isImpassable(terrain: []const Terrain, id: TerrainId) bool {
+    const piece = terrain[id];
+    if (piece.kind != .platform or piece.access_points.len > 0) return false;
+    for (terrain) |other| {
+        if (other.kind != .ramp) continue;
+        for (other.access_points) |access| {
+            if (liesAlong(piece.footprint, access)) return false;
+        }
+    }
+    return true;
 }
 
 /// A ground model cannot move across its edge other than at an Access Point.
@@ -66,4 +76,18 @@ pub fn sameGroup(terrain: []const Terrain, a: TerrainId, b: TerrainId) bool {
     if (a == b) return true;
     const group = terrain[a].group orelse return false;
     return terrain[b].group == group;
+}
+
+/// Part of `access`, of positive length, runs along a side of `footprint`.
+fn liesAlong(footprint: []const shapes.Point, access: shapes.Segment) bool {
+    for (footprint, 0..) |a, corner| {
+        const b = footprint[(corner + 1) % footprint.len];
+        if (int_math.cross(a, b, access.a) != 0) continue;
+        if (int_math.cross(a, b, access.b) != 0) continue;
+        const from = int_math.dot(a, b, access.a);
+        const to = int_math.dot(a, b, access.b);
+        const low = @max(0, @min(from, to));
+        if (low < @min(int_math.distanceSquared(a, b), @max(from, to))) return true;
+    }
+    return false;
 }

@@ -1,4 +1,4 @@
-//! Replay retention: a week after a game ends its command log is deleted (ADR-0032). The game,
+//! Replay retention: a week after a game ends its command log is deleted (ADR-0033). The game,
 //! its Setup, seed, lists and score stay.
 
 const std = @import("std");

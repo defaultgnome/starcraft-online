@@ -17,5 +17,5 @@ pub const exportFinished = games.exportFinished;
 /// For a room checking whether its game ended elsewhere. Unchecked: the room has already
 /// found the user in a seat.
 pub const loadForRoom = games.loadForRoom;
-/// For the server's ticker (ADR-0032).
+/// For the server's ticker (ADR-0033).
 pub const purgeReplays = retention.purgeReplays;

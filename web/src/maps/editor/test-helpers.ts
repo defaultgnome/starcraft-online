@@ -46,6 +46,16 @@ export function seedState(): EditorState {
   ]);
 }
 
+/** The seed map plus a ramp with an access point on its left edge. */
+export function rampState(): EditorState {
+  const ramp = piece(3, rect(300, 900, 600, 1200), {
+    size: 1,
+    kind: "ramp",
+    access_points: [{ a: { x: 300, y: 900 }, b: { x: 300, y: 1200 } }],
+  });
+  return stateWith([...seedState().pieces, ramp]);
+}
+
 export function must<T extends { ok: boolean }>(result: T): Extract<T, { ok: true }> {
   if (!result.ok) throw new Error(`expected ok: ${JSON.stringify(result)}`);
   return result as Extract<T, { ok: true }>;

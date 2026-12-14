@@ -55,7 +55,7 @@ pub const StoredGame = struct {
     players: [2]api.UserId,
     /// The seat the database names as winner.
     winner: ?engine.PlayerId,
-    /// The command log is deleted (ADR-0032): nothing to rebuild from.
+    /// The command log is deleted (ADR-0033): nothing to rebuild from.
     replay_purged: bool,
 };
 
@@ -335,7 +335,7 @@ pub fn insertFinished(store: *Store, game: FinishedGame) sqlite.Error!void {
 pub const export_commands_max = 100_000;
 
 /// The export of a finished game, or null when there is no such game, it is not finished or its
-/// replay is deleted (ADR-0032): a
+/// replay is deleted (ADR-0033): a
 /// running game's lists and events still hide what Closed Lists hide (ARCHITECTURE.md 6.8), and
 /// its seed must not leave the server (6.5). Only a finished game's seed is exported (ADR-0029),
 /// and not that of a resumed game or the one it was resumed from, which share dice.
