@@ -41,13 +41,27 @@ test("a selection of a Unit that left the board reads as none", () => {
 test("the shading follows the reach, and a refusal is the board's failure", () => {
   const { board, dispose } = setup();
   expect(board.shading().kind).toBe("waiting");
-  board.setReach({ unit: 1, leader: 0, distance: null, facing: null, ability: null });
+  board.setReach({
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
   // Grown from the one legal centre to the Leading Model's whole Base.
   const shading = board.shading();
   expect(shading.kind === "ok" && shading.value.columns).toBeGreaterThan(1);
   expect(board.failure()).toBeNull();
-  board.setReach({ unit: 2, leader: 0, distance: null, facing: null, ability: null });
+  board.setReach({
+    unit: 2,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
   expect(board.failure()).toBe("No such reach.");
   dispose();
@@ -119,7 +133,14 @@ test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
   const destroyed = unitAt(4, [], { destroyed: true });
   setView({ ...full, units: [...units, reserved, destroyed] });
   board.select(3);
-  board.setReach({ unit: 3, leader: 0, distance: null, facing: null, ability: null });
+  board.setReach({
+    unit: 3,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
   expect(board.selected()).toBe(3);
   expect(board.observer()).toBeNull();

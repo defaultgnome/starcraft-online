@@ -161,9 +161,10 @@ describe("petalsOf", () => {
     ]);
   });
 
-  it("lists built Actions, then End activation, then info", () => {
+  it("lists the Actions, then End activation, then info", () => {
     const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking: null });
-    expect(petals.map((petal) => petal.kind)).toEqual(["action", "action", "pass", "info"]);
+    const kinds = petals.map((petal) => petal.kind);
+    expect(kinds).toEqual(["action", "action", "action", "pass", "info"]);
   });
 
   it("lists info only when no Action is asked of you", () => {

@@ -47,7 +47,7 @@ const action_icons: Record<ActionKind, IconName> = {
   run: "run",
   ranged_attack: "ranged-attack",
   charge: "charge",
-  close_ranks: "hold",
+  close_ranks: "move",
   close_combat_attack: "close-combat",
   sabotage: "sabotage",
   gather: "gather",

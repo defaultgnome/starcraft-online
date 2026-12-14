@@ -14,9 +14,13 @@ const move_kinds: Record<PathPick["kind"], MoveKind> = {
   run: "run",
   disengage: "disengage",
   charge_move: "charge",
+  close_ranks: "close_ranks",
 };
 
 export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
+
+/** A path as previewed: a Close Ranks' too, which is sent only as part of its attack. */
+export type PathPreviewed = PathStaged | Extract<Staged, { kind: "close_ranks" }>;
 
 export interface Preview {
   lines: string[];
@@ -66,7 +70,7 @@ export function stuckAt(options: PathPickOptions, unit: number, leader: number):
 }
 
 // `blind`: a Charge move whose declaration was not heard, so only the engine can refuse it.
-export function previewOf(staged: PathStaged, board: BoardModel, blind: boolean): Preview {
+export function previewOf(staged: PathPreviewed, board: BoardModel, blind: boolean): Preview {
   const answer = board.preview();
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
@@ -145,6 +149,6 @@ function allFollowers(options: PathPickOptions, pick: PathPick, staged: PathStag
   return { ...staged, followers, follower_facings };
 }
 
-function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
+function sameEnd(move: Move, { unit, leader, to }: PathPreviewed): boolean {
   return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
 }

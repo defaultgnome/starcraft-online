@@ -289,7 +289,9 @@ function pathControlsOf(
     preview,
   }: { yours: () => boolean; staged: () => Staged | null; preview: () => Preview },
 ) {
-  const readout = createMemo(() => readoutOf(staged(), preview()));
+  const readout = createMemo(() =>
+    readoutOf(staged(), preview(), activation.action() === "close_ranks"),
+  );
   createEffect(readout, (next) => options.board.setReadout(next));
   return {
     readout,
@@ -330,8 +332,9 @@ function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
-function readoutOf(staged: Staged | null, preview: Preview): Readout | null {
-  if (staged === null || !isPathStaged(staged) || preview.lines.length === 0) return null;
+function readoutOf(staged: Staged | null, preview: Preview, ranks: boolean): Readout | null {
+  const path = ranks || (staged !== null && isPathStaged(staged));
+  if (!path || preview.lines.length === 0) return null;
   return { lines: preview.lines, bad: preview.bad === true };
 }
 
@@ -717,9 +720,34 @@ function previewOf(
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
+  if (activation.action() === "close_ranks") {
+    const found = closeRanksPreview(staged, activation, board, sendable);
+    return { ...found, lines: [...lines, ...found.lines] };
+  }
   if (staged === null || !("to" in staged)) return { lines, ready: sendable, lost: [] };
   const path = activation.preview(staged);
   return { ...path, lines: [...lines, ...path.lines], ready: sendable && path.ready };
+}
+
+/**
+ * A Close Ranks is judged as any path, before and after its attack has a target: the end is the
+ * staged attack's, else the one the board shows.
+ */
+function closeRanksPreview(
+  staged: Staged | null,
+  activation: Activation,
+  board: BoardModel,
+  sendable: boolean,
+): Preview {
+  const attack = staged?.kind === "close_combat_attack" ? staged : null;
+  const answer = board.preview();
+  const shown = answer.kind === "ok" ? answer.value.move : null;
+  const path = attack?.close_ranks ?? shown;
+  const unit = attack?.unit ?? shown?.unit;
+  if (path === null || unit === undefined) return { lines: [], ready: false, lost: [] };
+  const { leader, to } = path;
+  const found = activation.preview({ kind: "close_ranks", unit, leader, to });
+  return { ...found, ready: found.ready && sendable && attack !== null };
 }
 
 /** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */

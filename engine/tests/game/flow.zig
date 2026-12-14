@@ -164,7 +164,7 @@ test "the Combat Phase activates only Engaged Units, and no one passes while one
     const idle = try marine(&scenario, 0, 500, 2000);
     const enemy = try marine(&scenario, 1, 1150, 1000);
     try begin(&scenario, .combat, 0);
-    try expectEqual(1, engine.legalActions(scenario.view(), fighting).len);
+    try expectEqual(2, engine.legalActions(scenario.view(), fighting).len);
     try expectEqual(0, engine.legalActions(scenario.view(), idle).len);
     try refuse(&scenario, 0, .pass, .pass_not_allowed);
     const attack: engine.Command = .{

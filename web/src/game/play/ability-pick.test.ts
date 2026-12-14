@@ -353,7 +353,10 @@ describe("aiming an ability", () => {
       .map((entry) => entry.label) ?? [];
 
   it.each([
-    [true, { unit: 1, leader: 0, distance: null, facing: null, ability: "blink" }],
+    [
+      true,
+      { unit: 1, leader: 0, distance: null, facing: null, ability: "blink", close_ranks: false },
+    ],
     [false, null],
   ])("shades where an ability may move its Unit, when it can be: %s", (shaded, reach) => {
     const listed = { ...blink, shaded, payers: [], named: [] };

@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const command = @import("../command.zig");
 const data = @import("data");
 const geometry = @import("../geometry.zig");
@@ -55,6 +56,9 @@ pub const Reach = struct {
     /// The ability whose path this is (Blink, Go! Go! Go!), shaded by its own rule. `distance`
     /// is then ignored and `leader` null means Model 0.
     ability: ?data.AbilityId = null,
+    /// The path of a Close Ranks: 3 inches, ending closer (rules 8.8.1). `distance` is then
+    /// ignored.
+    close_ranks: bool = false,
 };
 
 pub const Shading = struct {
@@ -89,10 +93,20 @@ fn ordinaryReach(
     const named = reach.leader;
     const leader =
         try movement.leadingModel(reader, board, reach.unit, named orelse 0, reach.facing);
-    const distance = try movement.distanceOf(reader, &leader, reach.distance);
+    const asked = if (reach.close_ranks)
+        close_combat.close_ranks_distance_max
+    else
+        reach.distance;
+    const distance = try movement.distanceOf(reader, &leader, asked);
+    const ending = if (reach.close_ranks)
+        try movement.closeRanksEnding(reader, &leader)
+    else
+        null;
     const all = leader.unit.models;
-    const models = if (named) |model| all[model..][0..1] else all;
-    return movesShading(reader.arena, &leader, models, distance, reach.facing);
+    const first = named orelse 0;
+    const models = if (named != null) all[first..][0..1] else all;
+    const led: Led = .{ .first = first, .models = models, .ending = ending };
+    return movesShading(reader.arena, &leader, led, distance, reach.facing);
 }
 
 fn abilityReach(
@@ -107,9 +121,9 @@ fn abilityReach(
     const leader = &path.leader;
     switch (path.way) {
         .move => |distance| {
-            const models = leader.unit.models[model..][0..1];
+            const led: Led = .{ .first = model, .models = leader.unit.models[model..][0..1] };
             const most: u32 = @intCast(@max(distance, 0));
-            return movesShading(reader.arena, leader, models, most, reach.facing);
+            return movesShading(reader.arena, leader, led, most, reach.facing);
         },
         .place => |placing| {
             const span = std.math.clamp(placing.distance, 0, shading_distance_max);
@@ -131,15 +145,24 @@ fn abilityReach(
     }
 }
 
-/// Where any of `models`, leading, may end a move of `distance`.
+/// The Models a shading is of: `models` of the Unit from its Model `first` on.
+const Led = struct {
+    first: ids.ModelIndex,
+    models: []const Model,
+    /// A Close Ranks' end rule; null is a move's.
+    ending: ?movement.Ending = null,
+};
+
+/// Where any of `led`, leading, may end a move of `distance`.
 fn movesShading(
     arena: Allocator,
     leader: *const movement.Leader,
-    models: []const Model,
+    led: Led,
     distance: u32,
     facing: ?geometry.Facing,
 ) movement.Error!Shading {
     if (distance > shading_distance_max) return error.DistanceTooLong;
+    const models = led.models;
     var low = models[0].position;
     var high = low;
     for (models) |model| {
@@ -148,7 +171,7 @@ fn movesShading(
     }
     const map = leader.obstacles.board.battlefield;
     const grid = try Grid.init(arena, map, low, high, @intCast(distance));
-    for (models) |model| {
+    for (models, led.first..) |model, index_of_model| {
         const obstacles = try arena.create(Obstacles);
         obstacles.* = leader.obstacles.faced(facing orelse model.facing);
         const found =
@@ -157,7 +180,9 @@ fn movesShading(
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             // The reach first: its straight-line check turns a cell out of range down at once.
-            const legal = geometry.reach.reachable(&found, end) and
+            const legal = geometry.reach.reachable(&found, end) and if (led.ending) |ending|
+                movement.endAllowed(ending, obstacles, @intCast(index_of_model), model, end)
+            else
                 geometry.movement_rules.moveEndpointLegal(obstacles, end);
             if (legal) cell.* = '#';
         }

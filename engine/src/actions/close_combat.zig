@@ -34,7 +34,7 @@ const Split = sequence.AttackSpec.Split;
 const log = std.log.scoped(.close_combat);
 
 /// Rules 8.8.1: how far the Leading Model may go in a Close Ranks, in 1/100 inch.
-const close_ranks_distance_max = 300;
+pub const close_ranks_distance_max = 300;
 
 pub const CloseCombatResolution = struct {
     unit: ids.UnitId,
@@ -433,19 +433,12 @@ fn closeRanks(
     const unmoved = try followers.stage(exec, unit, path.leader, null);
     const staged = unmoved.turned(path.facing, path.follower_facings);
     const board = staged.obstacles.board;
-    var pinned: std.ArrayList(ids.ModelIndex) = .empty;
-    for (board.bodies) |body| {
-        if (body.unit != unit or !inContact(board, body.circle, engaged)) continue;
-        // FAQ: a Model in contact is pinned, so it cannot lead.
-        if (body.model == path.leader) return .end_illegal;
-        try pinned.append(exec.arena, body.model);
-    }
-    // R-085.
-    // Both as the Unit stands, so that turning alone neither passes nor fails it.
+    const pinned = try pinnedModels(exec.arena, board, unit, engaged);
+    // FAQ: a Model in contact is pinned, so it cannot lead.
+    if (std.mem.findScalar(ids.ModelIndex, pinned, path.leader) != null) return .end_illegal;
+    // R-085, as the Unit stands, so that turning alone neither passes nor fails it.
     const mover = unmoved.obstacles.mover;
-    const before = gapTo(board, mover.at(staged.start()), engaged);
-    const after = gapTo(board, mover.at(path.to), engaged);
-    if (!after.closerThan(before)) return .end_illegal;
+    if (!closesIn(board, mover, staged.start(), path.to, engaged)) return .end_illegal;
     const rule: geometry.movement_rules.EndRule = .{ .charge = engaged };
     const budget = close_ranks_distance_max;
     const route = switch (try movement.leaderPath(exec, &staged, command, rule, budget)) {
@@ -453,19 +446,56 @@ fn closeRanks(
         .rejected => |rejection| return rejection,
     };
     if (path.followers.len > 0) {
-        const holds = handPlacementHolds(&staged, route, command, pinned.items, engaged);
+        const holds = handPlacementHolds(&staged, route, command, pinned, engaged);
         if (!holds) return .end_illegal;
     }
     const outcome = try followers.placeAll(exec, &staged, .{
         .path = route,
         .rule = rule,
-        .goal = .{ .close_ranks = .{ .engaged = engaged, .pinned = pinned.items } },
+        .goal = .{ .close_ranks = .{ .engaged = engaged, .pinned = pinned } },
         .manual = path.followers,
     });
     return switch (outcome) {
         .placed => null,
         .rejected => |rejection| rejection,
     };
+}
+
+/// The Models of `unit` in Base contact with an `engaged` Unit, which a Close Ranks leaves.
+pub fn pinnedModels(
+    arena: std.mem.Allocator,
+    board: *const Board,
+    unit: ids.UnitId,
+    engaged: []const ids.UnitId,
+) std.mem.Allocator.Error![]const ids.ModelIndex {
+    var pinned: std.ArrayList(ids.ModelIndex) = .empty;
+    for (board.bodies) |body| {
+        if (body.unit != unit or !inContact(board, body.circle, engaged)) continue;
+        try pinned.append(arena, body.model);
+    }
+    return pinned.items;
+}
+
+/// Whether any Model of `unit` may lead a Close Ranks. Allocates nothing, for `legalActions`.
+pub fn hasUnpinned(board: *const Board, unit: ids.UnitId) bool {
+    var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
+    const engaged = geometry.engagement.engagedEnemyUnits(board, unit, &found);
+    for (board.bodies) |body| {
+        if (body.unit == unit and !inContact(board, body.circle, engaged)) return true;
+    }
+    return false;
+}
+
+/// R-085: whether the Leading Model's `to` is closer to an `engaged` Model than its `start`.
+pub fn closesIn(
+    board: *const Board,
+    mover: geometry.obstacles.Mover,
+    start: Point,
+    to: Point,
+    engaged: []const ids.UnitId,
+) bool {
+    const before = gapTo(board, mover.at(start), engaged);
+    return gapTo(board, mover.at(to), engaged).closerThan(before);
 }
 
 /// What `followers.placeAll` does not ask of hand placement: pinned Models stay where they are,
@@ -626,12 +656,19 @@ fn gapOf(centres_squared: i64, radii: i64) Gap {
     return .{ .centres_squared = centres_squared, .radii = radii };
 }
 
-/// Ascending by id.
 fn engagedEnemies(exec: *Exec, unit: ids.UnitId) Exec.Error![]const ids.UnitId {
-    const board = exec.reader().loadBoard();
+    return engagedUnits(exec.arena, exec.reader().loadBoard(), unit);
+}
+
+/// The enemy Units `unit` is Engaged with, ascending by id.
+pub fn engagedUnits(
+    arena: std.mem.Allocator,
+    board: *const Board,
+    unit: ids.UnitId,
+) std.mem.Allocator.Error![]const ids.UnitId {
     var found: [geometry.limits.unit_count_max]ids.UnitId = undefined;
     const enemies = geometry.engagement.engagedEnemyUnits(board, unit, &found);
-    const kept = try exec.arena.dupe(ids.UnitId, enemies);
+    const kept = try arena.dupe(ids.UnitId, enemies);
     std.mem.sort(ids.UnitId, kept, {}, std.sort.asc(ids.UnitId));
     return kept;
 }

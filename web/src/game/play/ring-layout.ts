@@ -7,7 +7,6 @@ import { radiusPx } from "../board/draw-shapes";
 import type { ScreenPoint } from "../board/gestures";
 import { tap_slop_world } from "../board/hit";
 import type { AbilitySource } from "./ability-pick";
-import { isBuilt } from "./action-words";
 import type { MenuEntry } from "./menu";
 
 export const petal_px = 40;
@@ -279,7 +278,7 @@ export function petalsOf(from: {
     for (const action of from.actions) {
       if (action === "ability") {
         petals.push(...from.sources.map((source) => ({ kind: "ability" as const, source })));
-      } else if (isBuilt(action)) petals.push({ kind: "action", action });
+      } else petals.push({ kind: "action", action });
     }
     if (from.ending) petals.push({ kind: "pass" });
   }

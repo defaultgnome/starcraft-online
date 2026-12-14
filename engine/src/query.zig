@@ -26,6 +26,7 @@ const blast = @import("query/blast.zig");
 const casualty = @import("query/casualties.zig");
 const Reader = @import("abilities/reader.zig").Reader;
 const disengagePenalty = @import("rules/penalty.zig").disengagePenalty;
+const close_combat = @import("actions/close_combat.zig");
 const chargeRefusal = @import("rules/charge_eligibility.zig").chargeRefusal;
 
 pub const Error = moving.Error;
@@ -43,6 +44,7 @@ pub const checkMove = moving.checkMove;
 pub const placeFollowers = moving.placeFollowers;
 pub const FollowersCheck = moving.FollowersCheck;
 pub const checkFollowers = moving.checkFollowers;
+pub const previewMove = @import("query/preview.zig").previewMove;
 pub const Follower = @import("geometry/place_followers.zig").Spot;
 pub const Reach = shading.Reach;
 pub const Shading = shading.Shading;
@@ -132,7 +134,12 @@ pub fn legalActionsOf(reader: *const Reader, unit_id: ids.UnitId) []const action
             .charge = !penalised and chargeRefusal(reader, unit_id) == null,
             .mission = mission_action.offered(reader, unit_id),
         }),
-        .combat, .scoring => action.actionsInPhase(view.phase),
+        // Part 11, SIEGE MODE: no Close Ranks; nor with every Model in Base contact (FAQ).
+        .combat => if (mobile and close_combat.hasUnpinned(reader.loadBoard(), unit_id))
+            &.{ .close_combat_attack, .close_ranks }
+        else
+            &.{.close_combat_attack},
+        .scoring => action.actionsInPhase(view.phase),
     };
 }
 
