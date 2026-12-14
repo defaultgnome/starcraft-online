@@ -13,6 +13,7 @@ pub fn chargeRefusal(reader: *const Reader, unit: ids.UnitId) ?Rejection {
     // The Decoy ability: it cannot perform a Charge Action.
     if (reader.printsAbility(unit, .decoy)) return .not_eligible_now;
     if (reader.unit(unit).statuses.burrowed) return .not_eligible_now;
+    // R-202: an ability's Charge too.
     if (reader.unit(unit).statuses.siege_mode) return .not_eligible_now;
     if (reader.engaged(unit)) return .unit_engaged;
     return null;

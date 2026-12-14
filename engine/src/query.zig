@@ -144,6 +144,7 @@ const Offers = struct {
 
 /// The list `offers` names. Every list is comptime: `legalActions` has nowhere to put one.
 fn listed(offers: Offers) []const action.ActionKind {
+    if (offers.mission) |kind| assert(kind == .gather or kind == .sabotage);
     const flags = [_]bool{
         offers.move,
         offers.disengage,

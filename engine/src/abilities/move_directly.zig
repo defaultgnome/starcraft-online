@@ -44,7 +44,7 @@ pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
     const reader = exec.reader();
     const unit = exec.view().findUnit(move.unit) orelse return;
     if (!unit.onBattlefield() or reader.engaged(move.unit)) return;
-    // Part 11, SIEGE MODE.
+    // R-202
     if (unit.statuses.siege_mode) return;
     const distance_max = geometry.limits.distance_query_max;
     const distance: u32 = @intCast(std.math.clamp(move.distance, 0, distance_max));

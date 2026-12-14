@@ -56,8 +56,8 @@ test {
     _ = @import("game/facing.zig");
     _ = @import("game/flow.zig");
     _ = @import("game/impact.zig");
+    _ = @import("game/legal_actions.zig");
     _ = @import("game/missions.zig");
-    _ = @import("game/orders.zig");
     _ = @import("game/movement.zig");
     _ = @import("game/movement_rules.zig");
     _ = @import("game/notify.zig");

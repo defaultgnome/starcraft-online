@@ -1,4 +1,4 @@
-//! Game tests: the orders a Unit is offered, and the ones SIEGE MODE forbids.
+//! Game tests: the Actions a Unit is offered, and what SIEGE MODE forbids.
 
 const std = @import("std");
 const engine = @import("engine");
@@ -9,7 +9,7 @@ const ActionKind = engine.ActionKind;
 
 const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{} };
 
-fn expectOrders(
+fn expectActions(
     scenario: *const GameScenario,
     unit: engine.UnitId,
     expected: []const ActionKind,
@@ -32,8 +32,8 @@ test "Disengage is offered to an Engaged Unit only" {
     const free = try scenario.put(0, .marine, .{ .at = &.{at(3000, 1000)} });
     _ = try scenario.put(1, .marine, .{ .at = &.{at(1150, 1000)} });
     try scenario.activation(.movement, 0);
-    try expectOrders(&scenario, marine, &.{ .move, .disengage, .hold });
-    try expectOrders(&scenario, free, &.{ .move, .hold });
+    try expectActions(&scenario, marine, &.{ .move, .disengage, .hold });
+    try expectActions(&scenario, free, &.{ .move, .hold });
 }
 
 test "Ranged Attack is offered to a Unit with an Assault weapon only" {
@@ -42,8 +42,8 @@ test "Ranged Attack is offered to a Unit with an Assault weapon only" {
     const zergling = try scenario.put(0, .zergling, .{ .at = &.{at(1000, 1000)} });
     const marine = try scenario.put(0, .marine, .{ .at = &.{at(3000, 1000)} });
     try scenario.activation(.assault, 0);
-    try expectOrders(&scenario, zergling, &.{ .run, .hold, .charge });
-    try expectOrders(&scenario, marine, &.{ .run, .hold, .ranged_attack, .charge });
+    try expectActions(&scenario, zergling, &.{ .run, .hold, .charge });
+    try expectActions(&scenario, marine, &.{ .run, .hold, .ranged_attack, .charge });
 }
 
 test "SIEGE MODE: no Move, Disengage, Run or Charge is offered or taken" {
@@ -54,7 +54,7 @@ test "SIEGE MODE: no Move, Disengage, Run or Charge is offered or taken" {
     try siege(&scenario, tank);
 
     try scenario.activation(.movement, 0);
-    try expectOrders(&scenario, tank, &.{.hold});
+    try expectActions(&scenario, tank, &.{.hold});
     const path: engine.Command.UnitPath = .{ .unit = tank, .to = at(900, 1000) };
     for ([_]engine.Command{ .{ .move = path }, .{ .disengage = path } }) |command| {
         const result = try scenario.command(0, command);
@@ -62,7 +62,7 @@ test "SIEGE MODE: no Move, Disengage, Run or Charge is offered or taken" {
     }
 
     try scenario.activation(.assault, 0);
-    try expectOrders(&scenario, tank, &.{ .hold, .ranged_attack });
+    try expectActions(&scenario, tank, &.{ .hold, .ranged_attack });
     const run = try scenario.command(0, .{ .run = path });
     try expectEqual(.not_eligible_now, run.rejected);
     const charge = try scenario.command(0, .{
@@ -71,7 +71,7 @@ test "SIEGE MODE: no Move, Disengage, Run or Charge is offered or taken" {
     try expectEqual(.not_eligible_now, charge.rejected);
 }
 
-test "SIEGE MODE: an ability neither moves the Unit nor charges with it" {
+test "R-202 an ability neither moves a sieged Unit nor charges with it" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
     const tank = try scenario.put(0, .siege_tank, .{ .at = &.{at(1000, 1000)} });
