@@ -8,6 +8,7 @@ import type { LeadingModelDrag } from "../board/board-state";
 import { modelAt } from "../board/hit";
 import {
   type AbilitySource,
+  type AbilityPickOptions,
   createAbilityPick,
   sourceOf,
   sourcesOf,
@@ -22,7 +23,11 @@ import { createMissionPick } from "./mission-pick";
 import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
 import type { Staged } from "./staged";
 
-export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
+export interface ActivationOptions
+  extends PathPickOptions,
+    EntryPickOptions,
+    AttackPickOptions,
+    Pick<AbilityPickOptions, "covered"> {
   seat: () => number | null;
   /** An Action is asked of you. */
   asked: () => boolean;

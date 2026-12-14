@@ -82,6 +82,8 @@ export function createPlay(options: PlayOptions) {
     asked: yoursAnd(asksAction),
     stage,
     leave,
+    // Only ever called once the controls below are made: it takes a tap on a card or a chip.
+    covered: () => controls.covered(),
   });
   const casualty = createBoardMarks(options, { decision, yours, staged, stage, activation });
   const sender = createSender(options, memory.declare, (remove) => {
@@ -118,6 +120,7 @@ export function createPlay(options: PlayOptions) {
     confirm: confirmation.confirm,
   });
 
+  const controls = createAbilityControls({ yours, activation, confirmable, sender, confirmation });
   return {
     decision,
     yours,
@@ -129,7 +132,7 @@ export function createPlay(options: PlayOptions) {
     confirmable,
     pending: sender.pending,
     ...actionControlsOf(options.board, activation),
-    ...createAbilityControls({ yours, activation, confirmable, sender, confirmation }),
+    ...controls,
     warning,
     ...createTurning({ decision, yours, staged, activation, sender }),
     ...confirmation,
@@ -472,12 +475,13 @@ function createAbilityControls({ yours, activation, confirmable, sender, confirm
     paying: () => activation.paying(),
     /** Locks the card at `index` in, or takes it out again. */
     pay(index: number) {
-      if (!yours() || sender.pending()) return;
-      activation.pay(index);
+      if (yours() && !sender.pending()) activation.pay(index);
+    },
+    /** Sends the ability where what was just added pays for it. */
+    covered() {
       // The staged use and its preview are read below.
       flush();
-      const locked = activation.paying()?.paid.includes(index) === true;
-      if (locked && activation.settled() && confirmable()) confirmation.confirm();
+      if (yours() && activation.settled() && confirmable()) confirmation.confirm();
     },
   };
 }

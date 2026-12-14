@@ -13,6 +13,8 @@ export interface AbilityMenuInput {
   seat: number;
   /** The engine's listing of the ability aimed: what may discount and pay it, and its options. */
   listed: AbilityOption | null;
+  /** False once the discounts and passives leave the cards nothing to pay. */
+  owed: boolean;
   edit: (change: Edit) => void;
 }
 
@@ -49,7 +51,8 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   ];
   const full = draft.targets.length >= targets_max;
   const special = draft.indicator == null ? undefined : indicator_notes[draft.aim];
-  const asked = paying && draft.aim !== "consume" ? pay_note : (special ?? aim_notes[draft.aim]);
+  const paid = input.owed ? pay_note : aim_notes.none;
+  const asked = paying && draft.aim !== "consume" ? paid : (special ?? aim_notes[draft.aim]);
   const note = full ? `No more than ${targets_max} targets.` : asked;
   return { rows, note };
 }

@@ -1,6 +1,6 @@
 // The ability flows through the play controller: from the action bar, a Reaction, an input.
 import { createRoot, createSignal, flush } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { Command, Decision, GameView, Unit } from "../../gen/engine";
@@ -112,9 +112,14 @@ const engine = {
   // Every Deploy at an indicator is drawn up to the same spot.
   checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
   legalActions: () => ({ ok: [] }),
-  abilityTargets: () => ({ ok: [2] }),
-  // What the cards still owe: 2 once the Unit is named.
-  abilityDue: () => ({ ok: 2 }),
+  // A one-target ability: once it is named, no other may follow it.
+  abilityTargets: (_: GameView, { targets }: { targets: unknown[] }) => ({
+    ok: targets.length === 0 ? reach : [],
+  }),
+  // What the cards still owe: a card discount takes 1 off, a Consume all of it.
+  abilityDue: (_: GameView, __: unknown, discounts: object[]) => ({
+    ok: discounts.reduce<number>((due, one) => Math.max(0, due - ("card" in one ? 1 : 2)), owed),
+  }),
   usableAbilities: () => ({
     ok: [
       { ...orders, payers: [0, 1], named: [] },
@@ -125,6 +130,14 @@ const engine = {
   tokenBase: () => ({ ok: { oval: { radius: 79, half_spine: 118 } } }),
   eligibleReactions: () => ({ ok: [{ ...daeuhl, payers: [1], named: [2, 1] }] }),
 } as unknown as Engine;
+
+// What the mock engine takes as a first target, and what an ability costs after passives.
+let reach = [2];
+let owed = 2;
+afterEach(() => {
+  reach = [2];
+  owed = 2;
+});
 
 const centre = { x: 900, y: 900 };
 const spot = { base: { circle: { radius: 40 } } };
@@ -726,11 +739,63 @@ describe("aim first, then pay from the Cards tab", () => {
     made.dispose();
   });
 
-  it("does not send a payment with a card it is paid without", () => {
+  it("unlocks a card the cost no longer needs, and sends without it", () => {
     const made = named();
     made.act(() => made.play.pay(1));
     made.act(() => made.play.pay(0));
+    expect(made.sent).toMatchObject([{ use_ability: { payment: [0] } }]);
+    made.dispose();
+  });
+
+  it("sends once a discount covers what is owed", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    made.choose("Discount: Daelaam");
     expect(made.sent).toEqual([]);
+    made.choose("Consume");
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    expect(made.sent).toMatchObject([{ use_ability: { payment: [] } }]);
+    made.dispose();
+  });
+
+  it("asks for no card where nothing is owed", () => {
+    owed = 0;
+    const made = named();
+    expect(made.play.paying()).toBeNull();
+    expect(made.play.menu()?.note).toBe("Confirm to use it.");
+    made.dispose();
+  });
+
+  const targets = (made: ReturnType<typeof setup>) => {
+    const staged = made.play.staged();
+    return staged?.kind === "use_ability" ? staged.targets : null;
+  };
+  const tapThree = (made: ReturnType<typeof setup>) =>
+    made.act(() => made.play.tap(3, { x: 700, y: 100 }));
+
+  it("ignores a tap on a Unit the engine would not take", () => {
+    const made = aimedAt("orders");
+    tapThree(made);
+    expect(targets(made)).toEqual([]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    tapThree(made);
+    expect(targets(made)).toEqual([{ unit: 2 }]);
+    made.dispose();
+  });
+
+  it("replaces the only target with another the engine would take", () => {
+    reach = [2, 3];
+    const made = named();
+    tapThree(made);
+    expect(targets(made)).toEqual([{ unit: 3 }]);
+    made.dispose();
+  });
+
+  // A check that needs two targets lists none for the first.
+  it("names a tapped Unit while the engine lists no first target", () => {
+    reach = [];
+    const made = named();
+    expect(targets(made)).toEqual([{ unit: 2 }]);
     made.dispose();
   });
 
