@@ -11,6 +11,7 @@ import {
   petal_px,
   petalsOf,
   pill_clear_px,
+  shownAt,
   ringLayout,
   ringedModels,
 } from "./ring-layout";
@@ -191,6 +192,22 @@ describe("petalsOf", () => {
     const from = { ...base, actions: [...base.actions], acting: true, picking: null };
     const sources = ["unit" as const, "card" as const];
     expect(petalsOf({ ...from, sources, armed })).toEqual([armed, { kind: "info" }]);
+  });
+});
+
+describe("shownAt", () => {
+  const move = { kind: "action", action: "move" } as const;
+  const numbered = [{ kind: "action", action: "hold" } as const, move, { kind: "info" } as const];
+  const shown = [move, { kind: "coherency" } as const, { kind: "info" } as const];
+
+  it("keeps the armed Action's and info's numbers while the others are hidden", () => {
+    expect(shownAt(shown, numbered, 1)).toBe(0);
+    expect(shownAt(shown, numbered, 2)).toBe(2);
+  });
+
+  it("does nothing on the number of a hidden petal, or past the last", () => {
+    expect(shownAt(shown, numbered, 0)).toBe(-1);
+    expect(shownAt(shown, numbered, 5)).toBe(-1);
   });
 });
 

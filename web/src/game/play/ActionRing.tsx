@@ -1,6 +1,6 @@
 // The selected Unit's Actions as a ring of petals around it on the board, or around where a staged
 // Deploy sets it (a dock at the bottom edge for a Unit in Reserves with no spot yet), and the pick
-// card that floats beside the ring. Also the check above a Unit losing Models.
+// card that floats beside the ring.
 import { createMemo, For, Show } from "solid-js";
 import { byId } from "../../data/ids";
 import type { ActionKind, GameView } from "../../gen/engine";
@@ -11,6 +11,7 @@ import { openUnitInfo, unitInfoOpenFor } from "../UnitInfo";
 import type { UnitModel } from "../view-model";
 import { action_labels, isPath } from "./action-words";
 import { AbilityPicker } from "./AbilityPicker";
+import { CasualtyCheck } from "./CasualtyCheck";
 import { asksAction, passLabel } from "./decision";
 import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
@@ -18,24 +19,24 @@ import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
 import {
   type Anchor,
-  badgeSpot,
   cardSpot,
   card_w_px,
   deployAnchor,
   dockLayout,
   type Petal,
+  petal_class,
+  petalKey,
   petalsOf,
   type RingLayout,
   ringLayout,
   ringedModels,
+  shownAt,
 } from "./ring-layout";
 
 const ability_petals = {
   unit: { label: "Unit Ability", icon: "ability" },
   card: { label: "Tactical cards", icon: "cards" },
 } as const;
-
-const petal_class = "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full";
 
 const action_icons: Record<ActionKind, IconName> = {
   deploy: "deploy",
@@ -66,38 +67,8 @@ export function ActionRing(props: RingProps) {
       <Show when={props.board.selected() !== null}>
         <Ring {...props} />
       </Show>
-      <CasualtyCheck {...props} />
+      <CasualtyCheck play={props.play} board={props.board} view={props.view} />
     </>
-  );
-}
-
-/** Once enough Models are picked, a check above their Unit removes them. */
-function CasualtyCheck(props: RingProps) {
-  const spot = () => {
-    const decision = props.play.decision();
-    if (decision === null || !("casualties" in decision)) return null;
-    if (!props.play.yours() || !props.play.confirmable() || props.board.gripping()) return null;
-    const unit = byId(props.view.units, decision.casualties.unit);
-    const models = ringedModels(unit?.models ?? [], null) ?? [];
-    return badgeSpot(models, props.board.camera(), props.board.size());
-  };
-  return (
-    <div class="pointer-events-none absolute inset-0 z-10">
-      <Show when={spot()}>
-        {(at) => (
-          <button
-            type="button"
-            class={[petal_class, "is-sel"]}
-            style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
-            aria-label="Remove casualties"
-            title="Remove casualties"
-            onClick={() => props.play.confirm()}
-          >
-            <Icon name="check" size={20} />
-          </button>
-        )}
-      </Show>
-    </div>
   );
 }
 
@@ -136,7 +107,7 @@ function ringState(props: RingProps) {
     props.play.action() === "ability" && props.play.ability() === null
       ? (props.play.menu()?.rows[0] ?? null)
       : null;
-  const petals = createMemo(() =>
+  const listed = (armed: Petal | null) =>
     petalsOf({
       actions: props.play.actions(),
       sources: props.play.abilitySources(),
@@ -144,10 +115,12 @@ function ringState(props: RingProps) {
       ending: acting() && isUnitTurn(),
       picking: picking(),
       info: model() !== undefined,
-      armed: armedPetal(props.play),
+      armed,
       coherency: canCohere(props.play),
-    }),
-  );
+    });
+  const petals = createMemo(() => listed(armedPetal(props.play)));
+  // What the digit keys count.
+  const numbered = createMemo(() => listed(null));
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
     deployAnchor(last ?? null, {
       unit: props.board.selected(),
@@ -169,11 +142,11 @@ function ringState(props: RingProps) {
     const ring = ringLayout(models, props.board.camera(), size, count);
     return ring === "dock" ? dockLayout(size, count) : ring;
   });
-  return { model, acting, picking, petals, layout };
+  return { model, acting, picking, petals, numbered, layout };
 }
 
 function Ring(props: RingProps) {
-  const { model, acting, picking, petals, layout } = ringState(props);
+  const { model, acting, picking, petals, numbered, layout } = ringState(props);
   let root: HTMLDivElement | undefined;
   const press = (petal: Petal, from: Element) => {
     const found = model();
@@ -182,7 +155,8 @@ function Ring(props: RingProps) {
     const target = targetOf(petal);
     if (target !== null) props.play.fire(target);
   };
-  usePetalKeys((index) => {
+  usePetalKeys((digit) => {
+    const index = shownAt(petals(), numbered(), digit);
     const petal = petals()[index];
     const button = root?.querySelectorAll("button[data-petal]")[index];
     // Petals are hidden while gripping, and so are their keys.
@@ -206,11 +180,11 @@ function Ring(props: RingProps) {
     <div ref={root} class="pointer-events-none absolute inset-0 z-10">
       <Show when={!props.board.gripping() ? layout() : null}>
         {(spot) => (
-          <For each={petals()} keyed={false}>
+          <For each={petals()} keyed={petalKey}>
             {(petal, index) => (
               <PetalButton
                 petal={petal()}
-                at={spot().petals[index]}
+                at={spot().petals[index()]}
                 play={props.play}
                 onPress={press}
               />

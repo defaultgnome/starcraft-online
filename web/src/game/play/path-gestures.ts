@@ -75,7 +75,17 @@ export function createPathGestures(stage: PathStage) {
     return true;
   };
 
-  return { start, drag, tapEnd };
+  /** A tap at `world` would change nothing: it is on the Model already said to lead. */
+  const onLeader = (world: Point): boolean => {
+    const pick = stage.current();
+    if (pick === null) return false;
+    const own = stage.options.view().units.find((each) => each.id === pick.unit)?.models ?? [];
+    const near = nearestModel(own, world);
+    const said = pick.chosen || own.length === 1;
+    return said && near?.on === true && near.model === pick.leader;
+  };
+
+  return { start, drag, tapEnd, onLeader };
 }
 
 /** The Model nearest `to` that can end on it: the reach shaded was every Model's. */

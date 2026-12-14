@@ -112,8 +112,9 @@ function Pill(props: Strip & { decision: Decision }) {
 
 /** The pill's buttons, kept on one row so that the pill never takes more than two. */
 function Answers(props: Strip & { decision: Decision }) {
-  // With a Unit selected, End activation is its ring's; with none, this chip is the only way.
-  const inRing = () => "unit_turn" in props.decision && props.selected !== null;
+  // With a Unit selected and no Action armed, End activation is its ring's; else it is this chip.
+  const inRing = () =>
+    "unit_turn" in props.decision && props.selected !== null && props.play.action() === null;
   const label = () => (inRing() ? null : passLabel(props.decision));
   const send = () => sendLabel(props.decision, props.play.staged());
   return (

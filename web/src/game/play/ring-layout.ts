@@ -11,6 +11,8 @@ import { isBuilt } from "./action-words";
 import type { MenuEntry } from "./menu";
 
 export const petal_px = 40;
+export const petal_class =
+  "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full";
 export const radius_min_px = 56;
 export const card_w_px = 320;
 const clear_px = 12;
@@ -232,6 +234,24 @@ export type Petal =
   | { kind: "coherency" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
+
+/** What makes a petal the same petal from one list to the next: its button, and its digit key. */
+export function petalKey(petal: Petal): string {
+  if (petal.kind === "action") return petal.action;
+  if (petal.kind === "ability") return `ability ${petal.source}`;
+  if (petal.kind === "entry") return `entry ${petal.entry.label}`;
+  return petal.kind;
+}
+
+/**
+ * Where the petal a digit names is shown, or -1. Digits count `numbered`, the list with nothing
+ * armed, so arming one, which hides the others, moves no number.
+ */
+export function shownAt(shown: Petal[], numbered: Petal[], digit: number): number {
+  const wanted = numbered[digit];
+  if (wanted === undefined) return -1;
+  return shown.findIndex((petal) => petalKey(petal) === petalKey(wanted));
+}
 
 /** What the ring shows. `picking`: the usable abilities, while one is being chosen. */
 export function petalsOf(from: {

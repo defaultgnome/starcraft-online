@@ -745,7 +745,7 @@ function towards(from: Point, distance: number, to: Point): Point {
 
 /**
  * A tap aims line of sight (tapping the aim selects it), says where a path ends, or selects. On the
- * selected Unit it drops the armed Action, until the Leading Model is down.
+ * selected Unit it drops the armed Action: of a path, on its leader and until that is down.
  */
 function tapOn(
   board: BoardModel,
@@ -764,7 +764,7 @@ function tapOn(
   if (aiming && unit !== null) return board.setSightTarget(unit);
   if (unit !== null && activation.tapTarget(unit, world)) return;
   const again = unit === selected && unit !== null && activation.action() !== null;
-  if (again && !activation.committed()) return disarm();
+  if (again && !activation.committed() && activation.backsOut(unit, world)) return disarm();
   if (unit !== null && activation.tapOwn(unit, world)) return;
   if (unit !== null && activation.slipped(unit, world)) return void activation.tapEnd(world);
   if (unit === null && activation.tapEnd(world)) return;

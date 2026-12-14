@@ -226,16 +226,38 @@ const crew: [number, number][] = [
 ];
 
 describe("activation", () => {
-  it("backs out of the Action when the Unit is tapped again, until the leader is down", () => {
+  it("takes a tapped Model as leader, and backs out when the leader is tapped again", () => {
+    const { play, board, pick, act, dispose } = setup({ crew });
+    const second = () => act(() => play.tap(5, { x: 560, y: 500 }));
+    pick(5);
+    act(() => play.chooseAction("move"));
+    second();
+    expect(play.action()).toBe("move");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 1 }));
+    act(() => play.tap(5, { x: 500, y: 500 }));
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 0 }));
+    second();
+    second();
+    expect(play.action()).toBeNull();
+    expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("backs out of an Action with no path on any tap on the Unit", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("hold"));
+    pick(5);
+    expect(play.action()).toBeNull();
+    dispose();
+  });
+
+  it("keeps the Action on the Unit's taps once the leader is down", () => {
     const { play, pick, act, dispose } = setup({ crew });
     pick(5);
     act(() => play.chooseAction("move"));
-    pick(5);
-    expect(play.action()).toBeNull();
-    expect(play.staged()).toBeNull();
-    act(() => play.chooseAction("move"));
     act(() => play.tap(null, { x: 900, y: 900 }));
-    pick(5);
+    act(() => play.tap(5, { x: 500, y: 500 }));
     expect(play.action()).toBe("move");
     dispose();
   });
