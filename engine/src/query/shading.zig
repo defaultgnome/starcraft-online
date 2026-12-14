@@ -102,7 +102,7 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
 
 /// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
 /// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
-/// Models of `placed`. Coherency Links are not judged here.
+/// Models of `placed`, and joined to the Leading Model by Coherency Links.
 pub fn followerReach(
     arena: Allocator,
     view: *const GameView,
@@ -126,13 +126,20 @@ pub fn followerReach(
     const leader = obstacles.mover.at(end);
     const distance = obstacles.mover.coherency_distance;
     const span = distance + obstacles.mover.reach();
+    const links = try linksAfter(arena, obstacles, legal.rule, found.check.path);
+    // The Leading Model, the placed ones, and the cell asked about.
+    const circles = try arena.alloc(Circle, taken.len + 1);
+    @memcpy(circles[0..taken.len], taken);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
-        if (!preview.overlapsAny(taken, base)) cell.* = '#';
+        if (preview.overlapsAny(taken, base)) continue;
+        circles[taken.len] = base;
+        const linked = geometry.coherency.modelsInCoherency(&links, circles, 0);
+        if (linked.isSet(taken.len)) cell.* = '#';
     }
     return grid.shading();
 }
@@ -181,6 +188,23 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
     }
     try scratch.check();
     return grid.shading();
+}
+
+/// What a Coherency Link may not cross once the Leading Model has gone along `path`, as
+/// `actions/followers.linkedModels` has it.
+fn linksAfter(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    rule: geometry.movement_rules.EndRule,
+    path: []const Point,
+) Allocator.Error!Obstacles {
+    const after = try arena.create(geometry.Board);
+    after.* = geometry.movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
+    const through: []const ids.UnitId = switch (rule) {
+        .charge => |targets| targets,
+        .move, .deploy => &.{},
+    };
+    return .build(arena, after, obstacles.mover.linking(), through);
 }
 
 /// The Leading Model's Base at its end, and those of the placed Models not `left_out`.

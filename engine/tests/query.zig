@@ -2,10 +2,12 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const data = @import("data");
 const geometry_limits = engine.geometry.limits;
 const abi = engine.wasm_abi;
 
 const gpa = std.testing.allocator;
+const Point = engine.geometry.Point;
 
 /// A marine Unit of two and an enemy marine, a wall between the near marine and the enemy.
 const view_json =
@@ -195,6 +197,49 @@ test "followerReach shades where a Follower may be set In Coherency" {
     try std.testing.expectEqual('#', cellAt(shading, 550, 1400));
     try std.testing.expectEqual('.', cellAt(shading, 700, 1400));
     try std.testing.expectEqual(null, cellAt(shading, 1100, 1400));
+}
+
+/// Marines at `starts` on Hollowmere Divide, whose platform 4 is 500..1700 by 500..1300.
+fn hollowmereView(arena: std.mem.Allocator, starts: []const Point) !engine.GameView {
+    const map = for (data.maps) |each| {
+        if (std.mem.eql(u8, each.name, "Hollowmere Divide")) break each;
+    } else unreachable;
+    const models = try arena.alloc(engine.Model, starts.len);
+    for (models, starts) |*model, at| {
+        model.* = .{ .position = at, .base = .{ .circle = .{ .radius = 63 } }, .damage = 0 };
+    }
+    const units = try arena.alloc(engine.Unit, 1);
+    units[0] = .{ .id = 1, .owner = 0, .profile = .marine, .deployed = true, .models = models };
+    return .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = try engine.Battlefield.fromMap(arena, map),
+        .units = units,
+        .decisions = &.{},
+    };
+}
+
+test "followerReach shades no HIGH GROUND that a Coherency Link cannot reach" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const starts = [_]Point{ .{ .x = 1300, .y = 1600 }, .{ .x = 1150, .y = 1600 } };
+    const view = try hollowmereView(arena, &starts);
+    const move: engine.query.Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1300, .y = 1400 } };
+    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1);
+    // On the platform, within the Coherency distance: the link crosses its solid edge.
+    try std.testing.expectEqual('.', cellAt(shading, 1300, 1200));
+    try std.testing.expectEqual('#', cellAt(shading, 1150, 1400));
+}
+
+test "moveReach shades no HIGH GROUND further by its ramp than the Speed" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const view = try hollowmereView(arena, &.{.{ .x = 1800, .y = 1500 }});
+    const shading = try engine.query.moveReach(arena, &view, .{ .unit = 1, .leader = 0 });
+    try std.testing.expectEqual('.', cellAt(shading, 1500, 1200));
 }
 
 fn cellAt(shading: engine.query.Shading, x: i32, y: i32) ?u8 {
