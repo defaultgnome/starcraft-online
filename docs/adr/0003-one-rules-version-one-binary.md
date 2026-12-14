@@ -29,3 +29,4 @@ How it works:
 - Pre-release exception, again (#79): the event `damage_dealt` was added under `2026.12.0`; the replay corpus games with casualties had their events recomputed from the same commands. `Decision.Casualties.eligible`, `AbilityInput.indicator` and `Command.UnitPath.remove_out_of_coherency` are new fields too.
   The view holds the Decisions, so the State hash of a game waiting on one of these changes. A client still running the old wasm shows a desync and refetches state: reload after deploy.
 - Pre-release exception, again (#85): SIEGE MODE now bars Move, Disengage, Run and Charge under `2026.12.0` (R-202). A stored game whose log moved, ran or charged a sieged Unit no longer rebuilds; reset the database.
+- Pre-release exception, again (#86): R-034 and the shipped map data changed under `2026.12.0` (access points moved to ramps). Stored games keep the map they started with, and a platform there keeps its own access points.
