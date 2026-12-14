@@ -520,15 +520,23 @@ test "a Deploy is within reach by the floored length, as Confirm measures it" {
     }));
 }
 
-test "a Deploy beyond its Speed is not within reach" {
+test "checkDeploy pulls a spot beyond the Unit's Speed back into reach" {
     var game: Game = undefined;
     try game.init(.acropolis);
     defer game.deinit();
     const marines = try game.reserve(0, .marine, 6);
+    const view = &game.state.public;
     const arena = game.arena.allocator();
-    const far =
-        try query.checkDeploy(arena, &game.state.public, marines, at(1850, 335), .entry_edge, null);
-    try std.testing.expect(!far.within);
+    // 10" in, at a Speed of 4".
+    const far = try query.checkDeploy(arena, view, marines, at(1800, 1000), .entry_edge, null);
+    try std.testing.expect(far.within);
+    try std.testing.expectEqual(at(1800, 337), far.to);
+    try std.testing.expectEqual(far.reach, far.length);
+    try expectAccepted(try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = far.from,
+        .to = far.to,
+    }));
 }
 
 test "a Deploy starts from the nearest of several Entry Edge stretches" {
