@@ -163,3 +163,19 @@ test "abilityTargets: Crushing Grip lists the enemy in range, and no one else" {
     const none = try engine.query.abilityTargets(s.arena.allocator(), s.view(), aim);
     try expectEqual(0, none.len);
 }
+
+test "an ability is listed only in its own Phase" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const kerrigan = try s.put(0, .kerrigan, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1800, 1000)} });
+    try beginKitTurn(&s, .movement, .roach_warren);
+    // Crushing Grip is a Movement Phase ability.
+    for ([_]engine.Phase{ .movement, .assault }) |phase| {
+        s.setPhase(phase);
+        const listed = try engine.query.usableAbilities(s.arena.allocator(), s.view(), kerrigan);
+        var found = false;
+        for (listed) |option| found = found or option.ability == .crushing_grip;
+        try expectEqual(phase == .movement, found);
+    }
+}
