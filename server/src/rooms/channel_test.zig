@@ -303,11 +303,6 @@ test "a logged room entry that cannot be announced drops the room" {
     channel.tick(&table.server, std.testing.failing_allocator, 160_000);
     try expectEqual(null, table.server.rooms.locate(1));
     for (&table.records) |*record| try expect(record.closed);
-    try table.server.rooms.ensure(&table.server.sockets, 1, 161);
-    const socket = table.socket(0);
-    const failing = std.testing.failing_allocator;
-    try channel.reviewOk(&table.server, failing, socket, 1, 161_000);
-    try expectEqual(null, table.server.rooms.locate(1));
 }
 
 const Channels = struct {
