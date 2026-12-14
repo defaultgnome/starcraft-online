@@ -21,6 +21,8 @@ interface Strip {
   view: GameView;
   content: ContentData;
   names: [string, string];
+  /** The Unit whose action ring is up: it has End activation. */
+  selected: number | null;
 }
 
 const pass = { kind: "pass" } as const;
@@ -111,7 +113,9 @@ function Pill(props: Strip & { decision: Decision }) {
 
 /** The pill's buttons, kept on one row so that the pill never takes more than two. */
 function Answers(props: Strip & { decision: Decision }) {
-  const label = () => passLabel(props.decision);
+  // With a Unit selected, End activation is its ring's; with none, this chip is the only way.
+  const inRing = () => "unit_turn" in props.decision && props.selected !== null;
+  const label = () => (inRing() ? null : passLabel(props.decision));
   const send = () => sendLabel(props.decision, props.play.staged());
   return (
     <div
