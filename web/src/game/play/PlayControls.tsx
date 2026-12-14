@@ -28,7 +28,6 @@ interface Strip {
 const pass = { kind: "pass" } as const;
 
 const sends: Record<string, string> = {
-  casualties: "Remove",
   charge_move: "Charge move",
   ability_input: "Answer",
   // Only once a reaction is staged: Decline is what the Pass sends.
@@ -182,6 +181,8 @@ function Card(props: Strip & { decision: Decision }) {
               "w-max max-w-[min(52rem,calc(100%-2rem))]",
             ].join(" ")
           : "bottom-3 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
+        // Casualties are picked on the board; the list is there for keyboard users who tab to it.
+        "casualties" in props.decision && "[&:not(:focus-within)]:sr-only",
       ]}
     >
       <Show when={asksQuestion(props.decision)}>

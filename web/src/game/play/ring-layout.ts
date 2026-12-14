@@ -105,6 +105,25 @@ function petalBounds(size: Size): Box {
   };
 }
 
+/** A petal's centre just above a Unit's Models, kept on the board; null when it is panned off. */
+export function badgeSpot(
+  models: { position: { x: number; y: number }; radius: number }[],
+  camera: Viewport,
+  size: Size,
+): ScreenPoint | null {
+  if (models.length === 0) return null;
+  const spots = models.map((model) => toScreen(camera, model.position));
+  const x = spots.reduce((sum, spot) => sum + spot.x, 0) / spots.length;
+  const y = spots.reduce((sum, spot) => sum + spot.y, 0) / spots.length;
+  if (x < 0 || x > size.width || y < 0 || y > size.height) return null;
+  const edge = Math.min(
+    ...spots.map((spot, at) => spot.y - radiusPx(camera, models[at]?.radius ?? 0)),
+  );
+  const { left, right, top, bottom } = petalBounds(size);
+  const above = edge - 2 * ring_gap_px - clear_px - petal_px / 2;
+  return { x: clamp(x, left, right), y: clamp(above, top, bottom) };
+}
+
 /** Petals evenly round the circle, else packed closer on the arc that fits; from the top. */
 function arc(centre: ScreenPoint, radius: number, count: number, size: Size): ScreenPoint[] | null {
   const tight =

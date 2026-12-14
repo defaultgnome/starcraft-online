@@ -1,6 +1,6 @@
 // The selected Unit's Actions as a ring of petals around it on the board, or around where a staged
 // Deploy sets it (a dock at the bottom edge for a Unit in Reserves with no spot yet), and the pick
-// card that floats beside the ring.
+// card that floats beside the ring. Also the check above a Unit losing Models.
 import { createMemo, For, Show } from "solid-js";
 import { byId } from "../../data/ids";
 import type { ActionKind, GameView } from "../../gen/engine";
@@ -18,6 +18,7 @@ import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
 import {
   type Anchor,
+  badgeSpot,
   cardSpot,
   card_w_px,
   deployAnchor,
@@ -33,6 +34,8 @@ const ability_petals = {
   unit: { label: "Unit Ability", icon: "ability" },
   card: { label: "Tactical cards", icon: "cards" },
 } as const;
+
+const petal_class = "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full";
 
 const action_icons: Record<ActionKind, IconName> = {
   deploy: "deploy",
@@ -59,9 +62,42 @@ interface RingProps {
 
 export function ActionRing(props: RingProps) {
   return (
-    <Show when={props.board.selected() !== null}>
-      <Ring {...props} />
-    </Show>
+    <>
+      <Show when={props.board.selected() !== null}>
+        <Ring {...props} />
+      </Show>
+      <CasualtyCheck {...props} />
+    </>
+  );
+}
+
+/** Once enough Models are picked, a check above their Unit removes them. */
+function CasualtyCheck(props: RingProps) {
+  const spot = () => {
+    const decision = props.play.decision();
+    if (decision === null || !("casualties" in decision)) return null;
+    if (!props.play.yours() || !props.play.confirmable() || props.board.gripping()) return null;
+    const unit = byId(props.view.units, decision.casualties.unit);
+    const models = ringedModels(unit?.models ?? [], null) ?? [];
+    return badgeSpot(models, props.board.camera(), props.board.size());
+  };
+  return (
+    <div class="pointer-events-none absolute inset-0 z-10">
+      <Show when={spot()}>
+        {(at) => (
+          <button
+            type="button"
+            class={[petal_class, "is-sel"]}
+            style={{ left: `${at().x - 20}px`, top: `${at().y - 20}px` }}
+            aria-label="Remove casualties"
+            title="Remove casualties"
+            onClick={() => props.play.confirm()}
+          >
+            <Icon name="check" size={20} />
+          </button>
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -249,7 +285,7 @@ function PetalButton(props: {
           data-petal
           data-option={plain() ? undefined : ""}
           class={[
-            "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full",
+            petal_class,
             { "is-sel animate-pulse": armed() && !ready() && !waiting(), "is-sel": ready() },
             // The first click on End activation must be hard to miss: the next one sends.
             { "[filter:drop-shadow(0_0_10px_var(--ehi))]": props.petal.kind === "pass" && armed() },

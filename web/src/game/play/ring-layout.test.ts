@@ -3,6 +3,7 @@ import { radiusPx } from "../board/draw-shapes";
 import { ring_gap_px } from "../board/draw-units";
 import { tap_slop_world } from "../board/hit";
 import {
+  badgeSpot,
   cardSpot,
   deployAnchor,
   dock_bottom_px,
@@ -190,6 +191,27 @@ describe("petalsOf", () => {
     const from = { ...base, actions: [...base.actions], acting: true, picking: null };
     const sources = ["unit" as const, "card" as const];
     expect(petalsOf({ ...from, sources, armed })).toEqual([armed, { kind: "info" }]);
+  });
+});
+
+describe("badgeSpot", () => {
+  const half = petal_px / 2;
+
+  it("sits just above the topmost Model, centred over the Unit", () => {
+    const models = [...at(480, 400), ...at(520, 440)];
+    const spot = badgeSpot(models, camera, size);
+    expect(spot?.x).toBeCloseTo(500);
+    expect((spot?.y ?? 0) + half).toBeLessThan(400 - radiusPx(camera, 10));
+  });
+
+  it("stays below the turn pill and inside the sides", () => {
+    expect(badgeSpot(at(500, 40), camera, size)?.y).toBe(pill_clear_px + half);
+    expect(badgeSpot(at(2, 400), camera, size)?.x).toBeGreaterThanOrEqual(half);
+  });
+
+  it("is nowhere for a Unit panned off the board, or with no Models", () => {
+    expect(badgeSpot(at(-50, 400), camera, size)).toBeNull();
+    expect(badgeSpot([], camera, size)).toBeNull();
   });
 });
 
