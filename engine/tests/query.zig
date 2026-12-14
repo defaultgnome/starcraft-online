@@ -199,6 +199,51 @@ test "followerReach shades where a Follower may be set In Coherency" {
     try std.testing.expectEqual(null, cellAt(shading, 1100, 1400));
 }
 
+/// Three marines, and a thin wall just east of where the first leads them.
+const chain_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[{"kind":"wall","size":2,"footprint":
+    \\[{"x":840,"y":1350},{"x":860,"y":1350},{"x":860,"y":1450},{"x":840,"y":1450}]}]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":850,"y":1220},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+const chain_move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
+
+const ShadingResult = struct { ok: engine.query.Shading };
+
+fn chainShading(placed: []const u8) !std.json.Parsed(ShadingResult) {
+    const input = try std.mem.concat(gpa, u8, &.{
+        "{\"view\":", chain_json, ",", chain_move, ",\"placed\":[", placed, "],\"model\":2}",
+    });
+    defer gpa.free(input);
+    const buffer = try abi.queryJson("followerReach")(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    return std.json.parseFromSlice(ShadingResult, gpa, json, .{ .allocate = .alloc_always });
+}
+
+test "followerReach shades a spot linked only through a Follower the engine set" {
+    // checkFollowers takes it: the other Follower, where the engine set it, carries the link.
+    const set = chain_move ++ ",\"followers\":[{\"x\":850,\"y\":1620},{\"x\":1000,\"y\":1400}]";
+    try expectContains(abi.checkFollowersJson, chain_json, set, "\"problem\":null");
+    const found = try chainShading("");
+    defer found.deinit();
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1000, 1400));
+}
+
+test "followerReach counts a Model placed twice once" {
+    const one = "{\"model\":1,\"at\":{\"x\":850,\"y\":1620}}";
+    const sixty: [60][]const u8 = @splat(one);
+    const placed = try std.mem.join(gpa, ",", &sixty);
+    defer gpa.free(placed);
+    const found = try chainShading(placed);
+    defer found.deinit();
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1000, 1400));
+}
+
 /// Marines at `starts` on Hollowmere Divide, whose platform 4 is 500..1700 by 500..1300.
 fn hollowmereView(arena: std.mem.Allocator, starts: []const Point) !engine.GameView {
     const map = for (data.maps) |each| {

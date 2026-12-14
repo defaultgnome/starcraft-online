@@ -15,6 +15,7 @@ const AbilityOwner = command.AbilityOwner;
 const DeployVia = command.DeployVia;
 const EdgeRef = @import("../player.zig").EdgeRef;
 const Reader = reader_file.Reader;
+const Battlefield = @import("../battlefield.zig").Battlefield;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
@@ -116,7 +117,8 @@ pub fn freeEdges(
     return found;
 }
 
-/// A Unit in Reserves going to `to` by `via`. Nothing is checked of the spot but its distance.
+/// A Unit in Reserves going to `to` by `via`. A spot out of reach or range is pulled back into
+/// it where that leaves the Base on the battlefield; nothing else is checked of it.
 pub fn checkDeploy(
     arena: Allocator,
     view: *const GameView,
@@ -262,10 +264,11 @@ fn inPlaceRange(
     to: Point,
     distance: i32,
 ) bool {
+    const radius = arrival.baseAt(view, unit.id, to, null).reach();
+    if (!std.meta.eql(inset(&view.map, radius, to), to)) return false;
     switch (via) {
         .place_from_entry_edge => return arrival.nearOwnEntryEdge(view, unit.id, to, distance),
         .place_from, .entry_unit => |from| {
-            if (!scene.onBattlefield(&view.map, to)) return false;
             const set = arrival.baseAt(view, unit.id, to, null);
             return arrival.nearAnyModel(view.findUnit(from.unit).?, set, distance);
         },
@@ -289,7 +292,9 @@ fn pullPlaced(view: *const GameView, unit: *const Unit, distance: i32, check: *D
     }
     // Rounding may leave the spot a unit out: then one step further in.
     for ([_]i32{ 0, 1 }) |inward| {
-        const to = pulled(near, check.to, length_max - inward);
+        const asked = inset(&view.map, check.radius, check.to);
+        const along = pulled(near, asked, length_max - inward);
+        const to = inset(&view.map, check.radius, along);
         if (!inPlaceRange(view, unit, check.via, to, distance)) continue;
         check.to = to;
         check.within = true;
@@ -309,6 +314,14 @@ fn nearestModel(anchor: *const Unit, to: Point) ?geometry.Circle {
         }
     }
     return best;
+}
+
+/// The point nearest `to` where a Base of `radius` is wholly on the battlefield.
+fn inset(map: *const Battlefield, radius: i32, to: Point) Point {
+    return .{
+        .x = std.math.clamp(to.x, radius, map.width - radius),
+        .y = std.math.clamp(to.y, radius, map.height - radius),
+    };
 }
 
 /// `to`, no farther than `length_max` from `from` on the straight line between them.
@@ -340,7 +353,13 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
         else => nearest(starts, check.to) orelse return,
     };
     check.from = start;
-    check.to = pulled(start, check.to, check.reach);
+    if (geometry.int_math.lengthFloor(start, check.to) > check.reach) {
+        const asked = inset(&view.map, check.radius, check.to);
+        const along = pulled(start, asked, check.reach);
+        const to = inset(&view.map, check.radius, along);
+        // Kept as asked where the Base cannot be both in reach and on the battlefield.
+        if (geometry.int_math.lengthFloor(start, to) <= check.reach) check.to = to;
+    }
     check.length = geometry.int_math.lengthFloor(start, check.to);
     check.within = check.length <= check.reach;
     if (check.via == .table_edge) {

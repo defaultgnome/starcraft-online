@@ -947,6 +947,20 @@ test "checkDeploy pulls a PLACE spot back into range of the Entry Edge" {
     _ = (try s.command(0, far.command)).accepted;
 }
 
+test "checkDeploy keeps a pulled PLACE spot wholly on the table" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const roach = try s.unit(0, .roach, 1, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roach } } };
+    // On the table's left side, past the end of the reach from the top Entry Edge.
+    const found = try checkedDeploy(&s, roach, at(0, 2000), via);
+    try expect(found.check.within);
+    try expectEqual(at(radius, 1800 - radius), found.check.to);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
 test "checkDeploy pulls a PLACE spot back into range of the Unit it is set from" {
     var s = GameScenario.init(table);
     defer s.deinit();

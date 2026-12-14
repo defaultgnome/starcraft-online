@@ -539,6 +539,20 @@ test "checkDeploy pulls a spot beyond the Unit's Speed back into reach" {
     }));
 }
 
+test "checkDeploy calls no spot within reach that hangs off the table" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    const arena = game.arena.allocator();
+    // Along the table's edge, past the end of the Entry Edge: pulled straight it would hang off.
+    const asked = at(3000, 0);
+    const far =
+        try query.checkDeploy(arena, &game.state.public, marines, asked, .entry_edge, null);
+    try std.testing.expect(!far.within);
+    try std.testing.expectEqual(asked, far.to);
+}
+
 test "a Deploy starts from the nearest of several Entry Edge stretches" {
     var game: Game = undefined;
     try game.init(.acropolis);
