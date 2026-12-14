@@ -2,9 +2,11 @@
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { mod_label } from "../../platform";
+import { Toggle } from "../../ui/Toggle";
 import { counted } from "../../ui/values";
 import type { FileState } from "./file-state";
 import type { EditorPage } from "./page-state";
+import { setZoomLocked, zoom_locked } from "./zoom-lock";
 
 export function MapsToolbar(props: { page: EditorPage; files: FileState }) {
   const { page, files } = props;
@@ -54,6 +56,11 @@ export function MapsToolbar(props: { page: EditorPage; files: FileState }) {
       <Button size="small" onClick={() => page.fit()}>
         Fit view
       </Button>
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Toggle is a button */}
+      <label class="flex items-center gap-2 text-[13px]">
+        <Toggle label="Lock zoom" checked={zoom_locked()} onChange={setZoomLocked} />
+        Lock zoom
+      </label>
       {/* Always rendered with a fixed width, so the status text beside it does not shift. */}
       <span class="tl min-w-[9.5rem] text-[13px]" role="status">
         {files.dirty() ? "● Unsaved changes" : ""}

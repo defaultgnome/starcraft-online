@@ -59,3 +59,22 @@ test("overlapping zones of one tint are filled as one layer", () => {
   expect(fills).toEqual([["red-edge", 0.12]]);
   expect(strokes).toHaveLength(2);
 });
+
+test("stacked zones are outlines, with no fill and no names over the terrain", () => {
+  const calls: string[] = [];
+  const note = (name: string) => () => calls.push(name);
+  const ctx = {
+    fill: note("fill"),
+    fillRect: note("fill"),
+    fillText: note("name"),
+    strokeRect: note("outline"),
+    stroke: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    setLineDash: () => {},
+  } as unknown as CanvasRenderingContext2D;
+  const zones = drawn.zones.map((zone) => ({ ...zone, owner: null }));
+  drawZones(ctx, camera, palette, { zones, markers: [], stacked: true }, "preview");
+  expect(calls).toEqual(["outline"]);
+});
