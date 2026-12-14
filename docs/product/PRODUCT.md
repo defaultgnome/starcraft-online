@@ -85,7 +85,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
   - **"Cold is the Void"** (gold only): win a game with no units on the battlefield or in reserve at the end.
   - More will be added later.
 - **G4.** 20+ player icons, made by the product lead.
-- **G5.** Replays are public and listed on profiles.
+- **G5.** Replays are public and listed on profiles. A replay is kept for 7 days after its game ends; after that only the final score remains.
 - **G6.** Players can delete their account and data; finished games stay as they were (the username is kept and shown as "Deleted account").
 - **G7.** No admin tools in v1. Bans, renames and result fixes are done by hand in the database.
 

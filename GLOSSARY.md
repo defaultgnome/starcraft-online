@@ -697,7 +697,7 @@ command log. Reached only through `RoomHost`.
 _Avoid_: lobby, session, match
 
 **Command log**:
-Append-only `game_commands` rows; the source of truth for a game.
+Append-only `game_commands` rows; the source of truth for a game. Deleted a week after the game ends.
 _Avoid_: save file, history
 
 **Channel**:
@@ -779,7 +779,7 @@ Ranked games count for rating and achievements.
 _Avoid_: competitive
 
 **Replay**:
-A finished game replayed from its events by the current wasm `apply`.
+A finished game replayed from its events by the current wasm `apply`; available for 7 days after the game ends.
 _Avoid_: recording
 
 **Builder Step**:

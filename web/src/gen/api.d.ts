@@ -160,6 +160,7 @@ export interface GameInfo {
   players: GameInfoPlayer[];
   seat: number | null;
   clock_minutes: number | null;
+  summary: GameScore[] | null;
 }
 
 export interface ActiveGame {
@@ -282,6 +283,7 @@ export interface HistoryEntry {
   status: GameStatus;
   ranked: boolean;
   readable: boolean;
+  replay_purged: boolean;
   scale: EngagementScale | null;
   created_at_s: number;
   ended_at_s: number | null;
@@ -310,6 +312,11 @@ export interface GameExportCommand {
 export interface GameInfoPlayer {
   user: PublicUser;
   faction: Faction;
+}
+
+export interface GameScore {
+  vp: number;
+  result: GameResult | null;
 }
 
 export interface Seat {
