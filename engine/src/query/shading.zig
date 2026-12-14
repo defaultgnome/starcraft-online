@@ -9,6 +9,7 @@ const geometry = @import("../geometry.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const Model = @import("../unit.zig").Model;
 const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
@@ -51,6 +52,9 @@ pub const Reach = struct {
     distance: ?u32 = null,
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
     facing: ?geometry.Facing = null,
+    /// The ability whose path this is (Blink, Go! Go! Go!), shaded by its own rule. `distance`
+    /// is then ignored and `leader` null means Model 0.
+    ability: ?data.AbilityId = null,
 };
 
 pub const Shading = struct {
@@ -64,29 +68,89 @@ pub const Shading = struct {
     cells: []const u8,
 };
 
-/// For Move, Run and Disengage.
+/// For Move, Run, Disengage and an ability's path.
 pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const shaded = if (reach.ability) |ability|
+        try abilityReach(&reader, board, reach, ability)
+    else
+        try ordinaryReach(&reader, board, reach);
+    try scratch.check();
+    return shaded;
+}
+
+fn ordinaryReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+) movement.Error!Shading {
     const named = reach.leader;
     const leader =
-        try movement.leadingModel(&reader, board, reach.unit, named orelse 0, reach.facing);
-    const distance = try movement.distanceOf(&reader, &leader, reach.distance);
-    try scratch.check();
-    if (distance > shading_distance_max) return error.DistanceTooLong;
+        try movement.leadingModel(reader, board, reach.unit, named orelse 0, reach.facing);
+    const distance = try movement.distanceOf(reader, &leader, reach.distance);
     const all = leader.unit.models;
     const models = if (named) |model| all[model..][0..1] else all;
+    return movesShading(reader.arena, &leader, models, distance, reach.facing);
+}
+
+fn abilityReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+    ability: data.AbilityId,
+) movement.Error!Shading {
+    const model = reach.leader orelse 0;
+    const path =
+        try movement.abilityPath(reader, board, reach.unit, model, ability, reach.facing);
+    const leader = &path.leader;
+    switch (path.way) {
+        .move => |distance| {
+            const models = leader.unit.models[model..][0..1];
+            const most: u32 = @intCast(@max(distance, 0));
+            return movesShading(reader.arena, leader, models, most, reach.facing);
+        },
+        .place => |placing| {
+            const span = std.math.clamp(placing.distance, 0, shading_distance_max);
+            const map = leader.obstacles.board.battlefield;
+            const grid = try Grid.init(reader.arena, map, leader.start, leader.start, span);
+            var move: movement.Move =
+                .{ .unit = reach.unit, .leader = model, .to = leader.start, .ability = ability };
+            move.facing = reach.facing;
+            // ponytail: one judge per cell, endRule included; cache the rule if a PLACE shading
+            // shows in a profile.
+            for (grid.cells, 0..) |*cell, index| {
+                move.to = grid.centre(index);
+                if (try movement.placeable(reader, leader, move, path.way)) cell.* = '#';
+            }
+            return grid.shading();
+        },
+        // `abilityPath` refuses the rest.
+        .ordinary, .no_path, .unchecked => unreachable,
+    }
+}
+
+/// Where any of `models`, leading, may end a move of `distance`.
+fn movesShading(
+    arena: Allocator,
+    leader: *const movement.Leader,
+    models: []const Model,
+    distance: u32,
+    facing: ?geometry.Facing,
+) movement.Error!Shading {
+    if (distance > shading_distance_max) return error.DistanceTooLong;
     var low = models[0].position;
     var high = low;
     for (models) |model| {
         low = .{ .x = @min(low.x, model.position.x), .y = @min(low.y, model.position.y) };
         high = .{ .x = @max(high.x, model.position.x), .y = @max(high.y, model.position.y) };
     }
-    const grid = try Grid.init(arena, board.battlefield, low, high, @intCast(distance));
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(arena, map, low, high, @intCast(distance));
     for (models) |model| {
         const obstacles = try arena.create(Obstacles);
-        obstacles.* = leader.obstacles.faced(reach.facing orelse model.facing);
+        obstacles.* = leader.obstacles.faced(facing orelse model.facing);
         const found =
             try geometry.reach.reachFrom(arena, obstacles, model.position, distance);
         for (grid.cells, 0..) |*cell, index| {

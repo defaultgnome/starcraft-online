@@ -671,3 +671,45 @@ test "an ability's path takes no charge, and sets the other Models around its en
         \\"move":{"unit":1,"leader":0,"to":{"x":1250,"y":1000},"ability":"blink"}
     , "{\"ok\":[{\"model\":1,");
 }
+
+fn reachShading(reach: []const u8) !std.json.Parsed(ShadingResult) {
+    const input = "{\"view\":" ++ view_json ++ ",\"reach\":{";
+    const whole = try std.mem.concat(gpa, u8, &.{ input, reach, "}}" });
+    defer gpa.free(whole);
+    const buffer = try abi.moveReachJson(gpa, whole);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    return std.json.parseFromSlice(ShadingResult, gpa, json, .{ .allocate = .alloc_always });
+}
+
+test "moveReach shades an ability's move as far as the ability says" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"go_go_go\"");
+    defer found.deinit();
+    // Go! Go! Go! is 2 inches; a Marine's Speed goes further.
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 700, 1200));
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 850, 1150));
+}
+
+test "moveReach shades a PLACE wherever it may set the Leading Model, past a wall" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"blink\"");
+    defer found.deinit();
+    // Behind the wall, which a Move cannot walk round in range; and past Blink's 6 inches.
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1250, 1000));
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 1150, 1450));
+}
+
+test "moveReach shades no MORPH, which only its use can judge" {
+    try expectContains(abi.moveReachJson, view_json,
+        \\"reach":{"unit":1,"leader":0,"ability":"ravager_morph"}
+    , "\"failure\"");
+}
+
+test "usableAbilities says which paths can be shaded" {
+    const stalker = try std.mem.replaceOwned(u8, gpa, view_json, "\"marine\"", "\"stalker\"");
+    defer gpa.free(stalker);
+    const players = "\"players\":[{\"cards\":[{\"card\":{\"faction\":\"daelaam\"}," ++
+        "\"exhausted\":false}]},{}],\"decisions\":[]";
+    const view = try std.mem.replaceOwned(u8, gpa, stalker, "\"decisions\":[]", players);
+    defer gpa.free(view);
+    try expectContains(abi.usableAbilitiesJson, view, "\"unit\":1", "\"shaded\":true");
+}

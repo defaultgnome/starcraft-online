@@ -293,8 +293,34 @@ pub fn leadingModel(
     return leaderIn(reader, board, unit_id, model, false, facing);
 }
 
+/// An ability's path as `moveReach` shades it: its Leading Model, and its way, a move or a
+/// PLACE.
+pub const AbilityPath = struct { leader: Leader, way: Way };
+
+/// error.UnitCannotMove for a path with no reach to shade (MORPH, none).
+pub fn abilityPath(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    unit_id: ids.UnitId,
+    model: ids.ModelIndex,
+    ability: data.AbilityId,
+    facing: ?geometry.Facing,
+) Error!AbilityPath {
+    const unit = reader.view.findUnit(unit_id) orelse return error.UnknownUnit;
+    if (model >= unit.models.len) return error.UnknownModel;
+    const start = unit.models[model].position;
+    var move: Move = .{ .unit = unit_id, .leader = model, .to = start, .ability = ability };
+    move.facing = facing;
+    const way = try wayOf(reader, move);
+    switch (way) {
+        .move, .place => {},
+        .ordinary, .no_path, .unchecked => return error.UnitCannotMove,
+    }
+    return .{ .leader = try leaderFor(reader, board, move, way), .way = way };
+}
+
 /// How the ability behind a path moves the Unit.
-const Way = union(enum) {
+pub const Way = union(enum) {
     /// The Unit's own move, as far as `Move.distance` says.
     ordinary,
     /// An ordinary move of at most this many 1/100 inch.
@@ -610,11 +636,16 @@ fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: 
     for (ends.items[0..@min(ends.items.len, place_tries_max)]) |end| {
         var tried = move;
         tried.to = end;
-        const ending = try endingOf(reader, leader, tried, way);
-        const check = try judge(reader, leader, tried, way, ending);
-        if (check.problem == null) return end;
+        if (try placeable(reader, leader, tried, way)) return end;
     }
     return null;
+}
+
+/// Whether the Leading Model may end at `move.to`.
+pub fn placeable(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!bool {
+    const ending = try endingOf(reader, leader, move, way);
+    const check = try judge(reader, leader, move, way, ending);
+    return check.problem == null;
 }
 
 /// The first of `ends` a Charge may end on by the way there.

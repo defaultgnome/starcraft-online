@@ -308,10 +308,10 @@ describe("activation", () => {
     act(() => play.drag(drag(700, 0, "move")));
     act(() => play.drag(drag(700, 1, "move")));
     expect(board.setReach.mock.calls).toEqual([
-      [{ unit: 5, leader: 0, distance: null, facing: null }],
+      [{ unit: 5, leader: 0, distance: null, facing: null, ability: null }],
       // Another Model leads: the pick starts over, any Model until this one is named.
-      [{ unit: 5, leader: null, distance: null, facing: null }],
-      [{ unit: 5, leader: 1, distance: null, facing: null }],
+      [{ unit: 5, leader: null, distance: null, facing: null, ability: null }],
+      [{ unit: 5, leader: 1, distance: null, facing: null, ability: null }],
     ]);
     act(() => play.drag(drag(700, 1)));
     expect(board.setReach).toHaveBeenLastCalledWith(null);
@@ -712,6 +712,7 @@ describe("turning (R-192)", () => {
       leader: 0,
       distance: null,
       facing: 8,
+      ability: null,
     });
     act(play.confirm);
     expect(sent).toMatchObject([

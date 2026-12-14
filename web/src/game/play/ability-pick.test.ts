@@ -349,6 +349,21 @@ describe("aiming an ability", () => {
       ?.rows.flat()
       .map((entry) => entry.label) ?? [];
 
+  it.each([
+    [true, { unit: 1, leader: 0, distance: null, facing: null, ability: "blink" }],
+    [false, null],
+  ])("shades where an ability may move its Unit, when it can be: %s", (shaded, reach) => {
+    const listed = { ...blink, shaded, payers: [], named: [] };
+    const made = setup(activation(), [], false, [{ ...listed, ability: "leap" }, listed]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("blink");
+    expect(made.board.setReach).toHaveBeenLastCalledWith(reach);
+    made.act(made.play.back);
+    expect(made.board.setReach).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
   it("draws the new Ravager where Ravager Morph would set it", () => {
     const kind = aims("model", true);
     const morph = { owner: { card: 0 }, ability: "ravager_morph", ...only, ...kind };

@@ -390,6 +390,7 @@ describe("a Charge", () => {
       leader: 1,
       distance: 3000,
       facing: null,
+      ability: null,
     });
     expect(board.selected()).toBe(1);
     // Another Unit cannot be picked up while the move is owed.

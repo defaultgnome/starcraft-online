@@ -14,6 +14,7 @@ import type {
   Move,
   Point,
   PointAim,
+  Reach,
   TargetKind,
   TokenKind,
   Unit,
@@ -94,6 +95,18 @@ function moveOf(view: GameView, draft: Draft): Move | null {
   const rest = { waypoints: null, distance: null, charge_targets: [], ability };
   const { leader, to } = path;
   return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
+}
+
+/** Where the Leading Model may go by the ability's path, for the board to shade. */
+function reachOf(options: AbilityPickOptions, draft: Draft): Reach | null {
+  const { aim, mode, ability, listed, path } = draft;
+  if (aim !== "path" || mode === "input" || !listed?.shaded) return null;
+  const view = options.view();
+  const mover = moverOf(view, draft);
+  if (mover === null || !byId(view.units, mover)?.models.length) return null;
+  const leader = path?.leader ?? 0;
+  const facing = path?.facing ?? null;
+  return { unit: mover, leader, distance: null, facing, ability };
 }
 
 /** The Unit in Reserves an input Deploys at its Faction Indicator, once it is named. */
@@ -189,6 +202,7 @@ function createEditing(
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
     options.board.setPointAim(pointAimOf(options, next));
+    options.board.setReach(reachOf(options, next));
     showEdges(edgePick(options, next));
     options.stage(stagedOf(next));
   };
@@ -234,6 +248,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
       options.board.setDraft(null);
       options.board.setGhosts([]);
       options.board.setPointAim(null);
+      options.board.setReach(null);
       showEdges(null);
     },
     ...turns(options, draft, change),
