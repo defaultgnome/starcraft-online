@@ -271,7 +271,6 @@ fn buildSetup(
         armies,
         settings.limits,
         settings.map,
-        if (settings.closed_lists) .closed else .open,
         engine_seed,
     ) catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,

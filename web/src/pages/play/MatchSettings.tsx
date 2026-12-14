@@ -48,16 +48,6 @@ export function MatchSettings(props: Props) {
         ])}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
-      <ChipGroup
-        layout="inline"
-        label="Lists"
-        value={props.settings.closed_lists ? "closed" : "open"}
-        options={options(props.locked, [
-          ["open", "Open"],
-          ["closed", "Closed"],
-        ])}
-        onChange={(lists) => props.onChange({ closed_lists: lists === "closed" })}
-      />
       <SizeSetting {...props} onChange={changeSize} />
       <Async query={content}>
         {(data) => (
