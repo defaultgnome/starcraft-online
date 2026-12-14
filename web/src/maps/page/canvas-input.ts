@@ -25,13 +25,15 @@ export function pointerInput(
   };
 }
 
-/** Zooms about the pointer until the returned function is called. */
+/** Zooms about the pointer until the returned function is called; locked, the page scrolls. */
 export function watchWheelZoom(
   element: HTMLElement,
   view: () => Viewport,
   onView: (view: Viewport) => void,
+  locked: () => boolean,
 ): () => void {
   const onWheel = (event: WheelEvent) => {
+    if (locked()) return;
     event.preventDefault();
     const rect = element.getBoundingClientRect();
     const factor = event.deltaY < 0 ? zoom_step : 1 / zoom_step;
