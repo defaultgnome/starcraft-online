@@ -42,6 +42,7 @@ import {
   downMove,
   followerAim,
   putFollower,
+  standsStill,
   tapDown,
   withFollowers,
 } from "./ability-place";
@@ -112,7 +113,8 @@ function snapped(options: AbilityPickOptions, draft: Draft): Draft {
     return { ...draft, path: { ...draft.path, to: found.ok.to } };
   }
   const move = moveOf(options.view(), draft);
-  if (move === null || draft.path === null) return draft;
+  // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
+  if (move === null || draft.path === null || standsStill(options.view(), move)) return draft;
   const { to } = judgedEnd(options.engine(), options.view(), move);
   return { ...draft, path: { ...draft.path, to } };
 }
@@ -392,7 +394,9 @@ function followers(
       const down = downMove(options, now);
       const found = now && down && cohered(options, down, now.placed);
       if (!found) return false;
-      change({ placed: found.placed });
+      // With a Model left no spot the hand placements cannot be sent: they are dropped, and the
+      // engine places the Unit, with its removal warning.
+      change({ placed: found.all ? found.placed : [] });
       return found.all;
     },
     withFollowers: (staged: Staged) => withFollowers(options, draft(), staged),
@@ -661,7 +665,11 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
     const to = onMap(view, world);
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
-    return { path: { leader: model, to: draft.path?.to ?? to } };
+    const { path } = draft;
+    const down = path !== null && !standsStill(view, { unit, leader: path.leader, to: path.to });
+    // Not down, it is only named: its end is where it stands.
+    const stood = byId(view.units, unit)?.models[model]?.position ?? to;
+    return { path: { leader: model, to: down ? path.to : stood } };
   }
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };

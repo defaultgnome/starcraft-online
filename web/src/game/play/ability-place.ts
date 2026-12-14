@@ -18,19 +18,24 @@ type PlaceOptions = Pick<AbilityPickOptions, "view" | "engine" | "board">;
 const without = (placed: HandPlaced[], model: number) =>
   placed.filter((other) => other.model !== model);
 
-const leaderOf = (view: GameView, move: Move) => byId(view.units, move.unit)?.models[move.leader];
+const leaderOf = (view: GameView, move: Pick<Move, "unit" | "leader">) =>
+  byId(view.units, move.unit)?.models[move.leader];
+
+/** The Leading Model's end is where it stands: it has only been named, not put down. */
+export function standsStill(view: GameView, move: Pick<Move, "unit" | "leader" | "to">): boolean {
+  const stood = leaderOf(view, move)?.position;
+  return stood !== undefined && stood.x === move.to.x && stood.y === move.to.y;
+}
 
 /**
- * The move whose Followers may be placed: its Leading Model is down on a legal end, away from
- * where it stands (there it has only been named).
+ * The move whose Followers may be placed: its Leading Model is down on a legal end.
  */
 export function downMove(options: PlaceOptions, draft: Draft | null): Move | null {
   if (draft === null || draft.aim !== "path") return null;
   const view = options.view();
   const move = moveOf(view, draft);
   if (move === null || (byId(view.units, move.unit)?.models.length ?? 0) < 2) return null;
-  const stood = leaderOf(view, move)?.position;
-  if (stood === undefined || (stood.x === move.to.x && stood.y === move.to.y)) return null;
+  if (standsStill(view, move)) return null;
   return judgedEnd(options.engine(), view, move).legal ? move : null;
 }
 

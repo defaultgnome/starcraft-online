@@ -47,6 +47,7 @@ const unitAt = (id: number, owner: number, x: number) => ({
   owner,
   profile: "marine",
   activated_in: null,
+  deployed: true,
   models: [{ position: { x, y: 100 }, base: { circle: { radius: 40 } } }],
 });
 
@@ -55,7 +56,8 @@ const oval = { oval: { radius: 79, half_spine: 118 } };
 // `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
 const unitsOf = (shaped: boolean, models: number) => {
   const one = unitAt(1, 0, 100);
-  const mine = { ...one, models: Array.from({ length: models }, () => one.models).flat() };
+  const stand = (_: unknown, index: number) => unitAt(1, 0, 100 + 200 * index).models;
+  const mine = { ...one, models: Array.from({ length: models }, stand).flat() };
   const own = shaped
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
@@ -385,8 +387,8 @@ describe("aiming an ability", () => {
       }),
     } as unknown as Engine;
 
-    const moved = (preview?: object) => {
-      const made = setup(activation(), [], false, [], 2, placing);
+    const moved = (preview?: object, engine = placing) => {
+      const made = setup(activation(), [], false, [], 2, engine);
       if (preview) made.board.preview.mockReturnValue({ kind: "ok", value: preview } as never);
       made.act(() => made.play.tap(1, { x: 100, y: 100 }));
       made.act(() => made.play.chooseAction("ability"));
@@ -430,7 +432,7 @@ describe("aiming an ability", () => {
       made.dispose();
     });
 
-    // Unit 1 stands at (100,100): taps there hit its own Models, not ghosts.
+    // Unit 1's Models stand at (100,100) and (300,100): taps there hit them, not ghosts.
     it("places on a tap on the Unit's own Models, keeping the Leading Model down", () => {
       const made = moved();
       made.act(() => made.play.tap(1, { x: 420, y: 420 }));
@@ -449,6 +451,31 @@ describe("aiming an ability", () => {
       made.act(() => made.play.tap(1, { x: 100, y: 100 }));
       made.act(() => made.play.tap(null, { x: 600, y: 600 }));
       expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("only names a Leading Model tapped off its centre, or after one is taken back", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      made.act(() => made.play.tap(1, { x: 320, y: 110 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 1, to: { x: 300, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 120, y: 90 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("clears the hand placements where Auto coherency leaves a Model with no spot", () => {
+      const spots = [
+        { model: 1, at: auto },
+        { model: 2, at: null },
+      ];
+      const short = () => ({ ok: { spots, in_coherency: false } });
+      const made = moved(undefined, { ...placing, autoCoherency: short } as unknown as Engine);
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(made.play.autoCoherency);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
       made.dispose();
     });
 
