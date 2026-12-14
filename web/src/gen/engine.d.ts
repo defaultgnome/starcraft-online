@@ -1511,7 +1511,8 @@ export interface EngineExports {
    * inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
    * and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
    * way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
-   * `to` are what the command sends.
+   * `to` are what the command sends; a spot out of reach or range comes back pulled into it
+   * where that leaves the Base on the battlefield.
    */
   checkDeploy(ptr: number, len: number): number;
   /**
@@ -1557,8 +1558,9 @@ export interface EngineExports {
   /**
    * Where a Follower may be set In Coherency range after a legal move: JSON
    * `FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
-   * clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
-   * judged (`previewMove`'s `followers_check` reports them).
+   * clear of the Leading Model's end and the other Models of `placed`, and joined to the
+   * Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
+   * rest.
    */
   followerReach(ptr: number, len: number): number;
   /**

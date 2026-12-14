@@ -15,6 +15,7 @@ const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
+const followers_action = @import("../actions/followers.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
@@ -102,7 +103,8 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
 
 /// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
 /// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
-/// Models of `placed`. Coherency Links are not judged here.
+/// Models of `placed`, and joined to the Leading Model by Coherency Links, through those placed
+/// and those the engine sets for the rest.
 pub fn followerReach(
     arena: Allocator,
     view: *const GameView,
@@ -122,17 +124,24 @@ pub fn followerReach(
     const end = found.check.path[found.check.path.len - 1];
     const facing = if (preview.handOf(placed, model)) |hand| hand.facing else null;
     const own = obstacles.faced(facing);
-    const taken = try takenBases(arena, obstacles, end, placed, .{ move.leader, model });
+    const others = try othersOf(arena, &legal, move, found.check.path, placed, model);
+    const taken = others.linking[0..others.taken];
+    const asked = others.linking.len - 1;
     const leader = obstacles.mover.at(end);
     const distance = obstacles.mover.coherency_distance;
     const span = distance + obstacles.mover.reach();
+    const links =
+        try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
-        if (!preview.overlapsAny(taken, base)) cell.* = '#';
+        if (preview.overlapsAny(taken, base)) continue;
+        others.linking[asked] = base;
+        const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
+        if (linked.isSet(asked)) cell.* = '#';
     }
     return grid.shading();
 }
@@ -183,22 +192,42 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
     return grid.shading();
 }
 
-/// The Leading Model's Base at its end, and those of the placed Models not `left_out`.
-fn takenBases(
+/// The Bases a Follower is shaded against.
+const Others = struct {
+    /// The Leading Model's and those of the placed Models, then those the engine sets for the
+    /// rest, then one slot for the Model asked about.
+    linking: []Circle,
+    /// How many of `linking`, from the first, are in the way; a Model not placed may still move.
+    taken: usize,
+};
+
+/// Every Model but `model` once, however often `placed` names it.
+fn othersOf(
     arena: Allocator,
-    obstacles: *const Obstacles,
-    end: Point,
+    legal: *const movement.Judged.Legal,
+    move: movement.Move,
+    path: []const Point,
     placed: []const preview.HandPlaced,
-    left_out: [2]ids.ModelIndex,
-) movement.Error![]const Circle {
-    var taken: std.ArrayList(Circle) = .empty;
-    try taken.append(arena, obstacles.mover.at(end));
-    for (placed) |hand| {
-        if (std.mem.findScalar(ids.ModelIndex, &left_out, hand.model) != null) continue;
-        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
-        try taken.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+    model: ids.ModelIndex,
+) movement.Error!Others {
+    const obstacles = &legal.leader.obstacles;
+    const spots = try movement.followersOf(arena, legal, move, path);
+    var linking: std.ArrayList(Circle) = .empty;
+    try linking.append(arena, obstacles.mover.at(path[path.len - 1]));
+    var set: std.ArrayList(Circle) = .empty;
+    for (spots) |spot| {
+        if (spot.model == model) continue;
+        if (preview.handOf(placed, spot.model)) |hand| {
+            if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+            try linking.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+        } else if (spot.at) |at| {
+            try set.append(arena, obstacles.faced(spot.facing).mover.at(at));
+        }
     }
-    return taken.items;
+    const taken = linking.items.len;
+    try linking.appendSlice(arena, set.items);
+    _ = try linking.addOne(arena);
+    return .{ .linking = linking.items, .taken = taken };
 }
 
 const Grid = struct {

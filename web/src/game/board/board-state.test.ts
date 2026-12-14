@@ -12,7 +12,9 @@ const full = { map, units, players: [], removed_terrain: [] } as unknown as Game
 
 const engine = {
   moveReach: (_view: GameView, reach: { unit: number }) =>
-    reach.unit === 1 ? { ok: { cells: "#" } } : { failure: "No such reach." },
+    reach.unit === 1
+      ? { ok: { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#" } }
+      : { failure: "No such reach." },
 } as unknown as Engine;
 
 function setup() {
@@ -41,7 +43,9 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
   expect(board.shading().kind).toBe("waiting");
   board.setReach({ unit: 1, leader: 0, distance: null, facing: null });
   flush();
-  expect(board.shading()).toMatchObject({ kind: "ok", value: { cells: "#" } });
+  // Grown from the one legal centre to the Leading Model's whole Base.
+  const shading = board.shading();
+  expect(shading.kind === "ok" && shading.value.columns).toBeGreaterThan(1);
   expect(board.failure()).toBeNull();
   board.setReach({ unit: 2, leader: 0, distance: null, facing: null });
   flush();

@@ -15,6 +15,8 @@ import type {
   Spot,
 } from "../../gen/engine";
 
+import { grownShading } from "./shading-mask";
+
 export type { HandPlaced };
 
 export interface MovePreview {
@@ -50,7 +52,14 @@ export function shadingOf(
   reach: Reach | null,
 ): Answer<Shading> {
   if (engine === null || reach === null) return waiting;
-  return answerOf(engine.moveReach(view, reach));
+  const answer = answerOf(engine.moveReach(view, reach));
+  if (answer.kind !== "ok") return answer;
+  // ponytail: with no leader named, model 0's Base widens every Model's reach; per-Model Bases
+  // if a Unit ever mixes them.
+  const model = view.units.find((unit) => unit.id === reach.unit)?.models[reach.leader ?? 0];
+  if (model === undefined) return answer;
+  const facing = reach.facing ?? model.facing;
+  return { kind: "ok", value: grownShading(answer.value, model.base, facing) };
 }
 
 /** Where a Follower may be set after a legal move: what the board shades for it. */
