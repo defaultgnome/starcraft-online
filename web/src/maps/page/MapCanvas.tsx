@@ -9,6 +9,7 @@ import type { Gesture, PointerInput, Tool } from "./interaction";
 import type { PointerPhase } from "./page-state";
 import { readPalette } from "./palette";
 import type { Viewport } from "./viewport";
+import { zoom_locked } from "./zoom-lock";
 
 interface MapCanvasProps {
   scene: () => Scene;
@@ -40,6 +41,7 @@ export function MapCanvas(props: MapCanvasProps) {
         element,
         () => props.view(),
         (view) => props.onView(view),
+        zoom_locked,
       ),
       watchSpaceHeld(element, space_held, setSpaceHeld),
       // A new ratio needs a new backing store.

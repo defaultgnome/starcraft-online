@@ -40,7 +40,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 - **C2.** Every action needs Confirm. Before Confirm a player can back out and choose another action; after Confirm it's done.
 - **C3.** When a rule is ambiguous and the FAQ doesn't cover it, the engineer picks the simplest ruling and the product lead reviews it. Rulings are recorded in `RULINGS.md`. Reviewed and accepted: R-001 (a model's "no legal position" is judged one model at a time, given where the others stand; auto-coherency tries three placement orders, and players can always place by hand).
 - **C4.** An optional reaction is offered only when one can actually be triggered and paid for. No asking every time: there's no bluffing in an open-information game.
-- **C5.** When a player must choose (e.g. casualties), the engine picks a default by the rules, and the defending player confirms it or picks another eligible option.
+- **C5.** When a player must choose (e.g. casualties), the engine picks a default by the rules, and the defending player confirms it or picks another eligible option. Except the Colour: none is pre-selected, and its default applies only on timeout.
 - **C6.** A game finishes under the rules version it started with, even after an FAQ update.
 - **C7.** Losing models to coherency is rarely on purpose, so every time a move would remove models that way, a pop-up says so before it happens. That includes auto-coherency failing to place every model after its three tries.
 
@@ -93,7 +93,7 @@ The ids (A1, C2, …) are stable: `ARCHITECTURE.md` and the ADRs cite them. Chan
 
 ## H. The game screen
 
-- **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected).
+- **H1.** One activation: tap a unit → action bar with its legal actions → preview (reach, targets, dice counts) → **Confirm** or Cancel → result animates → opponent prompt if they must decide (default pre-selected; no Colour is, its default applies only on timeout).
 - **H2.** Nothing happens before the explicit Confirm button (Enter on desktop) (C2).
 - **H3.** Dice: quick roll animation, tap to skip, setting for instant.
 - **H4.** Board tools, always shown: Ruler, Line of sight, Grid. Effect bubbles and Starting zone of influence come later, once the board draws them.

@@ -653,7 +653,8 @@ Both players roll 2D6; the higher total wins and ties are rolled again. Zig: `di
 _Avoid_: initiative roll (one use of it)
 
 **Choice default**:
-The option the engine pre-selects for a Choice. Zig: `option_default`.
+The option the engine names for a Choice: the UI pre-selects it, and a timeout takes it. The
+Colour Choice pre-selects nothing, so its default applies only on timeout. Zig: `option_default`.
 _Avoid_: suggestion
 
 **Rejection**:

@@ -19,7 +19,7 @@ Product answers that shape the engine:
 - **The engine is final:** no undo, no overrides, no take-backs after Confirm (C1, C2). Rule bugs are fixed in the next rules version.
 - **Nothing is hidden** except the undeployed roster under Closed Lists, which is a table option (E1, E2).
 - **Content changes often:** a new unit every 2–3 months and FAQ/points twice a year, followed within days (B3, B4). **A game finishes under the rules it started with** (C6).
-- Optional reactions are offered only when one is possible and affordable (C4). Choices come with an engine default that the player confirms or changes (C5).
+- Optional reactions are offered only when one is possible and affordable (C4). Choices come with an engine default that the player confirms or changes (C5); the Colour is pre-selected for no one, its default applying only on timeout.
 
 ## 2. Principles
 
@@ -172,7 +172,7 @@ lists.validate(list, rules_version, table_settings)
 ```
 
 - `step` runs only on the server. The browser sends commands and gets events with concrete results (dice, removed models, final positions).
-- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.choose()` (or `ctx.askInput()`).
+- **Who acts next is a stack of pending decisions:** `activation`, `reaction_window`, `choice` (carries the engine's `default`; pre-selected except for Colour, whose default applies only on timeout), `draft_pick`. The top names the acting player; only their commands are legal. A `reaction_window` is pushed only if some reaction passes `eligible()` and is affordable. Abilities push with `ctx.choose()` (or `ctx.askInput()`).
 - Previews run in the browser; nothing reaches the engine before Confirm, so the engine has no tentative state.
 - **Events are small and concrete** (`model_moved`, `dice_rolled{results}`, `wound_applied`, `model_removed`, `decision_pushed`, …) and **append-only**: new kinds or new fields with defaults; never rename, remove or change meaning (`wound_applied_v2`). Replays play with the current wasm `apply`.
 - The server sends `hash(view)` with each command's events. On a mismatch the browser re-fetches its view and logs a desync bug.
@@ -286,7 +286,7 @@ client → server   unsubscribe  {}
 - **Canvas for the board, DOM for everything else** (match bar, side panels, action bar, prompts, dice tray, chat).
 - **Touch first.** All input through Pointer Events. Nothing is hover-only or keyboard-only; every shortcut has a visible button. Drag offset + zoom lens for precise placement. On phones the side panels become bottom sheets. One responsive app, no separate mobile app.
 - **Gestures:** pinch / wheel zoom around the pointer; two-finger drag or a drag on empty board pans; a drag starting on a unit moves it; fit-table button (`F`). The camera is local state, never sent.
-- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected. (Screen behaviour: PRODUCT H1–H8.)
+- **One activation:** tap a unit → action bar from wasm `legalActions()` → preview (reach, targets, dice counts) → Confirm or Cancel → events animate → opponent prompt with the default pre-selected (never a Colour). (Screen behaviour: PRODUCT H1–H8.)
 - **Board tools** (from the design): Ruler (Tab), Line of sight (S), Grid (G). Effect bubbles (E) and Starting zone of influence (Z) return when the board draws them.
 - **Styling:** `theme.css` + `mob.css` from the handoff are the source of truth. Component classes are imported unchanged into `@layer components`; tokens are mapped with `@theme inline { --color-bg0: var(--bg0); … }` so Tailwind utilities follow the faction theme swap (root class `sc terran|protoss|zerg`). Utilities are for layout. Colours only through theme tokens: no arbitrary values, `dark:`-style variants only for real exceptions, and a CI grep for stray hex/rgb.
 - The phone game screen needs a design pass before game-screen work; the handoff covers phone screens for everything else.

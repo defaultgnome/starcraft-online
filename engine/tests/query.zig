@@ -376,7 +376,7 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
 
 test "unitWeapons lists the Unit's weapons by loadout slot" {
     try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":1",
-        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2}
+        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2,"usable":true}
     );
     try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":9", "There is no such Unit.");
 }

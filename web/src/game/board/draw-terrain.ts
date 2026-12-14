@@ -28,6 +28,9 @@ const scale_steps_inches = [1, 2, 5, 10, 20, 50];
 /** World units: a Blast Template is `blast_template_inches` across (R-178). */
 const storm_template_radius = (blast_template_inches * units_per_inch) / 2;
 
+/** Rules 9.2 step 4 (engine `missions.affinity`): Markers 1 and 3 are Red's, 2 and 4 Blue's. */
+const marker_affinities = ["red", "blue", "red", "blue", null] as const;
+
 export function drawField(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
@@ -64,19 +67,26 @@ export function drawMarkers(
   view: GameView,
 ): void {
   const seatEdge = (owner: number) => ownerColours(palette, view, owner).edge;
-  ctx.lineWidth = 2;
   for (const marker of markersShown(view)) {
-    const colour = marker.controller === null ? palette.hint : seatEdge(marker.controller);
+    // Outline: whose the Marker is by its number. Inside: who Controls it now.
+    const affinity = marker_affinities[view.markers.indexOf(marker)];
+    const held =
+      marker.controller === null ? null : ownerColours(palette, view, marker.controller).fill;
     circlePath(ctx, camera, marker.position, radiusPx(camera, marker_radius));
-    if (marker.activated) {
-      ctx.globalAlpha = 0.4;
-      ctx.fillStyle = colour;
+    // Uncontrolled, an Activated Marker keeps a faint fill and a Deactivated one stays empty.
+    if (held !== null || marker.activated) {
+      ctx.globalAlpha = held === null ? 0.25 : 0.7;
+      ctx.fillStyle = held ?? palette.hint;
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    ctx.strokeStyle = colour;
+    ctx.lineWidth = 3;
+    ctx.setLineDash(marker.activated ? [] : [4, 3]);
+    ctx.strokeStyle = affinity ? palette.seat[affinity].edge : palette.hint;
     ctx.stroke();
   }
+  ctx.setLineDash([]);
+  ctx.lineWidth = 2;
   for (const token of view.tokens ?? []) {
     ctx.strokeStyle = seatEdge(token.owner);
     basePath(ctx, camera, token.circle.centre, baseOfCircle(token.circle), token.circle.facing);
