@@ -138,11 +138,18 @@ pub const UnitPairInput = struct {
     b: ids.UnitId,
 };
 
-/// One Unit: `unitWeapons`, `chargeTargets`, `usableAbilities`, `deployWays` and
+/// One Unit: `unitWeapons`, `usableAbilities`, `deployWays` and
 /// `visibleModelsAll`.
 pub const UnitInput = struct {
     view: GameView,
     unit: ids.UnitId,
+};
+
+pub const ChargeOptionsInput = struct {
+    view: GameView,
+    unit: ids.UnitId,
+    /// The targets picked so far, in order.
+    targets: []const ids.UnitId,
 };
 
 /// `tokenBase`: the kind of token whose Base is asked.
@@ -332,9 +339,9 @@ pub const queries = .{
     \\JSON `TokenBaseInput` in, `WasmResult<Base | null>` out: what a token of the kind is
     \\set as (a Force Wall is an oval); null while the data gives it no size.
     },
-    .{ .name = "chargeTargets", .Input = UnitInput, .run = query.chargeTargets, .doc =
-    \\JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-    \\Distance is not considered.
+    .{ .name = "chargeOptions", .Input = ChargeOptionsInput, .run = query.chargeOptions, .doc =
+    \\JSON `ChargeOptionsInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a
+    \\Charge may name, with the roll each Model needs to lead into each and the chosen ones.
     },
     .{ .name = "usableAbilities", .Input = UnitInput, .run = query.usableAbilities, .doc =
     \\JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out.
@@ -418,7 +425,7 @@ pub const visibleModelsJson = queryJson("visibleModels");
 pub const measureJson = queryJson("measure");
 pub const validTargetsJson = queryJson("validTargets");
 pub const unitWeaponsJson = queryJson("unitWeapons");
-pub const chargeTargetsJson = queryJson("chargeTargets");
+pub const chargeOptionsJson = queryJson("chargeOptions");
 pub const usableAbilitiesJson = queryJson("usableAbilities");
 pub const eligibleReactionsJson = queryJson("eligibleReactions");
 pub const markerControlJson = queryJson("markerControl");

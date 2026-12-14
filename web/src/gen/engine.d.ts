@@ -312,6 +312,12 @@ export interface TokenBaseInput {
   kind: TokenKind;
 }
 
+export interface ChargeOptionsInput {
+  view: GameView;
+  unit: number;
+  targets: number[];
+}
+
 export interface ValidTargetsInput {
   view: GameView;
   unit: number;
@@ -323,6 +329,11 @@ export interface TargetOption {
   dice: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+}
+
+export interface ChargeOption {
+  unit: number;
+  needs: (number | null)[];
 }
 
 export interface BlastCoverInput {
@@ -1596,10 +1607,10 @@ export interface EngineExports {
    */
   tokenBase(ptr: number, len: number): number;
   /**
-   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-   * Distance is not considered.
+   * JSON `ChargeOptionsInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a
+   * Charge may name, with the roll each Model needs to lead into each and the chosen ones.
    */
-  chargeTargets(ptr: number, len: number): number;
+  chargeOptions(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */
   usableAbilities(ptr: number, len: number): number;
   /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */

@@ -270,6 +270,7 @@ function createPicks(options: ActivationOptions) {
     },
     /** What the rest of play asks of whichever pick is open. */
     used: {
+      badges: () => [...attack.badges(), ...charge.badges()],
       menu: () =>
         attack.menu() ?? charge.menu() ?? mission.menu() ?? entry.menu() ?? ability.menu(),
       draggable: (unit: Unit) =>

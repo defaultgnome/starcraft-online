@@ -95,6 +95,12 @@ export function createAttackPick(options: AttackPickOptions) {
       options.stage({ ...staged, spotter, uses, target_model: model, template_at: at });
     },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
+    /** Over the aimed Unit, the dice the attack rolls. */
+    badges(): { unit: number; text: string }[] {
+      const pick = held.read();
+      const found = pick?.targets.find((target) => target.unit === pick.target);
+      return found === undefined ? [] : [{ unit: found.unit, text: String(found.dice) }];
+    },
     menu(): Menu | null {
       const pick = held.read();
       if (pick === null) return null;

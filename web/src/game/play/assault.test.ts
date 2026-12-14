@@ -69,6 +69,8 @@ interface Broken {
   blast?: boolean;
   /** The game takes no commands, so nothing staged is sendable. */
   closed?: boolean;
+  /** By Model of the charger, the die face each target needs, the chosen ones counted. */
+  needs?: (chosen: number[]) => Record<number, (number | null)[]>;
   /** The rules leave Model 0 no way out of the casualties. */
   forced?: boolean;
 }
@@ -89,7 +91,12 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       broken.targets !== undefined
         ? { failure: broken.targets }
         : { ok: [{ unit: weapon ? 9 : 8, dice: weapon ? 4 : 6, spotter: null, uses: null }] },
-    chargeTargets: () => ({ ok: [8, 9] }),
+    chargeOptions: (_: GameView, _unit: number, chosen: number[]) => {
+      const needs = broken.needs?.(chosen) ?? { 8: [2, 2], 9: [4, 4] };
+      return {
+        ok: Object.entries(needs).map(([unit, faces]) => ({ unit: Number(unit), needs: faces })),
+      };
+    },
     blastCover: () =>
       broken.blast
         ? {
@@ -206,7 +213,9 @@ describe("attacks", () => {
     // The sole usable weapon is picked at once, and no row offers it.
     expect(labels()).toEqual(["Gauss Rifle at Marauders: 6 dice"]);
     expect(board.setMarked).toHaveBeenLastCalledWith([8]);
+    expect(play.badges()).toEqual([]);
     tap(8);
+    expect(play.badges()).toEqual([{ unit: 8, text: "6" }]);
     expect(play.staged()).toEqual({
       kind: "ranged_attack",
       unit: 1,
@@ -305,6 +314,65 @@ describe("a Charge", () => {
     expect(play.staged()).toEqual({ ...charge, leader: 1, targets: [9] });
     tap(9);
     expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("is led by the Model needing the lowest roll, not Model 0", () => {
+    const needs = () => ({ 8: [5, 2], 9: [null, 4] });
+    const { play, tap, act, dispose } = setup(["charge", "hold"], activation(), { needs });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(8);
+    expect(play.staged()).toEqual({ kind: "declare_charge", unit: 1, leader: 1, targets: [8] });
+    dispose();
+  });
+
+  // Faces for one end Engaged with the chosen targets and the listed one.
+  const joint = (chosen: number[]) => {
+    if (chosen.length === 0) return { 8: [2, 4], 9: [4, 3] };
+    if (chosen.length === 2) return { 8: [6, 5], 9: [6, 5] };
+    return chosen[0] === 8 ? { 8: [2, 4], 9: [6, 5] } : { 8: [null, null], 9: [4, 3] };
+  };
+
+  it("labels a target with what the Model picked for it would need", () => {
+    const { play, tap, act, labels, dispose } = setup(["charge"], activation(), { needs: joint });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 3+"]);
+    tap(8);
+    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 5+"]);
+    dispose();
+  });
+
+  it("shows on every chosen target the one roll that Engages them all", () => {
+    const { play, tap, act, dispose } = setup(["charge"], activation(), { needs: joint });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(8);
+    expect(play.badges()).toEqual([{ unit: 8, text: "2+" }]);
+    tap(9);
+    expect(play.staged()).toMatchObject({ leader: 1, targets: [8, 9] });
+    expect(play.badges()).toEqual([
+      { unit: 8, text: "5+" },
+      { unit: 9, text: "5+" },
+    ]);
+    tap(1, 500, 500);
+    expect(play.badges()).toEqual([
+      { unit: 8, text: "6+" },
+      { unit: 9, text: "6+" },
+    ]);
+    dispose();
+  });
+
+  it("shows a dash when no roll is enough, and a hand-picked Model keeps its own labels", () => {
+    const needs = () => ({ 8: [null, 2], 9: [4, 3] });
+    const { play, tap, act, labels, dispose } = setup(["charge"], activation(), { needs });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    tap(1, 500, 500);
+    tap(8);
+    expect(play.badges()).toEqual([{ unit: 8, text: "—" }]);
+    expect(labels()).toEqual(["Charge Marauders: —", "Charge Marauders: 4+"]);
     dispose();
   });
 

@@ -360,8 +360,10 @@ test "input the engine cannot read gets one message" {
     try expectContains(abi.measureJson, view_json, "\"a\":1", failure);
 }
 
-test "chargeTargets lists enemy ground Units, and none after a Disengage" {
-    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":1", "{\"ok\":[2]}");
+test "chargeOptions lists enemy ground Units, and none after a Disengage" {
+    const none_chosen = "\"unit\":1,\"targets\":[]";
+    const option = "{\"ok\":[{\"unit\":2,\"needs\":[4,5]}]}";
+    try expectContains(abi.chargeOptionsJson, view_json, none_chosen, option);
     const penalised = try std.mem.replaceOwned(
         u8,
         gpa,
@@ -370,8 +372,11 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
         "\"id\":1,\"disengage_penalty\":true,",
     );
     defer gpa.free(penalised);
-    try expectContains(abi.chargeTargetsJson, penalised, "\"unit\":1", "{\"ok\":[]}");
-    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
+    try expectContains(abi.chargeOptionsJson, penalised, none_chosen, "{\"ok\":[]}");
+    const unknown = "\"unit\":9,\"targets\":[]";
+    try expectContains(abi.chargeOptionsJson, view_json, unknown, "There is no such Unit.");
+    const stale = "\"unit\":1,\"targets\":[2,2]";
+    try expectContains(abi.chargeOptionsJson, view_json, stale, "There is no such Unit.");
 }
 
 test "unitWeapons lists the Unit's weapons by loadout slot" {
@@ -386,7 +391,7 @@ test "a Unit owned by no player is refused before anything reads that player's c
     defer gpa.free(stranger);
     const refused = "There is no such player.";
     // Each of these asks for the Unit's Speed.
-    try expectContains(abi.chargeTargetsJson, stranger, "\"unit\":1", refused);
+    try expectContains(abi.chargeOptionsJson, stranger, "\"unit\":1,\"targets\":[]", refused);
     const move =
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1200}}
     ;
