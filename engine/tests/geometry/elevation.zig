@@ -40,10 +40,21 @@ test "what a piece does to movement" {
     try std.testing.expect(geometry.isStandable(t[block]));
     try std.testing.expect(geometry.isStandable(t[ramp]));
     try std.testing.expect(!geometry.isStandable(t[wall]));
-    try std.testing.expect(geometry.isImpassable(t[block]));
-    try std.testing.expect(!geometry.isImpassable(t[ramp]));
+    try std.testing.expect(geometry.isImpassable(t, block));
+    try std.testing.expect(!geometry.isImpassable(t, ramp));
     // R-034: only platforms can be IMPASSABLE.
-    try std.testing.expect(!geometry.isImpassable(t[wall]));
+    try std.testing.expect(!geometry.isImpassable(t, wall));
+}
+
+test "R-034 a ramp's Access Point along a platform's edge leads onto it" {
+    var s = Scenario.init(5400, 3600);
+    const platform = s.rectangle(.platform, 2, 1000, 1000, 2000, 2000);
+    const ramp = s.rectangle(.ramp, 1, 700, 1000, 1000, 1500);
+    // The far side of the ramp leads to the ground only.
+    s.accessPoint(ramp, .{ .x = 700, .y = 1100 }, .{ .x = 700, .y = 1400 });
+    try std.testing.expect(geometry.isImpassable(s.board().battlefield.terrain, platform));
+    s.accessPoint(ramp, .{ .x = 1000, .y = 1100 }, .{ .x = 1000, .y = 1400 });
+    try std.testing.expect(!geometry.isImpassable(s.board().battlefield.terrain, platform));
 }
 
 test "pieces of one group are the same piece" {
