@@ -126,8 +126,9 @@ export function previewOf(
   const automatic = { ...value, followers: spots, lost };
   // The engine checks the hand placement once it covers every lost Model (R-081).
   if (followers_check === null) return { kind: "ok", value: automatic };
-  // A Charge's Followers are the engine's to place; in every other move they stand until moved.
-  if (move.kind !== "charge") {
+  // A Charge's and an ability's Followers are the engine's to place, hands over its spots; in
+  // every other move they stand until moved.
+  if (move.kind !== "charge" && move.ability === null) {
     return { kind: "ok", value: standing(value, spots, followers_check) };
   }
   if (followers_check.problem !== null) {

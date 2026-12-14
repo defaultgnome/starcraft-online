@@ -83,10 +83,11 @@ function armedPetal(play: Play): Petal | null {
   return source === null ? null : { kind: "ability", source };
 }
 
-/** A path's Leading Model is down, so the others may be placed for you. */
+/** A Leading Model is down, so the others may be placed for you. */
 function canCohere(play: Play): boolean {
   const action = play.action();
-  return play.formationShown() && play.committed() && action !== null && isPath(action);
+  if (!play.cohering() || action === null) return false;
+  return action === "ability" || (play.formationShown() && isPath(action));
 }
 
 /** What the ring shows and where, from the play state and the camera. */

@@ -298,7 +298,6 @@ function createPicks(options: ActivationOptions) {
       setFormation: path.setFormation,
       resetPlaced: path.reset,
       handed: path.handed,
-      autoCoherency: path.autoCoherency,
       committed: path.committed,
       /**
        * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
@@ -313,13 +312,25 @@ function createPicks(options: ActivationOptions) {
       /** A tap on a Model of the Unit whose path is open is the path's. */
       tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
       blast: () => attack.blast() ?? ability.blast(),
+      ...coherencyOf(path, ability),
       ...abilityAsked(ability),
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
       sent: (staged: Staged, remove = false): Staged =>
-        isPathStaged(staged) ? path.withFollowers(staged, remove) : staged,
+        isPathStaged(staged) ? path.withFollowers(staged, remove) : ability.withFollowers(staged),
     },
+  };
+}
+
+/** Auto coherency, for whichever of a path or an ability has its Leading Model down. */
+function coherencyOf(
+  path: ReturnType<typeof createPathPick>,
+  ability: ReturnType<typeof createAbilityPick>,
+) {
+  return {
+    autoCoherency: () => path.autoCoherency() || ability.autoCoherency(),
+    cohering: () => path.committed() || ability.committed(),
   };
 }
 

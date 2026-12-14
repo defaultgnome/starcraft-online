@@ -1,9 +1,13 @@
 // An ability being aimed: what it is aimed at and paid with, and the Staged Action that makes.
+import { byId } from "../../data/ids";
+import type { HandPlaced } from "../../engine/engine";
 import type {
   AbilityId,
   AbilityOption,
   AbilityOwner,
   Discount,
+  GameView,
+  Move,
   Point,
   Target,
   TokenKind,
@@ -61,6 +65,8 @@ export interface Draft extends Opening {
   discounts: Discount[];
   option: number;
   path: DraftPath | null;
+  /** The Followers put down by hand, or by Auto coherency, round that path's end. */
+  placed: HandPlaced[];
 }
 
 export type Edit =
@@ -72,6 +78,7 @@ export type Edit =
   | { discount: Discount }
   | { option: number }
   | { path: DraftPath | null }
+  | { placed: HandPlaced[] }
   | { unit: number };
 
 /** What an ability is aimed at with what is named so far: its targets first, then its path. */
@@ -96,7 +103,31 @@ export function draftOf(opening: Opening): Draft {
     discounts: [],
     option: 0,
     path: null,
+    placed: [],
   };
+}
+
+/**
+ * The path as the board previews it, by the ability's own rule. The Unit that moves is a target in
+ * Reserves if one is named, else the one acting.
+ */
+export function moverOf(view: GameView, { unit, targets }: Draft): number | null {
+  const arriving = targets.flatMap((target) => {
+    if (!("unit" in target)) return [];
+    const named = byId(view.units, target.unit);
+    return named !== undefined && named.models.length === 0 ? [named.id] : [];
+  });
+  return arriving[0] ?? unit;
+}
+
+export function moveOf(view: GameView, draft: Draft): Move | null {
+  const { path, mode, ability } = draft;
+  const mover = moverOf(view, draft);
+  // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
+  if (path === null || mover === null || mode === "input") return null;
+  const rest = { waypoints: null, distance: null, charge_targets: [], ability };
+  const { leader, to } = path;
+  return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -141,7 +172,10 @@ export function edit(draft: Draft, change: Edit): Draft {
   // A path named anew (a tap, a drag) keeps the way the player turned the Unit.
   if ("path" in change) {
     const path = change.path === null ? null : { facing: draft.path?.facing, ...change.path };
-    return { ...draft, path };
+    // The hands are round an end: a new one, or a new Leading Model, starts over.
+    // ponytail: keep them as offsets (as path-stage does) if players mind.
+    const moved = path?.leader !== draft.path?.leader || !same(path?.to, draft.path?.to);
+    return { ...draft, path, placed: moved ? [] : draft.placed };
   }
   if ("pay" in change) {
     const kept = draft.payment.filter((card) => card !== change.pay);
