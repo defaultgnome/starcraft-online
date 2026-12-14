@@ -302,6 +302,8 @@ function createPicks(options: ActivationOptions) {
         path.committed() &&
         !path.owns(unit) &&
         modelAt(options.view().units, world, 0)?.unit !== unit,
+      /** A tap on the selected Unit backs out, unless the open path has a use for it. */
+      backsOut: (unit: number, world: Point) => !path.owns(unit) || path.onLeader(world),
       /** A tap on a Model of the Unit whose path is open is the path's. */
       tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
       aimed: ability.shown,

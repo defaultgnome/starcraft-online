@@ -159,6 +159,7 @@ function LiveScreen(props: LiveScreenProps) {
             view={props.held.view}
             content={props.content}
             names={names()}
+            selected={board.selected()}
           />
         </Show>
       }

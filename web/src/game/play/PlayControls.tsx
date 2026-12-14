@@ -21,12 +21,13 @@ interface Strip {
   view: GameView;
   content: ContentData;
   names: [string, string];
+  /** The Unit whose action ring is up: it has End activation. */
+  selected: number | null;
 }
 
 const pass = { kind: "pass" } as const;
 
 const sends: Record<string, string> = {
-  casualties: "Remove",
   charge_move: "Charge move",
   ability_input: "Answer",
   // Only once a reaction is staged: Decline is what the Pass sends.
@@ -111,7 +112,10 @@ function Pill(props: Strip & { decision: Decision }) {
 
 /** The pill's buttons, kept on one row so that the pill never takes more than two. */
 function Answers(props: Strip & { decision: Decision }) {
-  const label = () => passLabel(props.decision);
+  // With a Unit selected and no Action armed, End activation is its ring's; else it is this chip.
+  const inRing = () =>
+    "unit_turn" in props.decision && props.selected !== null && props.play.action() === null;
+  const label = () => (inRing() ? null : passLabel(props.decision));
   const send = () => sendLabel(props.decision, props.play.staged());
   return (
     <div
@@ -178,6 +182,8 @@ function Card(props: Strip & { decision: Decision }) {
               "w-max max-w-[min(52rem,calc(100%-2rem))]",
             ].join(" ")
           : "bottom-3 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
+        // Casualties are picked on the board; the list is there for keyboard users who tab to it.
+        "casualties" in props.decision && "[&:not(:focus-within)]:sr-only",
       ]}
     >
       <Show when={asksQuestion(props.decision)}>

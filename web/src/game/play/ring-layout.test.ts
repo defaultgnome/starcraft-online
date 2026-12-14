@@ -3,6 +3,7 @@ import { radiusPx } from "../board/draw-shapes";
 import { ring_gap_px } from "../board/draw-units";
 import { tap_slop_world } from "../board/hit";
 import {
+  badgeSpot,
   cardSpot,
   deployAnchor,
   dock_bottom_px,
@@ -10,6 +11,7 @@ import {
   petal_px,
   petalsOf,
   pill_clear_px,
+  shownAt,
   ringLayout,
   ringedModels,
 } from "./ring-layout";
@@ -140,7 +142,10 @@ describe("petalsOf", () => {
     sources: [],
     ending: true,
     info: true,
+    armed: null,
+    coherency: false,
   };
+  const move = { kind: "action", action: "move" } as const;
 
   it("splits Ability into a petal for each place one comes from", () => {
     const petals = petalsOf({
@@ -170,6 +175,60 @@ describe("petalsOf", () => {
     const picking = [entry("Stim"), entry("Cloak")];
     const petals = petalsOf({ ...base, actions: [...base.actions], acting: true, picking });
     expect(petals.map((petal) => petal.kind)).toEqual(["entry", "entry"]);
+  });
+
+  it("shows only the armed Action and info until it is done", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    expect(petalsOf({ ...from, armed: move })).toEqual([move, { kind: "info" }]);
+    expect(petalsOf({ ...from, armed: move, coherency: true })).toEqual([
+      move,
+      { kind: "coherency" },
+      { kind: "info" },
+    ]);
+  });
+
+  it("shows only the armed ability's source", () => {
+    const armed = { kind: "ability", source: "card" } as const;
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    const sources = ["unit" as const, "card" as const];
+    expect(petalsOf({ ...from, sources, armed })).toEqual([armed, { kind: "info" }]);
+  });
+});
+
+describe("shownAt", () => {
+  const move = { kind: "action", action: "move" } as const;
+  const numbered = [{ kind: "action", action: "hold" } as const, move, { kind: "info" } as const];
+  const shown = [move, { kind: "coherency" } as const, { kind: "info" } as const];
+
+  it("keeps the armed Action's and info's numbers while the others are hidden", () => {
+    expect(shownAt(shown, numbered, 1)).toBe(0);
+    expect(shownAt(shown, numbered, 2)).toBe(2);
+  });
+
+  it("does nothing on the number of a hidden petal, or past the last", () => {
+    expect(shownAt(shown, numbered, 0)).toBe(-1);
+    expect(shownAt(shown, numbered, 5)).toBe(-1);
+  });
+});
+
+describe("badgeSpot", () => {
+  const half = petal_px / 2;
+
+  it("sits just above the topmost Model, centred over the Unit", () => {
+    const models = [...at(480, 400), ...at(520, 440)];
+    const spot = badgeSpot(models, camera, size);
+    expect(spot?.x).toBeCloseTo(500);
+    expect((spot?.y ?? 0) + half).toBeLessThan(400 - radiusPx(camera, 10));
+  });
+
+  it("stays below the turn pill and inside the sides", () => {
+    expect(badgeSpot(at(500, 40), camera, size)?.y).toBe(pill_clear_px + half);
+    expect(badgeSpot(at(2, 400), camera, size)?.x).toBeGreaterThanOrEqual(half);
+  });
+
+  it("is nowhere for a Unit panned off the board, or with no Models", () => {
+    expect(badgeSpot(at(-50, 400), camera, size)).toBeNull();
+    expect(badgeSpot([], camera, size)).toBeNull();
   });
 });
 
