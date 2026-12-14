@@ -144,7 +144,11 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
 
 /** C5: what is staged when a decision becomes yours. It is never sent without Confirm. */
 export function defaultStaged(decision: Decision): Staged | null {
-  if ("choice" in decision) return { kind: "choose", option: decision.choice.option_default };
+  // A Colour is the player's own pick: none is pre-selected.
+  if ("choice" in decision) {
+    const { kind, option_default } = decision.choice;
+    return kind === "colour" ? null : { kind: "choose", option: option_default };
+  }
   if ("reaction_window" in decision) return { kind: "pass" };
   if ("casualties" in decision) {
     return { kind: "remove_casualties", models: decision.casualties.default };

@@ -77,7 +77,7 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
 
 describe("createPlay", () => {
   it("stages your Choice's default and sends it only on Confirm", () => {
-    const { play, sent, act, dispose } = setup(viewOf(choice("colour", 1)));
+    const { play, sent, act, dispose } = setup(viewOf(choice("first_player_marker", 1)));
     expect(play.staged()).toEqual({ kind: "choose", option: 1 });
     expect(sent).toEqual([]);
     act(play.confirm);
@@ -87,7 +87,7 @@ describe("createPlay", () => {
   });
 
   it("refuses a second Confirm while one is in flight", () => {
-    const { play, sent, dispose } = setup(viewOf(choice("colour")));
+    const { play, sent, dispose } = setup(viewOf(choice("first_player_marker")));
     play.confirm();
     play.confirm();
     flush();
@@ -97,7 +97,7 @@ describe("createPlay", () => {
   });
 
   it("keeps the pick and the flight when the same view is published again", () => {
-    const view = viewOf(choice("colour"));
+    const view = viewOf(choice("first_player_marker"));
     const sent: Command[] = [];
     const { play, publish, dispose } = createRoot((dispose) => {
       const [held, publish] = createSignal({ view });
@@ -143,7 +143,7 @@ describe("createPlay", () => {
   });
 
   it("clears pending on its own ack, and only its own", () => {
-    const { play, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, act, dispose } = setup(viewOf(choice("first_player_marker")));
     act(play.confirm);
     act(() => play.received([], 9));
     expect(play.pending()).toBe(true);
@@ -186,7 +186,7 @@ describe("createPlay", () => {
   });
 
   it("keeps the Staged Action while the same view is published again", () => {
-    const view = viewOf(choice("colour"));
+    const view = viewOf(choice("first_player_marker"));
     const { play, show, act, dispose } = setup(view);
     act(() => play.stage({ kind: "choose", option: 1 }));
     show(view);
@@ -199,14 +199,14 @@ describe("createPlay", () => {
     act(play.pass);
     expect(play.staged()).toEqual({ kind: "pass" });
     expect(sent).toEqual([]);
-    show(viewOf(choice("colour")));
+    show(viewOf(choice("first_player_marker")));
     act(play.pass);
     expect(play.staged()).toEqual({ kind: "choose", option: 0 });
     dispose();
   });
 
   it("steps back from a staged option to the default", () => {
-    const { play, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, act, dispose } = setup(viewOf(choice("first_player_marker")));
     act(() => play.stage({ kind: "choose", option: 1 }));
     act(play.back);
     expect(play.staged()).toEqual({ kind: "choose", option: 0 });
@@ -230,7 +230,7 @@ describe("createPlay", () => {
   });
 
   it("does nothing on back while a command is in flight", () => {
-    const { play, board, state, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, board, state, act, dispose } = setup(viewOf(choice("first_player_marker")));
     act(() => play.stage({ kind: "choose", option: 1 }));
     act(play.confirm);
     state.selected = 3;
@@ -241,7 +241,7 @@ describe("createPlay", () => {
   });
 
   it("stages an option on the first fire and sends it on the second", () => {
-    const { play, sent, act, dispose } = setup(viewOf(choice("colour", 0)));
+    const { play, sent, act, dispose } = setup(viewOf(choice("first_player_marker", 0)));
     act(() => play.fire(option(1)));
     expect(play.staged()).toEqual({ kind: "choose", option: 1 });
     expect(play.ready(option(1))).toBe(true);
@@ -259,7 +259,7 @@ describe("createPlay", () => {
   });
 
   it("sends a Choice's default on one fire of it", () => {
-    const { play, sent, act, dispose } = setup(viewOf(choice("colour", 1)));
+    const { play, sent, act, dispose } = setup(viewOf(choice("first_player_marker", 1)));
     act(() => play.fire(option(1)));
     expect(sent).toEqual([{ choose: { option: 1 } }]);
     dispose();
@@ -320,7 +320,7 @@ describe("createPlay", () => {
   });
 
   it("does nothing on a fire of the staged option while the game is not open", () => {
-    const { play, sent, state, act, dispose } = setup(viewOf(choice("colour", 0)));
+    const { play, sent, state, act, dispose } = setup(viewOf(choice("first_player_marker", 0)));
     state.open = false;
     act(() => play.fire(option(0)));
     expect(sent).toEqual([]);
@@ -328,14 +328,14 @@ describe("createPlay", () => {
   });
 
   it("fires nothing while a command is in flight, nor for a spectator or the opponent", () => {
-    const flying = setup(viewOf(choice("colour", 0)));
+    const flying = setup(viewOf(choice("first_player_marker", 0)));
     flying.act(() => flying.play.fire(option(0)));
     flying.act(() => flying.play.fire(option(1)));
     expect(flying.sent).toHaveLength(1);
     expect(flying.play.staged()).toEqual({ kind: "choose", option: 0 });
     flying.dispose();
     for (const seat of [null, 1]) {
-      const { play, sent, act, dispose } = setup(viewOf(choice("colour", 0)), seat);
+      const { play, sent, act, dispose } = setup(viewOf(choice("first_player_marker", 0)), seat);
       act(() => play.fire(option(0)));
       act(() => play.fire(option(0)));
       expect(sent).toEqual([]);
@@ -357,7 +357,7 @@ describe("createPlay", () => {
   });
 
   it("sends nothing while the game is not open", () => {
-    const { play, sent, state, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, sent, state, act, dispose } = setup(viewOf(choice("first_player_marker")));
     state.open = false;
     act(play.confirm);
     expect(sent).toEqual([]);
@@ -365,7 +365,7 @@ describe("createPlay", () => {
   });
 
   it("says so and keeps the Staged Action when nothing went", () => {
-    const { play, state, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, state, act, dispose } = setup(viewOf(choice("first_player_marker")));
     state.connected = false;
     act(play.confirm);
     expect(play.pending()).toBe(false);
@@ -375,7 +375,7 @@ describe("createPlay", () => {
   });
 
   it("clears pending when the room could not take the command at all", () => {
-    const { play, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, act, dispose } = setup(viewOf(choice("first_player_marker")));
     act(play.confirm);
     act(() => play.rejected(0, { room: "unavailable" }));
     expect(play.pending()).toBe(false);
@@ -383,7 +383,7 @@ describe("createPlay", () => {
   });
 
   it("keeps the command in flight when saving or playing on is refused", () => {
-    const { play, act, dispose } = setup(viewOf(choice("colour")));
+    const { play, act, dispose } = setup(viewOf(choice("first_player_marker")));
     act(play.confirm);
     act(() => play.rejected(0, { room: "offer_withdrawn" }));
     expect(play.pending()).toBe(true);

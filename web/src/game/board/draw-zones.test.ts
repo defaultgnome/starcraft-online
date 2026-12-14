@@ -22,19 +22,20 @@ const drawn: ZonesDrawn = {
 };
 
 /** What the zone was filled with and its Entry Edge stroked with. */
-function painted(mode: "placed" | "drafted") {
+function painted(mode: "placed" | "drafted", scene = drawn) {
   const fills: unknown[] = [];
   const strokes: unknown[] = [];
   const state = { fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1, shadowBlur: 0 };
   const ctx = Object.assign(state, {
-    fillRect: () => fills.push([state.fillStyle, state.globalAlpha]),
+    rect: () => {},
+    fill: () => fills.push([state.fillStyle, state.globalAlpha]),
     stroke: () => strokes.push([state.strokeStyle, state.lineWidth, state.shadowBlur]),
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},
     setLineDash: () => {},
   }) as unknown as CanvasRenderingContext2D;
-  drawZones(ctx, camera, palette, drawn, mode);
+  drawZones(ctx, camera, palette, scene, mode);
   return { fills, strokes, shadow_left: ctx.shadowBlur };
 }
 
@@ -49,4 +50,12 @@ test("a drafted Deployment Card glows, in the saturated seat colour", () => {
     strokes: [["red-fill", 6, 18]],
     shadow_left: 0,
   });
+});
+
+test("overlapping zones of one tint are filled as one layer", () => {
+  const [zone] = drawn.zones;
+  if (zone === undefined) throw new Error("no zone");
+  const { fills, strokes } = painted("placed", { zones: [zone, zone], markers: [] });
+  expect(fills).toEqual([["red-edge", 0.12]]);
+  expect(strokes).toHaveLength(2);
 });
