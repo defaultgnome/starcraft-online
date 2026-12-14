@@ -7,6 +7,7 @@ export const ICONS = {
   play: `<path d="${hexagon}"/><path d="M10 8.5l5 3.5-5 3.5z" fill="currentColor"/>`,
   lists: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   ranks: '<path d="M5 20V12M12 20V5M19 20v-6"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
   history: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/>',
   settings:
