@@ -385,7 +385,7 @@ describe("createPlay", () => {
   it("keeps the command in flight when saving or playing on is refused", () => {
     const { play, act, dispose } = setup(viewOf(choice("colour")));
     act(play.confirm);
-    act(() => play.rejected(0, { room: "offer_withdrawn" }));
+    act(() => play.rejected(0, { room: "not_allowed" }));
     expect(play.pending()).toBe(true);
     dispose();
   });

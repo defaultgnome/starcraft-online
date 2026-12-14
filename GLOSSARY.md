@@ -680,7 +680,7 @@ A hash of a player's view sent with events so the browser can detect a desync.
 _Avoid_: checksum
 
 **Seed**:
-The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed, unless more dice may be rolled from it (a resumed or resumable chain, or a loss on time that may be played on). A resumed game goes on with its parent's seed.
+The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed, except for games resumed before saving was removed and the games they were resumed from, which share dice.
 _Avoid_: random state
 
 **Position (units)**:
@@ -712,7 +712,7 @@ _Avoid_: version, sequence number
 
 **Server message kinds**:
 `view` (catch-up), `events`, `room`, `reject`, `presence` (not sent yet), and the notice
-`refused`. Client kinds: `subscribe`, `command`, `play_on`, `save`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
+`refused`. Client kinds: `subscribe`, `command`, `review_ok`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
 _Avoid_: packet types
 
 **Client id**:
@@ -723,17 +723,13 @@ _Avoid_: request id
 Each player's chess clock, owned by the room; a player whose Clock runs out loses.
 _Avoid_: timer
 
-**Play on**:
-Both players agree to continue untimed after a loss on time; the result stays.
-_Avoid_: overtime, resume (that is a saved game)
-
 **Score review**:
 Between Rounds, both players see the scoring; the game goes on when both press OK or after 30 s.
 No Clock runs.
-_Avoid_: pause (that is the clock pause at a server stop, or Save)
+_Avoid_: pause (that is the clock pause at a server stop)
 
 **Room entry**:
-A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, score review OK or end, clock pause or resume.
+A command log row the room writes itself, with no user: flag, score review OK or end, clock pause or resume. Logs from before #86 also hold play-on, save and save withdrawal, which do nothing.
 Zig: `RoomEntry`.
 _Avoid_: system command
 
@@ -772,17 +768,12 @@ _Avoid_: intent, draft (the Draft is card selection)
 The rulebook's Mission and Deployment selection between players.
 _Avoid_: vote
 
-**Save and resume**:
-Saving marks a game saved; resuming starts a child game (always unranked) with the same
-Rules Version.
-_Avoid_: pause, load
-
 **Ladder**:
 The ranking of players by their Ranked record; the Leaderboard page shows it.
 _Avoid_: standings, league
 
 **Ranked / Casual**:
-Ranked games count for rating and achievements; resumed games are always Casual.
+Ranked games count for rating and achievements.
 _Avoid_: competitive
 
 **Replay**:

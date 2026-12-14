@@ -181,7 +181,6 @@ export interface Table {
   status: TableStatus;
   invite_code: string | null;
   created_at_s: number;
-  resumed: TableResume | null;
 }
 
 export interface TableCreate {
@@ -290,7 +289,7 @@ export interface HistoryEntry {
   opponent: HistorySide;
 }
 
-export type GameStatus = "setup" | "live" | "saved" | "finished" | "abandoned";
+export type GameStatus = "setup" | "live" | "finished" | "abandoned";
 
 export interface GameExportPlayer {
   user_id: number;
@@ -329,13 +328,6 @@ export interface TableSettings {
 }
 
 export type TableStatus = "waiting" | "ready" | "started";
-
-export interface TableResume {
-  game_id: number;
-  host_side: number;
-  opponent_id: number;
-  factions: Faction[];
-}
 
 export interface LobbyMessageSnapshot {
   tables: Table[];

@@ -136,7 +136,7 @@ test "a refusal goes to the sender alone, at seq 0" {
     try expectEqual(@as(usize, 1), table.records[0].sent.items.len);
 }
 
-test "a clock that runs out is announced; both play on; a finished room leaves memory" {
+test "a clock that runs out is announced; a finished room leaves memory" {
     var table: Table = undefined;
     try table.init(1);
     defer table.deinit();
@@ -145,10 +145,6 @@ test "a clock that runs out is announced; both play on; a finished room leaves m
     channel.tick(&table.server, arena, 160_000);
     const flagged = try table.records[2].last();
     try expectEqual(.time, flagged.message.room.room.result.?.reason);
-    for (0..2) |index| {
-        try channel.agree(&table.server, arena, table.socket(index), 1, .play_on, 161_000);
-    }
-    try expect((try table.records[2].last()).message.room.room.untimed);
     // Watched, however long it idles.
     channel.tick(&table.server, arena, 100_000_000);
     try expect(table.server.rooms.locate(1) != null);
@@ -239,26 +235,6 @@ test "unwatched untimed games make way when every room is taken" {
     try expect(rooms.locate(RoomHost.rooms_max + 1) != null);
 }
 
-test "a saved room the store has closed is dropped; one still saved stays" {
-    var table: Table = undefined;
-    try table.init(null);
-    defer table.deinit();
-    const arena = table.game.arena.allocator();
-    try table.subscribeAll();
-    const save: channel.Agreement = .{ .save = .{ .action = .propose, .offer = 0 } };
-    try channel.agree(&table.server, arena, table.socket(0), 1, save, 101_000);
-    // Somebody else's account going leaves it be.
-    try channel.deleteAccount(&table.server, arena, 99, 101);
-    try expect(table.server.rooms.locate(1) != null);
-    try channel.deleteAccount(&table.server, arena, 1, 102);
-    try expectEqual(null, table.server.rooms.locate(1));
-    for (&table.records) |*record| try expect(record.closed);
-    try table.server.rooms.ensure(&table.server.sockets, 1, 103);
-    const status = table.server.rooms.locate(1).?.status(103_000);
-    try expect(status.closed);
-    try expect(!status.saved);
-}
-
 test "a live room is dropped when its account is deleted" {
     var table: Table = undefined;
     try table.init(null);
@@ -330,7 +306,7 @@ test "a logged room entry that cannot be announced drops the room" {
     try table.server.rooms.ensure(&table.server.sockets, 1, 161);
     const socket = table.socket(0);
     const failing = std.testing.failing_allocator;
-    try channel.agree(&table.server, failing, socket, 1, .play_on, 161_000);
+    try channel.reviewOk(&table.server, failing, socket, 1, 161_000);
     try expectEqual(null, table.server.rooms.locate(1));
 }
 
