@@ -268,8 +268,11 @@ export function petalsOf(from: {
   armed: Petal | null;
   /** Auto coherency can run now. */
   coherency: boolean;
+  /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
+  placing?: boolean;
 }): Petal[] {
   if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
+  if (from.placing) return [];
   const petals: Petal[] = [];
   if (from.armed !== null) {
     petals.push(from.armed);
