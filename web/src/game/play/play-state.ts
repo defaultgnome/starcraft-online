@@ -44,6 +44,8 @@ export interface PlayOptions {
   content: () => ContentData;
   /** Feed live, and no result. */
   open: () => boolean;
+  /** The game has ended: nothing is yours, as for a spectator, and what was staged goes. */
+  over?: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
   board: BoardModel;
@@ -71,7 +73,8 @@ export type FireTarget =
 
 export type Play = ReturnType<typeof createPlay>;
 
-export function createPlay(options: PlayOptions) {
+export function createPlay(given: PlayOptions) {
+  const options = seatedUntilOver(given);
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
@@ -120,7 +123,6 @@ export function createPlay(options: PlayOptions) {
     pending: sender.pending,
     confirm: confirmation.confirm,
   });
-
   const controls = createAbilityControls({ yours, activation, confirmable, sender, confirmation });
   return {
     decision,
@@ -144,6 +146,12 @@ export function createPlay(options: PlayOptions) {
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
   };
+}
+
+function seatedUntilOver(options: PlayOptions): PlayOptions {
+  // A memo: a `room` message that changes nothing must not restage.
+  const over = createMemo(() => options.over?.() ?? false);
+  return { ...options, over, seat: () => (over() ? null : options.seat()) };
 }
 
 type YoursAnd = (test: (top: Decision) => boolean) => () => boolean;
@@ -641,6 +649,11 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
       const top = topDecision(options.view());
       if (top !== null && "casualties" in top) restage(top);
     },
+    { defer: true },
+  );
+  createEffect(
+    () => options.over?.(),
+    () => restage(topDecision(options.view())),
     { defer: true },
   );
   return { restage, opening: (top: Decision | null) => openingStaged(options, top) };

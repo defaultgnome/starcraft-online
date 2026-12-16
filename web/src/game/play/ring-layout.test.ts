@@ -188,6 +188,13 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("shows no petals while the armed Deploy waits for its spot", () => {
+    const armed = { kind: "action", action: "deploy" } as const;
+    const from = { ...base, actions: ["deploy" as const], acting: true, picking: null, armed };
+    expect(petalsOf({ ...from, placing: true })).toEqual([]);
+    expect(petalsOf(from)).toEqual([armed, { kind: "info" }]);
+  });
+
   it("shows only the armed ability's source", () => {
     const armed = { kind: "ability", source: "card" } as const;
     const from = { ...base, actions: [...base.actions], acting: true, picking: null };

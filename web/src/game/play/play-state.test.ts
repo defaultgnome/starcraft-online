@@ -27,6 +27,7 @@ const pass = { kind: "pass" } as const;
 interface Wired {
   engine?: Engine;
   open?: () => boolean;
+  over?: () => boolean;
 }
 
 function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
@@ -58,6 +59,7 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
       engine: () => wired.engine ?? null,
       content: () => content,
       open: wired.open ?? (() => state.open),
+      over: wired.over,
       send: (command) => (state.connected ? sent.push(command) : null),
       board: board as unknown as BoardModel,
     });
@@ -354,6 +356,19 @@ describe("createPlay", () => {
       expect(sent).toEqual([]);
       dispose();
     }
+  });
+
+  it("drops a half-made pick when the game ends", () => {
+    const [over, setOver] = createSignal(false);
+    const view = viewOf(choice("colour", 1));
+    const { play, act, dispose } = setup(view, 0, { over });
+    act(() => play.fire(option(0)));
+    act(() => setOver(true));
+    expect(play.yours()).toBe(false);
+    expect(play.staged()).toBeNull();
+    act(() => play.fire(option(0)));
+    expect(play.staged()).toBeNull();
+    dispose();
   });
 
   it("sends nothing while the game is not open", () => {
