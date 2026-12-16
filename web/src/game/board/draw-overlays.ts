@@ -176,12 +176,21 @@ export function drawDeployPick(
     // The same Speed from anywhere along each line the Leading Model starts on.
     ctx.save();
     clipOut(ctx, camera, zones);
-    ctx.lineWidth = 2;
-    ctx.setLineDash(dash_px);
+    // One path, one fill: overlapping capsules are shaded once.
+    // ponytail: shades legal centres; the move preview grows its shading by the Base
+    // (grownShading). Grow by the Base if players read the gap as wrong.
+    ctx.beginPath();
     for (const { a, b } of reach.lines) {
-      capsulePath(ctx, camera, a, b, reach.distance);
-      ctx.stroke();
+      capsuleRing(a, b, reach.distance).forEach((point, index) => {
+        const { x, y } = toScreen(camera, point);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
     }
+    ctx.globalAlpha = shading_alpha;
+    ctx.fillStyle = palette.reach;
+    ctx.fill();
     ctx.restore();
   }
   if (spot === null) return;
@@ -209,14 +218,8 @@ function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonl
   }
 }
 
-/** The outline of the points within `radius` of the segment a-b, as a closed polygon. */
-function capsulePath(
-  ctx: CanvasRenderingContext2D,
-  camera: Viewport,
-  a: Point,
-  b: Point,
-  radius: number,
-): void {
+/** The outline of the points within `radius` of the segment a-b. */
+function capsuleRing(a: Point, b: Point, radius: number): Point[] {
   const steps = 12;
   const heading = Math.atan2(b.y - a.y, b.x - a.x);
   const ring: Point[] = [];
@@ -230,9 +233,7 @@ function capsulePath(
       ring.push({ x: end.x + radius * Math.cos(angle), y: end.y + radius * Math.sin(angle) });
     }
   }
-  const first = ring[0];
-  if (first !== undefined) ring.push(first);
-  linePath(ctx, camera, ring);
+  return ring;
 }
 
 /** Rings every Model of the Units an Action may name. */

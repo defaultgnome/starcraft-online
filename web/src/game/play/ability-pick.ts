@@ -24,6 +24,7 @@ import { judgedEnd } from "../board/board-queries";
 import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { nearestEdge } from "./ability-aim";
+import { deployArea } from "./entry-pick";
 import {
   type Aim,
   aimed,
@@ -102,6 +103,20 @@ function reachOf(options: AbilityPickOptions, draft: Draft): Reach | null {
 function arrivingAt(view: GameView, draft: Draft) {
   const unit = draft.indicator == null ? null : moverOf(view, draft);
   return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
+}
+
+/** Where the Unit arriving at its Faction Indicator may be set, for the board to shade. */
+function arrivalArea(options: AbilityPickOptions, draft: Draft): DeployPick | null {
+  const arriving = arrivingAt(options.view(), draft);
+  if (arriving === null) return null;
+  const via = { faction_indicator: { token: arriving.token } };
+  // The area does not depend on the spot: any one tells it.
+  const to = draft.path?.to ?? { x: 0, y: 0 };
+  const facing = draft.path?.facing ?? null;
+  const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
+  if (found === undefined || !("ok" in found)) return null;
+  // No Entry Edge at an indicator, and `arrivalGhosts` draws the ghost.
+  return { ...deployArea(found.ok), edges: [], ghost: null };
 }
 
 /** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
@@ -207,7 +222,7 @@ function createEditing(
     options.board.setReach(down === null ? reachOf(options, next) : null);
     options.board.setPlaced(next.placed);
     options.board.setFollowerAim(down && followerAim(options.view(), down, next.placed));
-    showEdges(edgePick(options, next));
+    showEdges(edgePick(options, next) ?? arrivalArea(options, next));
     options.stage(stagedOf(next));
   };
   const change = (part: Edit, dragging = false) => {
