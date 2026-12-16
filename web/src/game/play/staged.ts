@@ -34,6 +34,8 @@ interface StagedAttack {
   target: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  /** The targeting Reactions said no to; not sent. */
+  declined?: AbilityId[];
   /** Blast Template weapons: the Model of the target the template is centred on. */
   target_model: number | null;
   /** Where the template was slid to on that Model's base; null: centred. */

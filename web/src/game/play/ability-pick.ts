@@ -1,10 +1,12 @@
 // An ability being picked: which one, then what it is aimed at, by chips and taps on the board.
+import { rejectionMessage } from "../room-status";
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type {
   AbilityId,
   AbilityOption,
+  AbilityOwner,
   Base,
   BlastCover,
   DecisionAbilityInput,
@@ -22,6 +24,7 @@ import { judgedEnd } from "../board/board-queries";
 import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { nearestEdge } from "./ability-aim";
+import { deployArea } from "./entry-pick";
 import {
   type Aim,
   aimed,
@@ -66,6 +69,9 @@ const emerge_tokens: Readonly<Partial<Record<AbilityId, TokenKind>>> = {
   psionic_transfer: "shade",
 };
 
+/** The abilities whose path is where a new Unit is summoned, not where the acting Unit goes. */
+const summon_abilities: ReadonlySet<AbilityId> = new Set(["holo_decoy"]);
+
 export interface AbilityPickOptions {
   view: () => GameView;
   seat: () => number | null;
@@ -102,20 +108,53 @@ function arrivingAt(view: GameView, draft: Draft) {
   return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
 }
 
-/** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
-function snapped(options: AbilityPickOptions, draft: Draft): Draft {
-  const arriving = arrivingAt(options.view(), draft);
-  if (arriving !== null && draft.path !== null) {
+type ArrivalCheck = ReturnType<Engine["checkDeploy"]>;
+const arrival_checks = new WeakMap<AbilityPickOptions, { asked: unknown[]; found: ArrivalCheck }>();
+
+/**
+ * The engine's check of the Unit arriving at its Faction Indicator, going to `to`; null where none
+ * arrives. The last answer is kept: a pointer move asks for the same spot several times.
+ */
+function arrivalCheck(options: AbilityPickOptions, draft: Draft, to: Point) {
+  const view = options.view();
+  const arriving = arrivingAt(view, draft);
+  const engine = options.engine();
+  if (arriving === null || engine === null) return null;
+  const facing = draft.path?.facing ?? null;
+  const asked = [engine, view, arriving.unit, arriving.token, to.x, to.y, facing];
+  let last = arrival_checks.get(options);
+  if (last === undefined || !asked.every((part, index) => part === last?.asked[index])) {
     const via = { faction_indicator: { token: arriving.token } };
-    const { to, facing = null } = draft.path;
-    const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
-    if (found === undefined || !("ok" in found)) return draft;
-    return { ...draft, path: { ...draft.path, to: found.ok.to } };
+    last = { asked, found: engine.checkDeploy(view, arriving.unit, to, via, facing) };
+    arrival_checks.set(options, last);
+  }
+  return "ok" in last.found ? last.found.ok : null;
+}
+
+/** Where the Unit arriving at its Faction Indicator may be set, for the board to shade. */
+function arrivalArea(options: AbilityPickOptions, draft: Draft): DeployPick | null {
+  // The area does not depend on the spot: any one tells it.
+  const check = arrivalCheck(options, draft, draft.path?.to ?? { x: 0, y: 0 });
+  // No Entry Edge at an indicator, and `arrivalGhosts` draws the ghost.
+  return check && { ...deployArea(check), edges: [], ghost: null };
+}
+
+/** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
+function arrivalRefusal(options: AbilityPickOptions, draft: Draft): string | null {
+  if (draft.path === null || !arrivalCheck(options, draft, draft.path.to)?.in_zone) return null;
+  return rejectionMessage({ engine: "in_zone_of_influence" });
+}
+
+/** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
+function snapped(options: AbilityPickOptions, draft: Draft, held: boolean): Draft {
+  if (draft.path !== null && arrivingAt(options.view(), draft) !== null) {
+    const check = arrivalCheck(options, draft, draft.path.to);
+    return check === null ? draft : { ...draft, path: { ...draft.path, to: check.to } };
   }
   const move = moveOf(options.view(), draft);
   // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
   if (move === null || draft.path === null || standsStill(options.view(), move)) return draft;
-  const { to } = judgedEnd(options.engine(), options.view(), move);
+  const { to } = judgedEnd(options.engine(), options.view(), move, held);
   return { ...draft, path: { ...draft.path, to } };
 }
 
@@ -158,10 +197,13 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   const free = edgesOf(options);
   const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
   const shown = chosen.length > 0 ? chosen : free;
-  return { edges: shown.map(({ line }) => line), reach: null, ghost: null };
+  return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
 }
 
-/** The edges are the Deploy picker's too: only what an ability drew is taken off again. */
+/**
+ * The Deploy overlay (table edges, or an arrival's ground) is the Deploy picker's too: only what
+ * an ability drew is taken off again.
+ */
 function createEdgeOverlay(board: BoardModel) {
   let drawn = false;
   return (pick: DeployPick | null) => {
@@ -184,8 +226,8 @@ function createEditing(
     showEdges: (pick: DeployPick | null) => void;
   },
 ) {
-  const put = (asked: Draft) => {
-    const next = snapped(options, asked);
+  const put = (asked: Draft, dragging = false) => {
+    const next = snapped(options, asked, dragging);
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
@@ -194,15 +236,15 @@ function createEditing(
     options.board.setReach(down === null ? reachOf(options, next) : null);
     options.board.setPlaced(next.placed);
     options.board.setFollowerAim(down && followerAim(options.view(), down, next.placed));
-    showEdges(edgePick(options, next));
+    showEdges(edgePick(options, next) ?? arrivalArea(options, next));
     options.stage(stagedOf(next));
   };
-  const change = (part: Edit) => {
+  const change = (part: Edit, dragging = false) => {
     const now = draft();
     if (now === null) return;
     // A point a token ability sets starts as it lies already, or square.
     const faced = "target" in part ? { ...part, facing: startFacing(options, now) } : part;
-    put(edit(now, faced));
+    put(edit(now, faced), dragging);
     if (!("pay" in part || "discount" in part)) return;
     const next = draft();
     // Taken out again: nothing was added.
@@ -234,6 +276,10 @@ export function createAbilityPick(options: AbilityPickOptions) {
     ...payments(options, { draft, shownDraft, change }),
     ...followers(options, draft, change),
     open,
+    refusal() {
+      const now = shownDraft();
+      return now === null ? null : arrivalRefusal(options, now);
+    },
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
     drop() {
       held.set(null);
@@ -514,7 +560,8 @@ function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
   if (arrivingAt(options.view(), draft) !== null) {
     const arriving = leaderOf(options, draft);
     if (path === null || arriving === null) return [];
-    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0 }];
+    const bad = arrivalRefusal(options, draft) !== null;
+    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0, ...(bad && { bad }) }];
   }
   const kind = emerge_tokens[ability];
   if (mode !== "input" || kind === undefined) return [];
@@ -570,7 +617,7 @@ function spotted(options: AbilityPickOptions, draft: Draft, world: Point): Edit 
 function boardPicks(
   options: AbilityPickOptions,
   draft: () => Draft | null,
-  change: (part: Edit) => void,
+  change: (part: Edit, dragging?: boolean) => void,
 ) {
   // With the Leading Model down, a tap is for the Followers, whatever it lands on.
   const placeNext = (now: Draft, world: Point) => {
@@ -578,6 +625,13 @@ function boardPicks(
     if (down === null) return false;
     change(tapDown(options, { move: down, placed: now.placed }, world));
     return true;
+  };
+  // A Follower goes back to the engine; a Leading Model held in terrain snaps out, as on release.
+  const cancelDrag = (now: Draft, down: ReturnType<typeof downMove>, model: number) => {
+    if (down !== null && model !== down.leader) {
+      return change({ placed: now.placed.filter((other) => other.model !== model) });
+    }
+    if (now.path !== null) change({ path: now.path });
   };
   return {
     tap(unit: number, world: Point): boolean {
@@ -624,15 +678,17 @@ function boardPicks(
     },
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       const now = draft();
-      if (now?.aim !== "path" || now.unit !== unit || phase === "cancel") return;
+      if (now?.aim !== "path" || now.unit !== unit) return;
       const down = downMove(options, now);
+      if (phase === "cancel") return cancelDrag(now, down, leading_model);
+      const held = phase === "move";
       // Any other Model dragged is a Follower being set.
       if (down !== null && leading_model !== down.leader) {
         const aim = { move: down, placed: now.placed, model: leading_model };
-        change({ placed: putFollower(options, aim, to) });
+        change({ placed: putFollower(options, aim, to, held) });
         return;
       }
-      change({ path: { leader: leading_model, to } });
+      change({ path: { leader: leading_model, to } }, held);
     },
   };
 }
@@ -665,6 +721,9 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
     const to = onMap(view, world);
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
+    // A one-Model Unit has no Leading Model to name, and a summon's spots reach under its Base.
+    const alone = byId(view.units, unit)?.models.length === 1;
+    if (alone && summon_abilities.has(draft.ability)) return { path: { leader: 0, to } };
     const { path } = draft;
     const down = path !== null && !standsStill(view, { unit, leader: path.leader, to: path.to });
     // Not down, it is only named: its end is where it stands.
@@ -730,6 +789,7 @@ export function reactionRow(
   staged: Staged | null,
   open: (opening: Opening) => void,
   decline: () => void,
+  skip: (owner: AbilityOwner, ability: AbilityId) => boolean = () => false,
 ): Menu {
   const view = options.view();
   const found = options.engine()?.eligibleReactions(view, player, trigger);
@@ -738,7 +798,8 @@ export function reactionRow(
     return { rows: [[declined]], note: found?.failure ?? null };
   }
   const deployed = ownDeployed(view.units, player);
-  const entries = found.ok.map((listed) => {
+  const open_to = found.ok.filter(({ owner, ability }) => !skip(owner, ability));
+  const entries = open_to.map((listed) => {
     const { owner, ability, named } = listed;
     const text = textOf(options.content(), view, player, owner, ability);
     const from = ownerName(options.content(), view, player, owner);

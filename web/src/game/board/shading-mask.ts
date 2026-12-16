@@ -48,6 +48,7 @@ export function grownShading(shading: Shading, base: Base, facing: number): Shad
     columns: wide,
     rows: tall,
     cells: grown.join(""),
+    base: shading.base,
   };
 }
 

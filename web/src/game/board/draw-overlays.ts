@@ -1,6 +1,15 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import { byId } from "../../data/ids";
-import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
+import type {
+  Base,
+  BlastCover,
+  GameView,
+  Model,
+  Point,
+  Shading,
+  Unit,
+  Zone,
+} from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
@@ -61,10 +70,10 @@ export function drawPreview(
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
   if (leader !== undefined) {
-    ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
+    const base = preview.summoned ?? leader.base;
+    ghost(ctx, camera, move.to, base, move.facing ?? leader.facing, colour);
   }
-  // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
-  const refused = preview.manual.length === 0 ? preview.placed : [];
+  const refused = refusedOf(unit, preview);
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
@@ -94,6 +103,18 @@ export function drawPreview(
   }
 }
 
+/**
+ * Hand-placed Models the engine has not taken yet, drawn red. A Model still where it stood was
+ * not put there by hand.
+ */
+export function refusedOf(unit: Unit, { manual, placed }: MovePreview): MovePreview["placed"] {
+  if (manual.length > 0) return [];
+  return placed.filter(({ model, at }) => {
+    const stood = unit.models[model]?.position;
+    return stood !== undefined && (stood.x !== at.x || stood.y !== at.y);
+  });
+}
+
 /** The Base of what is pushed aside, where the player would set it. */
 export function drawSpot(
   ctx: CanvasRenderingContext2D,
@@ -101,7 +122,7 @@ export function drawSpot(
   palette: BoardPalette,
   spot: Spot,
 ): void {
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, spot.bad ? palette.bad : palette.ok);
 }
 
 /** The staged move's distance, below and right of the ghost, between the ring's petals. */
@@ -153,7 +174,8 @@ export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
-  { edges, reach, ghost: spot }: DeployPick,
+  view: GameView,
+  { edges, reach, zones, ghost: spot }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;
@@ -163,13 +185,25 @@ export function drawDeployPick(
   }
   if (reach !== null) {
     // The same Speed from anywhere along each line the Leading Model starts on.
-    ctx.lineWidth = 2;
-    ctx.setLineDash(dash_px);
+    ctx.save();
+    clipOut(ctx, camera, zones);
+    clipToGround(ctx, camera, view, reach.inset);
+    // One path, one fill: overlapping capsules are shaded once.
+    // ponytail: shades legal centres; the move preview grows its shading by the Base
+    // (grownShading). Grow by the Base if players read the gap as wrong.
+    ctx.beginPath();
     for (const { a, b } of reach.lines) {
-      capsulePath(ctx, camera, a, b, reach.distance);
-      ctx.stroke();
+      capsuleRing(a, b, reach.distance).forEach((point, index) => {
+        const { x, y } = toScreen(camera, point);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
     }
-    ctx.setLineDash([]);
+    ctx.globalAlpha = shading_alpha;
+    ctx.fillStyle = palette.reach;
+    ctx.fill();
+    ctx.restore();
   }
   if (spot === null) return;
   const colour = spot.ok ? palette.ok : palette.bad;
@@ -182,14 +216,51 @@ export function drawDeployPick(
   ghost(ctx, camera, spot.at, spot.base, spot.facing, colour);
 }
 
-/** The outline of the points within `radius` of the segment a-b, as a closed polygon. */
-function capsulePath(
+/** Keeps what is drawn next out of each of `zones`. */
+function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonly Zone[]): void {
+  // One clip per zone: they intersect, where one even-odd path would reopen an overlap.
+  const far_px = 1e6;
+  for (const { box } of zones) {
+    const min = toScreen(camera, box.min);
+    const max = toScreen(camera, box.max);
+    ctx.beginPath();
+    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
+    ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+    ctx.clip("evenodd");
+  }
+}
+
+/** Keeps what is drawn next on the battlefield, `inset` from its edge, and out of its walls. */
+// ponytail: walls by their footprint, not grown by the Base, and an IMPASSABLE platform stays
+// shaded (telling one needs the engine's `isImpassable`). The engine still refuses both.
+function clipToGround(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
-  a: Point,
-  b: Point,
-  radius: number,
+  { map, removed_terrain }: GameView,
+  inset: number,
 ): void {
+  const min = toScreen(camera, { x: inset, y: inset });
+  const max = toScreen(camera, { x: map.width - inset, y: map.height - inset });
+  ctx.beginPath();
+  ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+  ctx.clip();
+  const far_px = 1e6;
+  for (const [index, { kind, size, footprint }] of map.terrain.entries()) {
+    if (kind !== "wall" || size < 2 || removed_terrain?.includes(index)) continue;
+    ctx.beginPath();
+    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
+    footprint.forEach((point, corner) => {
+      const { x, y } = toScreen(camera, point);
+      if (corner === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.clip("evenodd");
+  }
+}
+
+/** The outline of the points within `radius` of the segment a-b. */
+function capsuleRing(a: Point, b: Point, radius: number): Point[] {
   const steps = 12;
   const heading = Math.atan2(b.y - a.y, b.x - a.x);
   const ring: Point[] = [];
@@ -203,9 +274,7 @@ function capsulePath(
       ring.push({ x: end.x + radius * Math.cos(angle), y: end.y + radius * Math.sin(angle) });
     }
   }
-  const first = ring[0];
-  if (first !== undefined) ring.push(first);
-  linePath(ctx, camera, ring);
+  return ring;
 }
 
 /** Rings every Model of the Units an Action may name. */

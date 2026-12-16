@@ -112,7 +112,7 @@ const engine = {
     return { ok: { cells: targets.length < takes ? "#" : "." } };
   },
   // Every Deploy at an indicator is drawn up to the same spot.
-  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
+  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 }, edges: [], starts: [], zones: [] } }),
   legalActions: () => ({ ok: [] }),
   // A one-target ability: once it is named, no other may follow it.
   abilityTargets: (_: GameView, { targets }: { targets: unknown[] }) => ({
@@ -370,6 +370,19 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("summons where tapped, on the acting Unit's Base too (#89)", () => {
+    const decoy = { owner: { unit: 1 }, ability: "holo_decoy", ...only, ...aims(null, true) };
+    const made = setup(activation(), [], false, [{ ...decoy, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("holo_decoy");
+    made.act(() => made.play.tap(1, { x: 135, y: 100 }));
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: { x: 135, y: 100 } }),
+    );
+    made.dispose();
+  });
+
   describe("placing the rest of a Unit by hand after it moved", () => {
     // The first shaded cell nearest a tap; Auto coherency's spot; what the engine accepts.
     const cells = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
@@ -492,6 +505,41 @@ describe("aiming an ability", () => {
       made.dispose();
     });
 
+    it("holds a Model dragged into terrain there, and snaps it out on release (#89)", () => {
+      const inside = { x: 600, y: 600 };
+      const engine = {
+        ...placing,
+        checkMove: () => ({ ok: { problem: "end_illegal" } }),
+        previewMove: (_: GameView, move: { to: { x: number } }) => ({
+          ok: {
+            check: { problem: null },
+            spots: [],
+            followers_check: null,
+            snapped: move.to.x === inside.x ? { x: 300, y: 500 } : null,
+          },
+        }),
+      } as unknown as Engine;
+      const made = moved(undefined, engine);
+      const drag = (phase: "move" | "end" | "cancel", leading_model: number) =>
+        made.act(() => made.play.drag({ phase, unit: 1, leading_model, to: inside }));
+      drag("move", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: inside }]);
+      drag("cancel", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      drag("move", 1);
+      drag("end", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      drag("move", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: inside } });
+      drag("cancel", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      drag("move", 0);
+      drag("end", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
     it("drops the hand placements when the Leading Model moves", () => {
       const made = moved();
       made.act(() => made.play.tap(null, { x: 420, y: 420 }));
@@ -524,7 +572,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.chooseAction("ability", "card"));
     made.choose("comsat_station (Khalai)");
     const lines = free.map(({ line }) => line);
-    const shown = (edges: unknown[]) => ({ edges, reach: null, ghost: null });
+    const shown = (edges: unknown[]) => ({ edges, reach: null, zones: [], ghost: null });
     expect(made.board.setDeployPick).toHaveBeenLastCalledWith(shown(lines));
     made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.act(() => made.play.tap(null, { x: 100, y: 700 }));
@@ -608,6 +656,60 @@ describe("aiming an ability", () => {
     expect(made.board.setGhosts).toHaveBeenLastCalledWith([
       expect.objectContaining({ at: { x: 940, y: 900 } }),
     ]);
+    made.dispose();
+  });
+
+  it("shades where the Unit may arrive at the Faction Indicator (#89)", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const at = { x: 1000, y: 900 };
+    const starts = [{ a: at, b: at }];
+    const ok = { to: at, placed: true, range: 300, reach: 0, starts, edges: [], zones: [] };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { ...ok, radius: 50 } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    expect(made.board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [],
+      reach: { lines: starts, distance: 300, inset: 50 },
+      zones: [],
+      ghost: null,
+    });
+    check.mockRestore();
+    made.dispose();
+  });
+
+  it("shows an arrival at a Faction Indicator in the enemy's Zone of Influence as refused", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const to = { x: 940, y: 900 };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { to, in_zone: true, edges: [], starts: [], zones: [] } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    made.act(() => made.play.tap(null, to));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      expect.objectContaining({ at: to, bad: true }),
+    ]);
+    expect(made.play.preview()).toMatchObject({
+      lines: ["That is inside an enemy Zone of Influence."],
+      ready: false,
+    });
+    check.mockRestore();
     made.dispose();
   });
 

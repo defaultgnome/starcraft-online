@@ -24,6 +24,7 @@ import { createActivation, isPathStaged } from "./activation";
 import { casualtiesStaged, casualtyMenu, casualtyTapped } from "./casualties";
 import { nearestModel } from "./attack-pick";
 import { createChargeMemory, type Declared } from "./charge-memory";
+import { createDeclinedMemory, type Declined } from "./declined-reactions";
 import { asksAction, deciderOf, passLabel, topDecision } from "./decision";
 import type { Menu, MenuEntry } from "./menu";
 import type { Preview } from "./path-pick";
@@ -43,6 +44,8 @@ export interface PlayOptions {
   content: () => ContentData;
   /** Feed live, and no result. */
   open: () => boolean;
+  /** The game has ended: nothing is yours, as for a spectator, and what was staged goes. */
+  over?: () => boolean;
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
   board: BoardModel;
@@ -70,7 +73,8 @@ export type FireTarget =
 
 export type Play = ReturnType<typeof createPlay>;
 
-export function createPlay(options: PlayOptions) {
+export function createPlay(given: PlayOptions) {
+  const options = seatedUntilOver(given);
   const decision = createMemo(() => topDecision(options.view()));
   const yours = () => isYours(decision(), options.seat());
   const { staged, setStaged, warning, setWarning, stage, leave } = createStaging(yours);
@@ -86,7 +90,8 @@ export function createPlay(options: PlayOptions) {
     covered: () => controls.covered(),
   });
   const casualty = createBoardMarks(options, { decision, yours, staged, stage, activation });
-  const sender = createSender(options, memory.declare, (remove) => {
+  const reactions = createDeclinedMemory();
+  const sender = createSender(reactions.remembering(options, staged), memory.declare, (remove) => {
     const top = decision();
     const picked = staged();
     if (top === null || picked === null || !yours()) return null;
@@ -101,11 +106,10 @@ export function createPlay(options: PlayOptions) {
   const asked = { staged, warning, preview, confirmable, sender, setWarning };
   const confirmation = createConfirmation(options, { ...asked, activation });
   const pass = createPass(decision, () => warning() === null, activation, stage);
-  const menu = createMemo(() =>
-    yours() ? menuOf(options, decision(), { activation, staged: staged(), pass, casualty }) : null,
-  );
+  const asking = { activation, staged, pass, casualty, declined: reactions.declined };
+  const menu = createMenu(options, decision, yours, asking);
   // After `createRestaging`, whose effect lands the Command in flight.
-  createAutoEnd(options, decision, yours, sender);
+  createAutos(options, decision, yours, sender, reactions.declined);
   const firing = createFiring({
     decision,
     yours,
@@ -119,7 +123,6 @@ export function createPlay(options: PlayOptions) {
     pending: sender.pending,
     confirm: confirmation.confirm,
   });
-
   const controls = createAbilityControls({ yours, activation, confirmable, sender, confirmation });
   return {
     decision,
@@ -143,6 +146,12 @@ export function createPlay(options: PlayOptions) {
     received: receiverOf(memory, sender),
     rejected: sender.rejected,
   };
+}
+
+function seatedUntilOver(options: PlayOptions): PlayOptions {
+  // A memo: a `room` message that changes nothing must not restage.
+  const over = createMemo(() => options.over?.() ?? false);
+  return { ...options, over, seat: () => (over() ? null : options.seat()) };
 }
 
 type YoursAnd = (test: (top: Decision) => boolean) => () => boolean;
@@ -504,11 +513,23 @@ function createPass(
   };
 }
 
+function createMenu(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  asking: Omit<Asking, "staged"> & { staged: () => Staged | null },
+) {
+  return createMemo(() =>
+    yours() ? menuOf(options, decision(), { ...asking, staged: asking.staged() }) : null,
+  );
+}
+
 interface Asking {
   activation: Activation;
   staged: Staged | null;
   pass: () => void;
   casualty: (model: number) => void;
+  declined: Declined;
 }
 
 /** Shows the hovered or staged draft option's Deployment Card on the board; returns the hover. */
@@ -547,7 +568,9 @@ function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Men
   }
   if (!("reaction_window" in top)) return activation.menu();
   const window = top.reaction_window;
-  const offered = reactionRow(options, window, staged, activation.openAbility, pass);
+  const offered = reactionRow(options, window, staged, activation.openAbility, pass, (...of) =>
+    asking.declined(top, ...of),
+  );
   const aimed = activation.menu();
   if (aimed === null) return offered;
   return { rows: [...offered.rows, ...aimed.rows], note: aimed.note };
@@ -628,6 +651,11 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     },
     { defer: true },
   );
+  createEffect(
+    () => options.over?.(),
+    () => restage(topDecision(options.view())),
+    { defer: true },
+  );
   return { restage, opening: (top: Decision | null) => openingStaged(options, top) };
 }
 
@@ -705,6 +733,50 @@ function createAutoEnd(
   );
 }
 
+/** What answers itself: a spent Unit Turn, and a Reaction Window already answered. */
+function createAutos(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  sender: Sender,
+  declined: Declined,
+) {
+  createAutoEnd(options, decision, yours, sender);
+  createAutoDecline(options, decision, yours, sender, declined);
+}
+
+/** A Reaction Window with nothing in it but Reactions already said no to declines itself. */
+function createAutoDecline(
+  options: PlayOptions,
+  decision: () => Decision | null,
+  yours: () => boolean,
+  sender: Sender,
+  declined: Declined,
+) {
+  const spent = createMemo((): GameView | null => {
+    const top = decision();
+    const engine = options.engine();
+    if (top === null || !("reaction_window" in top) || engine === null) return null;
+    if (!yours() || !options.open()) return null;
+    const view = options.view();
+    const { player, trigger } = top.reaction_window;
+    const found = engine.eligibleReactions(view, player, trigger);
+    if ("failure" in found || found.ok.length === 0) return null;
+    return found.ok.every(({ owner, ability }) => declined(top, owner, ability)) ? view : null;
+  });
+  // Once per view, so that a refused one is not sent again. `pending` is tracked: the attack
+  // that opened the window is still in flight as its view lands.
+  let answered: GameView | null = null;
+  createEffect(
+    () => ({ view: spent(), waiting: sender.pending() }),
+    ({ view, waiting }) => {
+      if (view === null || waiting || view === answered) return;
+      answered = view;
+      sender.post({ decline_reaction: {} });
+    },
+  );
+}
+
 type Activation = ReturnType<typeof createActivation>;
 type Sender = ReturnType<typeof createSender>;
 
@@ -717,6 +789,8 @@ function previewOf(
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
   if (staged !== null && "path" in staged && staged.path !== null) {
+    const refusal = activation.abilityRefusal();
+    if (refusal !== null) return { lines: [...lines, refusal], ready: false, lost: [], bad: true };
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }

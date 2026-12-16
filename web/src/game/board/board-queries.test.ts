@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
 import { judgedEnd, measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { grownShading } from "./shading-mask";
 import { unitAt } from "./test-units";
 
 const view = {
@@ -172,4 +173,28 @@ test("a failure carries the engine's words", () => {
   expect(sight).toEqual({ kind: "failed", message: "No." });
   const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
+});
+
+test.each(["end_illegal", "too_far", "no_way"])(
+  "a snapped answer says why the asked end is refused: %s (#89)",
+  (problem) => {
+    const answer = { check: legal, spots, followers_check: null, snapped: { x: 7, y: 8 } };
+    const engine = {
+      previewMove: () => ({ ok: answer }),
+      checkMove: () => ({ ok: { problem, path: [], length: 9 } }),
+    } as unknown as Engine;
+    expect(previewOf(engine, view, move)).toMatchObject({
+      kind: "ok",
+      value: { check: { problem, length: 9 }, held: true, followers: [], lost: [] },
+    });
+  },
+);
+
+test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
+  const found = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
+  const base = { circle: { radius: 160 } };
+  const engine = { moveReach: () => ({ ok: { ...found, base } }) } as unknown as Engine;
+  const reach = { unit: 1, leader: 0, distance: null, facing: null, close_ranks: false };
+  const answer = shadingOf(engine, view, { ...reach, ability: "holo_decoy" });
+  expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
 });

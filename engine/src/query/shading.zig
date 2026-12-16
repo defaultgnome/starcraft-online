@@ -15,6 +15,7 @@ const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
 const followers_action = @import("../actions/followers.zig");
@@ -70,6 +71,8 @@ pub const Shading = struct {
     /// Row by row, one character a cell: '#' the Model may end its move with its centre there,
     /// '.' it may not.
     cells: []const u8,
+    /// The Base the cells are centres of, where it is not the Unit's own (SUMMON).
+    base: ?geometry.Base = null,
 };
 
 /// For Move, Run, Disengage and an ability's path.
@@ -139,6 +142,31 @@ fn abilityReach(
                 if (try movement.placeable(reader, leader, move, path.way)) cell.* = '#';
             }
             return grid.shading();
+        },
+        .summon => {
+            const ends = try summon_query.legalEnds(reader.arena, leader);
+            const span = summon_query.spanOf(leader);
+            var low = leader.unit.models[0].position;
+            var high = low;
+            for (leader.unit.models) |one| {
+                low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
+                high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
+            }
+            const map = leader.obstacles.board.battlefield;
+            const grid = try Grid.init(reader.arena, map, low, high, span);
+            // Base contact is a ring far thinner than a cell: a cell is open when a legal end
+            // rounds to it, and the snap finds the end itself.
+            for (ends) |end| {
+                const column = @divFloor(end.x - grid.x.first + cell_step / 2, cell_step);
+                const row = @divFloor(end.y - grid.y.first + cell_step / 2, cell_step);
+                if (column < 0 or column >= grid.x.count) continue;
+                if (row < 0 or row >= grid.y.count) continue;
+                const across: usize = @intCast(column);
+                grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
+            }
+            var shaded = grid.shading();
+            shaded.base = summon_query.baseOf(reader, ability);
+            return shaded;
         },
         // `abilityPath` refuses the rest.
         .ordinary, .no_path, .unchecked => unreachable,
