@@ -174,11 +174,17 @@ test("a failure carries the engine's words", () => {
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
 });
 
-test("a move to an end the engine would snap is drawn as an illegal end (#89)", () => {
-  const snapped = { x: 7, y: 8 };
-  const { engine } = previewing({ check: legal, spots, followers_check: null, snapped });
-  expect(previewOf(engine, view, move)).toMatchObject({
-    kind: "ok",
-    value: { check: { problem: "end_illegal", path: [] }, followers: [], lost: [] },
-  });
-});
+test.each(["end_illegal", "too_far", "no_way"])(
+  "a snapped answer says why the asked end is refused: %s (#89)",
+  (problem) => {
+    const answer = { check: legal, spots, followers_check: null, snapped: { x: 7, y: 8 } };
+    const engine = {
+      previewMove: () => ({ ok: answer }),
+      checkMove: () => ({ ok: { problem, path: [], length: 9 } }),
+    } as unknown as Engine;
+    expect(previewOf(engine, view, move)).toMatchObject({
+      kind: "ok",
+      value: { check: { problem, length: 9 }, held: true, followers: [], lost: [] },
+    });
+  },
+);

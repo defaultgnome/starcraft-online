@@ -492,6 +492,38 @@ describe("aiming an ability", () => {
       made.dispose();
     });
 
+    it("holds a Model dragged into terrain there, and snaps it out on release (#89)", () => {
+      const inside = { x: 600, y: 600 };
+      const engine = {
+        ...placing,
+        checkMove: () => ({ ok: { problem: "end_illegal" } }),
+        previewMove: (_: GameView, move: { to: { x: number } }) => ({
+          ok: {
+            check: { problem: null },
+            spots: [],
+            followers_check: null,
+            snapped: move.to.x === inside.x ? { x: 300, y: 500 } : null,
+          },
+        }),
+      } as unknown as Engine;
+      const made = moved(undefined, engine);
+      const drag = (phase: "move" | "end" | "cancel", leading_model: number) =>
+        made.act(() => made.play.drag({ phase, unit: 1, leading_model, to: inside }));
+      drag("move", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: inside }]);
+      drag("end", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      drag("move", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: inside } });
+      drag("cancel", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      drag("move", 0);
+      drag("end", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
     it("drops the hand placements when the Leading Model moves", () => {
       const made = moved();
       made.act(() => made.play.tap(null, { x: 420, y: 420 }));

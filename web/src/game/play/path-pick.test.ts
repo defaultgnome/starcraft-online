@@ -4,6 +4,7 @@ import type { Engine } from "../../engine/engine";
 import type { GameView } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
+import { previewOf } from "./path-answer";
 import { createPathPick } from "./path-pick";
 
 const unit = unitAt(5, [
@@ -91,4 +92,16 @@ test("a drag into terrain stays under the pointer, and snaps out on release (#89
   expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: to }]);
   path.drag({ phase: "end", unit: 5, leading_model: 1, to });
   expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 350, y: 350 } }]);
+});
+
+test("a blind Charge is not ready while its end is held in terrain (#89)", () => {
+  const to = { x: 400, y: 400 };
+  const staged = { kind: "charge_move", unit: 5, leader: 0, to } as const;
+  const answered = (held: boolean) => {
+    const check = { problem: "end_illegal", path: [], length: 0 };
+    const value = { move: staged, check, held, lost: [], hand_problem: null, reach: null };
+    return { preview: () => ({ kind: "ok", value }) } as unknown as BoardModel;
+  };
+  expect(previewOf(staged, answered(true), true).ready).toBe(false);
+  expect(previewOf(staged, answered(false), true).ready).toBe(true);
 });

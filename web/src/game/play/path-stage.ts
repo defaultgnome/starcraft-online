@@ -77,7 +77,7 @@ export function createPathStage(options: PathPickOptions) {
   const showReach = reachShown(options.board);
   const stageEnd = (asked: Point, { mode = formation(), commit = false, held = false } = {}) => {
     if (pick === null) return;
-    const found = endOf(options, pick, asked, held);
+    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked), held);
     const to = found.to;
     const placed = layout(options.view(), pick, to, mode);
     // A Close Ranks' Followers are the engine's to place: every tap re-aims the Leading Model.
@@ -145,17 +145,6 @@ function reachFor({ kind, unit, leader, distance, facing, chosen }: PathPick): R
   const any = chosen ? leader : null;
   const close_ranks = kind === "close_ranks";
   return { unit, leader: any, distance: shown, facing, ability: null, close_ranks };
-}
-
-// Where the end is staged. While `held` under a drag, one that may not be ended on (terrain) stays
-// under the pointer to be drawn red; it snaps on release (#89).
-function endOf(options: PathPickOptions, pick: PathPick, asked: Point, held: boolean) {
-  const move = moveOf(pick, asked);
-  const found = judgedEnd(options.engine(), options.view(), move);
-  if (!held || (found.to.x === asked.x && found.to.y === asked.y)) return found;
-  const check = options.engine()?.checkMove(options.view(), move);
-  const illegal = check !== undefined && "ok" in check && check.ok.problem === "end_illegal";
-  return illegal ? { to: asked, legal: false } : found;
 }
 
 // The board is asked for a reach only when it changes: the engine shades it anew each time.

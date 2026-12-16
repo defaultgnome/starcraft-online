@@ -103,7 +103,7 @@ function arrivingAt(view: GameView, draft: Draft) {
 }
 
 /** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
-function snapped(options: AbilityPickOptions, draft: Draft): Draft {
+function snapped(options: AbilityPickOptions, draft: Draft, held: boolean): Draft {
   const arriving = arrivingAt(options.view(), draft);
   if (arriving !== null && draft.path !== null) {
     const via = { faction_indicator: { token: arriving.token } };
@@ -115,7 +115,7 @@ function snapped(options: AbilityPickOptions, draft: Draft): Draft {
   const move = moveOf(options.view(), draft);
   // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
   if (move === null || draft.path === null || standsStill(options.view(), move)) return draft;
-  const { to } = judgedEnd(options.engine(), options.view(), move);
+  const { to } = judgedEnd(options.engine(), options.view(), move, held);
   return { ...draft, path: { ...draft.path, to } };
 }
 
@@ -184,8 +184,8 @@ function createEditing(
     showEdges: (pick: DeployPick | null) => void;
   },
 ) {
-  const put = (asked: Draft) => {
-    const next = snapped(options, asked);
+  const put = (asked: Draft, dragging = false) => {
+    const next = snapped(options, asked, dragging);
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
@@ -197,12 +197,12 @@ function createEditing(
     showEdges(edgePick(options, next));
     options.stage(stagedOf(next));
   };
-  const change = (part: Edit) => {
+  const change = (part: Edit, dragging = false) => {
     const now = draft();
     if (now === null) return;
     // A point a token ability sets starts as it lies already, or square.
     const faced = "target" in part ? { ...part, facing: startFacing(options, now) } : part;
-    put(edit(now, faced));
+    put(edit(now, faced), dragging);
     if (!("pay" in part || "discount" in part)) return;
     const next = draft();
     // Taken out again: nothing was added.
@@ -570,7 +570,7 @@ function spotted(options: AbilityPickOptions, draft: Draft, world: Point): Edit 
 function boardPicks(
   options: AbilityPickOptions,
   draft: () => Draft | null,
-  change: (part: Edit) => void,
+  change: (part: Edit, dragging?: boolean) => void,
 ) {
   // With the Leading Model down, a tap is for the Followers, whatever it lands on.
   const placeNext = (now: Draft, world: Point) => {
@@ -624,15 +624,18 @@ function boardPicks(
     },
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       const now = draft();
-      if (now?.aim !== "path" || now.unit !== unit || phase === "cancel") return;
+      if (now?.aim !== "path" || now.unit !== unit) return;
+      // An end held in terrain snaps out, as on release.
+      if (phase === "cancel") return void (now.path && change({ path: now.path }));
+      const held = phase === "move";
       const down = downMove(options, now);
       // Any other Model dragged is a Follower being set.
       if (down !== null && leading_model !== down.leader) {
         const aim = { move: down, placed: now.placed, model: leading_model };
-        change({ placed: putFollower(options, aim, to) });
+        change({ placed: putFollower(options, aim, to, held) });
         return;
       }
-      change({ path: { leader: leading_model, to } });
+      change({ path: { leader: leading_model, to } }, held);
     },
   };
 }

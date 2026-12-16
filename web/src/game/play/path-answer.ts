@@ -75,7 +75,7 @@ export function previewOf(staged: PathPreviewed, board: BoardModel, blind: boole
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
   if (answer.kind === "waiting") return { ...not_ready, lines: [] };
-  const { move, check, lost, hand_problem, reach } = answer.value;
+  const { move, check, held, lost, hand_problem, reach } = answer.value;
   // An answer about an earlier drag frame says nothing of this one.
   if (!sameEnd(move, staged)) return { ...not_ready, lines: [] };
   if (check.problem === "disengage_fails") {
@@ -86,7 +86,12 @@ export function previewOf(staged: PathPreviewed, board: BoardModel, blind: boole
   const of = reach === null ? "" : ` / ${inchLabel(reach)}`;
   const lines = [`${label} ${inchLabel(check.length)}${of}`];
   if (check.problem !== null) {
-    return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [], bad: true };
+    return {
+      lines: [...lines, problem_words[check.problem]],
+      ready: blind && !held,
+      lost: [],
+      bad: true,
+    };
   }
   if (staged.kind !== "charge_move") return followersPreview(lines, lost, hand_problem);
   if (hand_problem !== null) {

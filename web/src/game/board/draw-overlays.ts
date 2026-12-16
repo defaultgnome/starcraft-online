@@ -63,8 +63,7 @@ export function drawPreview(
   if (leader !== undefined) {
     ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
   }
-  // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
-  const refused = preview.manual.length === 0 ? preview.placed : [];
+  const refused = refusedOf(unit, preview);
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
@@ -92,6 +91,18 @@ export function drawPreview(
     if (model !== undefined)
       cross(ctx, camera, { ...model, position: at ?? model.position }, palette.bad);
   }
+}
+
+/**
+ * Hand-placed Models the engine has not taken yet, drawn red. A Model still where it stood was
+ * not put there by hand.
+ */
+export function refusedOf(unit: Unit, { manual, placed }: MovePreview): MovePreview["placed"] {
+  if (manual.length > 0) return [];
+  return placed.filter(({ model, at }) => {
+    const stood = unit.models[model]?.position;
+    return stood !== undefined && (stood.x !== at.x || stood.y !== at.y);
+  });
 }
 
 /** The Base of what is pushed aside, where the player would set it. */
