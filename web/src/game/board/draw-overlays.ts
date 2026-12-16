@@ -112,7 +112,7 @@ export function drawSpot(
   palette: BoardPalette,
   spot: Spot,
 ): void {
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, spot.bad ? palette.bad : palette.ok);
 }
 
 /** The staged move's distance, below and right of the ghost, between the ring's petals. */
@@ -198,12 +198,12 @@ export function drawDeployPick(
 /** Keeps what is drawn next out of each of `zones`. */
 function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonly Zone[]): void {
   // One clip per zone: they intersect, where one even-odd path would reopen an overlap.
-  const far = 1e6;
+  const far_px = 1e6;
   for (const { box } of zones) {
     const min = toScreen(camera, box.min);
     const max = toScreen(camera, box.max);
     ctx.beginPath();
-    ctx.rect(-far, -far, 2 * far, 2 * far);
+    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
     ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
     ctx.clip("evenodd");
   }

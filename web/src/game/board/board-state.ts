@@ -86,6 +86,8 @@ export interface Spot {
   at: Point;
   base: Base;
   facing: number;
+  /** It may not be set there. */
+  bad?: boolean;
 }
 
 /** The Models of a Unit losing some: those that may be picked next, and those picked. */
@@ -106,7 +108,7 @@ export interface DeployPick {
   edges: Segment[];
   /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
   reach: { lines: Segment[]; distance: number } | null;
-  /** The enemy's Zones of Influence: no part of the reach inside them is drawn. */
+  /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
   zones: Zone[];
   ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }

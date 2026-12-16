@@ -2,9 +2,10 @@
 import { createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { DeployCheck, DeployVia, DeployWay, GameView, Point } from "../../gen/engine";
+import type { DeployCheck, DeployVia, DeployWay, GameView, Point, Zone } from "../../gen/engine";
 import type { BoardModel, DeployPick } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
+import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
 import { createHeld, type Menu } from "./menu";
 import type { Preview } from "./path-pick";
@@ -170,7 +171,8 @@ function deployLookups(options: EntryPickOptions) {
     const sent = { via, to: spot, placed: false };
     const none: DeployPick = { edges: [], reach: null, zones: [], ghost: null };
     if (found.kind !== "ok") return { pick: none, sent };
-    const { edges, starts, reach, range, from, within, placed, zones, in_zone } = found.check;
+    const { edges, starts, reach, range, from, within, placed, in_zone, radius } = found.check;
+    const zones = found.check.zones.map((zone) => grown(zone, radius));
     // A Model set down has no way in: its ghost draws no line.
     const start = placed ? found.check.to : from;
     const ghost =
@@ -196,8 +198,19 @@ function deployPreview(checked: Checked): Preview {
   if (checked.kind === "failed") return { lines: [checked.message], ready: false, lost: [] };
   const preview = reachPreview(checked.check);
   if (!checked.check.in_zone) return preview;
-  const lines = [...preview.lines, "That is inside the enemy's Zone of Influence."];
+  const lines = [...preview.lines, rejectionMessage({ engine: "in_zone_of_influence" })];
   return { ...preview, lines, ready: false };
+}
+
+/** `zone` grown by a Base's `radius`: where that Base's centre would put it in the zone. */
+// ponytail: square corners and the Base's longest reach; an oval side-on may stand a bit closer.
+function grown({ box: { min, max } }: Zone, radius: number): Zone {
+  return {
+    box: {
+      min: { x: min.x - radius, y: min.y - radius },
+      max: { x: max.x + radius, y: max.y + radius },
+    },
+  };
 }
 
 function reachPreview(check: DeployCheck): Preview {

@@ -724,12 +724,17 @@ describe("Deploy", () => {
     act(() => play.select(4));
     act(() => play.tap(null, to));
     expect(play.preview()).toEqual({
-      lines: ['Deploy 4.00"', "That is inside the enemy's Zone of Influence."],
+      lines: ['Deploy 4.00"', "That is inside an enemy Zone of Influence."],
       ready: false,
       lost: [],
     });
     const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: false };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, zones, ghost });
+    // The outline keeps a Base's radius clear of the zone.
+    const kept = [{ box: { min: { x: -63, y: -63 }, max: { x: 1263, y: 663 } } }];
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      ...{ edges: [edge], reach, ghost },
+      zones: kept,
+    });
     act(play.confirm);
     expect(sent).toEqual([]);
     dispose();

@@ -646,6 +646,33 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("shows an arrival at a Faction Indicator in the enemy's Zone of Influence as refused", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const to = { x: 940, y: 900 };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { to, in_zone: true } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    made.act(() => made.play.tap(null, to));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      expect.objectContaining({ at: to, bad: true }),
+    ]);
+    expect(made.play.preview()).toMatchObject({
+      lines: ["That is inside an enemy Zone of Influence."],
+      ready: false,
+    });
+    check.mockRestore();
+    made.dispose();
+  });
+
   it("drags the Leading Model only while aiming a move, then draws and names it", () => {
     const own = { id: 1 } as unknown as Unit;
     expect(aimed().play.draggable(own)).toBe(false);

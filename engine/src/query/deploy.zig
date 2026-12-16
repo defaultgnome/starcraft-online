@@ -168,6 +168,7 @@ pub fn checkDeployOf(
     // An ability's answer, not a `deploy` command: `arrival` has no way of its own for it.
     if (via == .faction_indicator) {
         indicatorCheck(view, unit, via.faction_indicator.token, facing, &check);
+        try zoneCheck(reader.arena, view, unit, facing, &check);
         return check;
     }
     var place: ?i32 = null;
@@ -192,9 +193,7 @@ fn zoneCheck(
 ) Allocator.Error!void {
     check.zones = try movement.enemyZones(arena, view, unit.owner) orelse return;
     const base = arrival.baseAt(view, unit.id, check.to, facing);
-    for (check.zones) |zone| {
-        if (geometry.measure.withinZone(zone, base)) check.in_zone = true;
-    }
+    check.in_zone = geometry.movement_rules.withinAnyZone(check.zones, base);
 }
 
 fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
