@@ -229,6 +229,8 @@ export interface DeployCheck {
   length: number;
   reach: number;
   within: boolean;
+  zones: Zone[];
+  in_zone: boolean;
   edges: Segment[];
   starts: Segment[];
   radius: number;
@@ -1020,6 +1022,10 @@ export type DeployVia =
   | { entry_unit: DeployViaFromUnit }
   | { faction_indicator: DeployViaIndicator };
 
+export interface Zone {
+  box: Box;
+}
+
 export interface Segment {
   a: Point;
   b: Point;
@@ -1262,6 +1268,11 @@ export interface DeployViaEnabled {
 
 export interface DeployViaIndicator {
   token: number;
+}
+
+export interface Box {
+  min: Point;
+  max: Point;
 }
 
 export interface TriggerAttack {

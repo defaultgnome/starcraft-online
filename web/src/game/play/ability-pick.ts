@@ -159,7 +159,7 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   const free = edgesOf(options);
   const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
   const shown = chosen.length > 0 ? chosen : free;
-  return { edges: shown.map(({ line }) => line), reach: null, ghost: null };
+  return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
 }
 
 /** The edges are the Deploy picker's too: only what an ability drew is taken off again. */

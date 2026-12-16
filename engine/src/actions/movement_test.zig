@@ -231,6 +231,21 @@ test "a Deploy may not end in the enemy's Zone of Influence" {
     try expectRefused(&game, .in_zone_of_influence, result);
 }
 
+test "checkDeploy says when the spot is in the enemy's Zone of Influence" {
+    var game: Game = undefined;
+    try game.init(.one_bridge_too_close);
+    defer game.deinit();
+    const marines = try game.reserve(0, .marine, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const inside = try query.checkDeploy(arena, view, marines, at(2650, 300), .entry_edge, null);
+    try std.testing.expect(inside.within);
+    try std.testing.expect(inside.in_zone);
+    try std.testing.expect(inside.zones.len > 0);
+    const clear = try query.checkDeploy(arena, view, marines, at(4500, 300), .entry_edge, null);
+    try std.testing.expect(!clear.in_zone);
+}
+
 test "a Deploy needs Available Supply, except in the final Round" {
     var game: Game = undefined;
     try game.init(.acropolis);

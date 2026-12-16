@@ -559,7 +559,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.chooseAction("ability", "card"));
     made.choose("comsat_station (Khalai)");
     const lines = free.map(({ line }) => line);
-    const shown = (edges: unknown[]) => ({ edges, reach: null, ghost: null });
+    const shown = (edges: unknown[]) => ({ edges, reach: null, zones: [], ghost: null });
     expect(made.board.setDeployPick).toHaveBeenLastCalledWith(shown(lines));
     made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.act(() => made.play.tap(null, { x: 100, y: 700 }));

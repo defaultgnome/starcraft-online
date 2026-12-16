@@ -17,6 +17,7 @@ import type {
   Segment,
   Shading,
   Unit,
+  Zone,
 } from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
@@ -105,6 +106,8 @@ export interface DeployPick {
   edges: Segment[];
   /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
   reach: { lines: Segment[]; distance: number } | null;
+  /** The enemy's Zones of Influence: no part of the reach inside them is drawn. */
+  zones: Zone[];
   ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 

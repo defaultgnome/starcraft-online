@@ -71,8 +71,8 @@ export function createEntryPick(options: EntryPickOptions) {
   };
 
   return {
-    preview: ({ unit, to, via }: Extract<Staged, { kind: "deploy" }>): Preview =>
-      deployPreview(checkOf(unit, to, via ?? own_edge)),
+    preview: ({ unit, to, via, facing }: Extract<Staged, { kind: "deploy" }>): Preview =>
+      deployPreview(checkOf(unit, to, via ?? own_edge, facing)),
     menu: (): Menu | null => ways.menu(choose),
     start(unit: number) {
       picked = unit;
@@ -149,10 +149,10 @@ function deployLookups(options: EntryPickOptions) {
     const profile = options.content().units.find((other) => other.id === id);
     return profile === undefined ? null : baseOfProfile(profile);
   };
-  const checkOf = (unit: number, to: Point, via: DeployVia): Checked => {
+  const checkOf = (unit: number, to: Point, via: DeployVia, facing = 0): Checked => {
     const engine = options.engine();
     if (engine === null) return { kind: "failed", message: "The rules are not loaded yet." };
-    const answer = engine.checkDeploy(options.view(), unit, to, via);
+    const answer = engine.checkDeploy(options.view(), unit, to, via, facing);
     return "failure" in answer
       ? { kind: "failed", message: answer.failure }
       : { kind: "ok", check: answer.ok };
@@ -165,22 +165,22 @@ function deployLookups(options: EntryPickOptions) {
   const pickOf = (unit: number, to: Point | null, facing: number, via: DeployVia) => {
     // The edges and the reach do not depend on the spot: any one tells them.
     const spot = to ?? { x: 0, y: 0 };
-    const found = checkOf(unit, spot, via);
+    const found = checkOf(unit, spot, via, facing);
     const base = baseOf(unit);
     const sent = { via, to: spot, placed: false };
-    const none: DeployPick = { edges: [], reach: null, ghost: null };
+    const none: DeployPick = { edges: [], reach: null, zones: [], ghost: null };
     if (found.kind !== "ok") return { pick: none, sent };
-    const { edges, starts, reach, range, from, within, placed } = found.check;
+    const { edges, starts, reach, range, from, within, placed, zones, in_zone } = found.check;
     // A Model set down has no way in: its ghost draws no line.
     const start = placed ? found.check.to : from;
     const ghost =
       to === null || start === null || base === null
         ? null
-        : { at: found.check.to, from: start, base, facing, ok: within };
+        : { at: found.check.to, from: start, base, facing, ok: within && !in_zone };
     // A Model set down is drawn its PLACE's range; one moved in, its Speed.
     const distance = placed ? range : reach;
     const lines = distance > 0 && starts.length > 0 ? { lines: starts, distance } : null;
-    const pick: DeployPick = { edges, reach: lines, ghost };
+    const pick: DeployPick = { edges, reach: lines, zones, ghost };
     return { pick, sent: { via: found.check.via, to: found.check.to, placed } };
   };
   return { baseOf, checkOf, pickOf };
@@ -188,12 +188,20 @@ function deployLookups(options: EntryPickOptions) {
 
 /**
  * What the engine measured for the Deploy: the best start and the length from it, or for a Unit
- * set down, its range. Walls and Zones of Influence are left to Confirm. A Deploy never removes
- * Models for Coherency: the engine refuses it instead (rules 8.5.5), so it has no warning.
+ * set down, its range, and whether it ends in an enemy Zone of Influence. Walls are left to
+ * Confirm. A Deploy never removes Models for Coherency: the engine refuses it instead (rules
+ * 8.5.5), so it has no warning.
  */
 function deployPreview(checked: Checked): Preview {
   if (checked.kind === "failed") return { lines: [checked.message], ready: false, lost: [] };
-  const { from, length, reach, within, placed } = checked.check;
+  const preview = reachPreview(checked.check);
+  if (!checked.check.in_zone) return preview;
+  const lines = [...preview.lines, "That is inside the enemy's Zone of Influence."];
+  return { ...preview, lines, ready: false };
+}
+
+function reachPreview(check: DeployCheck): Preview {
+  const { from, length, reach, within, placed } = check;
   if (placed) {
     const far =
       reach > 0 ? `Not within ${inchLabel(reach)} of where it may be set.` : "It cannot go there.";

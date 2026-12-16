@@ -18,6 +18,7 @@ const Reader = reader_file.Reader;
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
+const movement = @import("../actions/movement.zig");
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
 const Point = geometry.Point;
@@ -55,8 +56,12 @@ pub const DeployCheck = struct {
     length: u32,
     /// The Unit's Speed in Reserves, in 1/100 inch; 0 when it cannot move. Whatever the spot.
     reach: u32,
-    /// The spot is in reach, or in range. Walls and Zones of Influence are left to Confirm.
+    /// The spot is in reach, or in range. Walls are left to Confirm.
     within: bool,
+    /// The enemy's Zones of Influence, where no Deploy ends. Whatever the spot.
+    zones: []const geometry.measure.Zone = &.{},
+    /// The Leading Model's Base at `to` is in one of `zones`.
+    in_zone: bool = false,
     /// The edges the way comes over, as stretches of the battlefield's edge. Whatever the spot.
     edges: []const geometry.Segment,
     /// Where the Leading Model's centre may start, one line per edge (`measure.startLine`).
@@ -174,7 +179,22 @@ pub fn checkDeployOf(
     if (place) |distance| {
         try placedCheck(reader, unit, distance, &check);
     } else try movedCheck(reader, unit, &check);
+    try zoneCheck(reader.arena, view, unit, facing, &check);
     return check;
+}
+
+fn zoneCheck(
+    arena: Allocator,
+    view: *const GameView,
+    unit: *const Unit,
+    facing: ?geometry.Facing,
+    check: *DeployCheck,
+) Allocator.Error!void {
+    check.zones = try movement.enemyZones(arena, view, unit.owner) orelse return;
+    const base = arrival.baseAt(view, unit.id, check.to, facing);
+    for (check.zones) |zone| {
+        if (geometry.measure.withinZone(zone, base)) check.in_zone = true;
+    }
 }
 
 fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
