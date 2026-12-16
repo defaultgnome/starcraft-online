@@ -11,6 +11,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const place_query = @import("place.zig");
+const summon_query = @import("summon.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
@@ -166,12 +167,13 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     const asked: ?u32 = switch (way) {
         .ordinary => askedOf(move),
         .move => |distance| @intCast(distance),
-        .place => null,
+        .place, .summon => null,
         .no_path, .unchecked => return null,
     };
     const board = try reader.scratch.?.boardOf(reader.view);
     const leader = try leaderFor(reader, board, move, way);
     if (way == .place) return nearestPlaced(reader, &leader, move, way);
+    if (way == .summon) return summon_query.nearest(reader.arena, &leader, move.to);
     const ending = try endingOf(reader, &leader, move, way);
     const distance = try distanceOf(reader, &leader, asked);
     return nearestLegalEnd(reader.arena, &leader, move.leader, ending, move.to, distance);
@@ -199,6 +201,8 @@ pub fn followersOf(
     move: Move,
     path: []const Point,
 ) Error![]const geometry.place_followers.Spot {
+    // A SUMMON moves none of the acting Unit's Models.
+    if (legal.leader.obstacles.mover.unit != move.unit) return &.{};
     const placement = geometry.place_followers.placeFollowers(
         arena,
         &legal.leader.obstacles,
@@ -255,6 +259,7 @@ pub fn followersCheckOf(
     followers: []const Point,
     follower_facings: []const geometry.Facing,
 ) Error!FollowersCheck {
+    if (legal.leader.obstacles.mover.unit != move.unit) return .{ .problem = null };
     const request: followers_action.Request = .{
         .path = path,
         .rule = legal.rule,
@@ -320,7 +325,7 @@ pub fn abilityPath(
     move.facing = facing;
     const way = try wayOf(reader, move);
     switch (way) {
-        .move, .place => {},
+        .move, .place, .summon => {},
         .ordinary, .no_path, .unchecked => return error.UnitCannotMove,
     }
     return .{ .leader = try leaderFor(reader, board, move, way), .way = way };
@@ -333,6 +338,8 @@ pub const Way = union(enum) {
     /// An ordinary move of at most this many 1/100 inch.
     move: i32,
     place: place_query.Placing,
+    /// A new Unit of this profile is set beside the acting Unit (SUMMON).
+    summon: data.UnitProfileId,
     /// The ability reads no path.
     no_path,
     unchecked,
@@ -347,6 +354,7 @@ fn wayOf(reader: *const Reader, move: Move) Error!Way {
     return switch (written.path_rule) {
         .move => |distance| .{ .move = distance },
         .place => |rule| .{ .place = rule },
+        .summon => |profile| .{ .summon = profile },
         .morph, .none => .unchecked,
     };
 }
@@ -357,6 +365,7 @@ fn leaderFor(
     move: Move,
     way: Way,
 ) Error!Leader {
+    if (way == .summon) return summon_query.leader(reader, board, move.unit, way.summon);
     return leaderIn(reader, board, move.unit, move.leader, way == .place, move.facing);
 }
 
@@ -413,7 +422,7 @@ pub fn reachOf(reader: *const Reader, move: Move) ?u32 {
         if (!written.takes_path) return null;
         return switch (written.path_rule) {
             .move => |distance| std.math.cast(u32, distance),
-            .place, .morph, .none => null,
+            .place, .summon, .morph, .none => null,
         };
     }
     if (askedOf(move)) |distance| return distance;
@@ -471,6 +480,7 @@ fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) 
     if (way == .place) {
         return .{ .rule = try place_query.endRule(reader, leader, move.to, way.place.rule) };
     }
+    if (way == .summon) return .{ .rule = .move };
     if (move.kind == .close_ranks) return closeRanksEnding(reader, leader);
     if (move.kind != .charge) return .{ .rule = .move };
     const board = leader.obstacles.board;
@@ -507,6 +517,7 @@ fn judge(
         .ordinary => judgeMove(reader, leader, move, askedOf(move), ending),
         .move => |distance| judgeMove(reader, leader, move, @intCast(distance), ending),
         .place => |placed| place_query.judge(reader, leader, move, placed, ending.rule),
+        .summon => summon_query.judge(reader.arena, leader, move),
         .no_path => .{ .problem = .end_illegal, .path = &.{}, .length = 0 },
         .unchecked => .{ .problem = .not_previewed, .path = &.{}, .length = 0 },
     };
