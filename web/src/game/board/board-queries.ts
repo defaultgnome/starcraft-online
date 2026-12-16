@@ -109,7 +109,11 @@ export function previewOf(
   if (engine === null || move === null) return waiting;
   const answer = answerOf(engine.previewMove(view, move, placed));
   if (answer.kind !== "ok") return answer;
-  const { check, spots, followers_check, reach } = answer.value;
+  const { spots, followers_check, reach, snapped } = answer.value;
+  // A snapped answer judges another end: `move.to` itself, held under a drag, is illegal (#89).
+  const check: MoveCheck = snapped
+    ? { ...answer.value.check, problem: "end_illegal", path: [] }
+    : answer.value.check;
   const value: MovePreview = {
     move,
     check,

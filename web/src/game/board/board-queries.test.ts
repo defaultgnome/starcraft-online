@@ -173,3 +173,12 @@ test("a failure carries the engine's words", () => {
   const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
 });
+
+test("a move to an end the engine would snap is drawn as an illegal end (#89)", () => {
+  const snapped = { x: 7, y: 8 };
+  const { engine } = previewing({ check: legal, spots, followers_check: null, snapped });
+  expect(previewOf(engine, view, move)).toMatchObject({
+    kind: "ok",
+    value: { check: { problem: "end_illegal", path: [] }, followers: [], lost: [] },
+  });
+});

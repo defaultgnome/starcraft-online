@@ -1,5 +1,6 @@
 import { createRoot, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
+import type { Engine } from "../../engine/engine";
 import type { GameView } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
@@ -52,4 +53,42 @@ test("a drag stages the path, a follower is put by hand, and drop clears it", ()
   flush();
   expect(path.open()).toBeNull();
   expect(path.tapEnd({ x: 1, y: 1 })).toBe(false);
+});
+
+test("a drag into terrain stays under the pointer, and snaps out on release (#89)", () => {
+  const stage = vi.fn();
+  const snapped = { x: 300, y: 300 };
+  const engine = {
+    previewMove: () => ({ ok: { check: { problem: null }, snapped } }),
+    checkMove: () => ({ ok: { problem: "end_illegal" } }),
+    followerReach: () => ({
+      ok: { first: { x: 350, y: 350 }, step: 10, columns: 1, rows: 1, cells: "#" },
+    }),
+  } as unknown as Engine;
+  const board = {
+    setDraft: vi.fn(),
+    setPlaced: vi.fn(),
+    setReach: vi.fn(),
+    setFollowerAim: vi.fn(),
+  };
+  const path = createRoot(() =>
+    createPathPick({
+      view: () => view,
+      engine: () => engine,
+      board: board as unknown as BoardModel,
+      stage,
+    }),
+  );
+  const to = { x: 400, y: 400 };
+
+  path.start(5, "move", 0);
+  path.drag({ phase: "move", unit: 5, leading_model: 0, to });
+  expect(stage.mock.lastCall?.[0]).toMatchObject({ to });
+  path.drag({ phase: "end", unit: 5, leading_model: 0, to });
+  expect(stage.mock.lastCall?.[0]).toMatchObject({ to: snapped });
+  // A Follower too.
+  path.drag({ phase: "move", unit: 5, leading_model: 1, to });
+  expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: to }]);
+  path.drag({ phase: "end", unit: 5, leading_model: 1, to });
+  expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: { x: 350, y: 350 } }]);
 });

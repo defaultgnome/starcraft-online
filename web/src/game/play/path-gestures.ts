@@ -19,7 +19,9 @@ export function createPathGestures(stage: PathStage) {
   };
   const place = (pick: PathPick, phase: LeadingModelDrag["phase"], model: number, at: Point) => {
     if (pick.end === null) return;
-    if (phase !== "cancel") return putDown(stage, model, snapFollower(stage, model, at));
+    // Under the drag it stays where it is held, red where illegal; it snaps on release (#89).
+    if (phase === "move") return putDown(stage, model, onMap(options.view(), at));
+    if (phase === "end") return putDown(stage, model, snapFollower(stage, model, at));
     pick.hands = pick.hands.filter((hand) => hand.model !== model);
     pick.focus = null;
     stage.stageEnd(pick.end);
@@ -50,7 +52,7 @@ export function createPathGestures(stage: PathStage) {
     open.chosen = true;
     open.focus = null;
     stage.reach();
-    stage.stageEnd(to, { commit: phase === "end" });
+    stage.stageEnd(to, { commit: phase === "end", held: phase === "move" });
   };
   /** A tap says where the Leading Model goes, then places or selects the others. */
   const tapEnd = (world: Point): boolean => {
