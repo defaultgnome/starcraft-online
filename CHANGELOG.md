@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.1](https://github.com/defaultgnome/starcraft-online/compare/v0.5.0...v0.5.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* ask before a Siege Tank uses Shaped Blast or Smart Shells on a Ranged Attack ([e04c30b](https://github.com/defaultgnome/starcraft-online/commit/e04c30be7d66c18144dc46ab1c41ba8e6da56408))
+* draw the Holo Decoy where it will be summoned, and summon it on a tap close to Nova ([f18cecc](https://github.com/defaultgnome/starcraft-online/commit/f18ceccdcb7032ea89ae0146a19b3edaf949877a))
+* hide the Deploy and Unit info buttons while choosing where to deploy ([581dbd9](https://github.com/defaultgnome/starcraft-online/commit/581dbd93d7ab328065701bd81411b0455c2fb1e8))
+* keep a Siege Tank's Reaction unspent on a target that does not need it ([cd1b8ce](https://github.com/defaultgnome/starcraft-online/commit/cd1b8ce09858efca8bfc626dea75f33005c1953b))
+* play bugs from issue 89 (deploy preview, terrain drag, Holo Decoy, Siege Tank reactions, game end) ([ddc410d](https://github.com/defaultgnome/starcraft-online/commit/ddc410deaf155fe3d3e5f5cde2733e65ac19c128))
+* put a model back when you cancel dragging it into terrain ([853b812](https://github.com/defaultgnome/starcraft-online/commit/853b81202168d0118623f2b23567d4fcdbdefae4)), refs [#89](https://github.com/defaultgnome/starcraft-online/issues/89)
+* refuse a Faction Indicator spot in the enemy's Zone of Influence before you confirm ([a1c8869](https://github.com/defaultgnome/starcraft-online/commit/a1c8869dd3e80ff16a51bbab9de345f941a279cc))
+* shade where a Unit may arrive at a Faction Indicator, and keep Deploy shading off walls and inside the table ([c094508](https://github.com/defaultgnome/starcraft-online/commit/c09450818d503636364f40b1e18f9b21c940e057))
+* shade where a Unit may Deploy in green, like a move's preview ([c1120b4](https://github.com/defaultgnome/starcraft-online/commit/c1120b4b1613ee32349f11cc1b7d2ce2b952f45d))
+* show a model in red while you drag it into terrain ([8160880](https://github.com/defaultgnome/starcraft-online/commit/816088080a8563176b6a3b9afa37901689498d63)), refs [#89](https://github.com/defaultgnome/starcraft-online/issues/89)
+* show ability moves in red over terrain too, and only the models you moved ([efdafe6](https://github.com/defaultgnome/starcraft-online/commit/efdafe65894ca61c99a8817afccb87c1934b68ca)), refs [#89](https://github.com/defaultgnome/starcraft-online/issues/89)
+* show where Nova can summon her Holo Decoy, and snap a tap there ([606cf38](https://github.com/defaultgnome/starcraft-online/commit/606cf38263b9f4b2c82a6df7b19ca22f881dd205))
+* stop a half-made action from sticking on the table after the game ends ([a0e5d5f](https://github.com/defaultgnome/starcraft-online/commit/a0e5d5ffeaf3e4208f34b2d1edb32355ea749097))
+* stop showing the enemy's Zone of Influence as a legal place to Deploy ([7944077](https://github.com/defaultgnome/starcraft-online/commit/79440777982cd117040935f89371293f53d50db3))
+
 ## [0.5.0](https://github.com/defaultgnome/starcraft-online/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 
