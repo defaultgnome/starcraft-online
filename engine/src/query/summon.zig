@@ -81,25 +81,53 @@ pub fn legalEnds(arena: Allocator, at: *const movement.Leader) Allocator.Error![
     var found: std.ArrayList(Point) = .empty;
     const zones = try movement_action.enemyZones(arena, at.view, at.unit.owner) orelse
         return found.items;
-    const span = spanOf(at);
-    for (at.unit.models) |model| {
-        var y = model.position.y - span;
-        while (y <= model.position.y + span) : (y += 1) {
-            var x = model.position.x - span;
-            while (x <= model.position.x + span) : (x += 1) {
-                const to: Point = .{ .x = x, .y = y };
-                if (allowed(at, zones, to)) try found.append(arena, to);
-            }
-        }
-    }
+    var ends: Ends = .init(at, zones);
+    while (ends.next()) |to| try found.append(arena, to);
     return found.items;
 }
 
+/// Walks the legal ends one at a time, so a snap keeps none of them.
+const Ends = struct {
+    at: *const movement.Leader,
+    zones: []const geometry.measure.Zone,
+    span: i32,
+    model: usize = 0,
+    dx: i32,
+    dy: i32,
+
+    fn init(at: *const movement.Leader, zones: []const geometry.measure.Zone) Ends {
+        const span = spanOf(at);
+        return .{ .at = at, .zones = zones, .span = span, .dx = -span, .dy = -span };
+    }
+
+    fn next(ends: *Ends) ?Point {
+        const models = ends.at.unit.models;
+        while (ends.model < models.len) {
+            const from = models[ends.model].position;
+            const to: Point = .{ .x = from.x + ends.dx, .y = from.y + ends.dy };
+            ends.dx += 1;
+            if (ends.dx > ends.span) {
+                ends.dx = -ends.span;
+                ends.dy += 1;
+            }
+            if (ends.dy > ends.span) {
+                ends.dy = -ends.span;
+                ends.model += 1;
+            }
+            if (allowed(ends.at, ends.zones, to)) return to;
+        }
+        return null;
+    }
+};
+
 /// The legal end nearest `to`.
 pub fn nearest(arena: Allocator, at: *const movement.Leader, to: Point) Allocator.Error!?Point {
+    const zones = try movement_action.enemyZones(arena, at.view, at.unit.owner) orelse
+        return null;
+    var ends: Ends = .init(at, zones);
     var best: ?Point = null;
     var away: i64 = std.math.maxInt(i64);
-    for (try legalEnds(arena, at)) |end| {
+    while (ends.next()) |end| {
         const distance = geometry.int_math.distanceSquared(to, end);
         if (distance >= away) continue;
         away = distance;
