@@ -95,7 +95,12 @@ describe("a Siege Tank's targeting Reactions", () => {
       },
     ],
   } as unknown as ContentData;
-  const board = { units: [{ id: 1, owner: 0, profile: "tank" }] } as unknown as GameView;
+  const board = {
+    units: [
+      { id: 1, owner: 0, profile: "tank" },
+      { id: 9, owner: 1, models: [] },
+    ],
+  } as unknown as GameView;
   const near = { unit: 8, dice: 6, spotter: null, uses: null };
   const far = { unit: 9, dice: 6, spotter: null, uses: "smart_shells" };
   const engaged = { unit: 10, dice: 6, spotter: null, uses: "shaped_blast" };
@@ -141,7 +146,8 @@ describe("a Siege Tank's targeting Reactions", () => {
   it("asks Shaped Blast first, and takes no target until answered", () => {
     run(both, (pick, stage) => {
       expect(labels(pick)).toEqual(["Use Shaped Blast", "Don't use Shaped Blast"]);
-      expect(pick.tap(9)).toBe(false);
+      expect(pick.tap(9)).toBe(true);
+      expect(pick.tap(1)).toBe(false);
       expect(pick.marked()).toEqual([]);
       expect(stage).not.toHaveBeenCalledWith(expect.objectContaining({ target: 9 }));
     });
@@ -184,6 +190,68 @@ describe("a Siege Tank's targeting Reactions", () => {
       expect(stage).toHaveBeenLastCalledWith(
         expect.objectContaining({ target: 9, uses: "smart_shells" }),
       );
+    });
+  });
+
+  it("asks again, with nothing accepted, when another weapon is armed", () => {
+    const stage = vi.fn();
+    const two = {
+      units: [
+        {
+          id: "tank",
+          weapons: [
+            { id: "cannon", name: "Shock Cannon", phase: "assault" },
+            { id: "gun", name: "Gun", phase: "assault" },
+          ],
+          abilities: [{ id: "smart_shells", name: "Smart Shells" }],
+          upgrades: [],
+        },
+      ],
+    } as unknown as ContentData;
+    const engine = {
+      unitWeapons: () => ({
+        ok: ["cannon", "gun"].map((weapon) => ({ weapon, upgrade: null, models: 1, usable: true })),
+      }),
+      validTargets: () => ({ ok: [near] }),
+      eligibleReactions: () => ({ ok: [{ owner: { unit: 1 }, ability: "smart_shells" }] }),
+      blastCover: () => ({ failure: "no template" }),
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => board,
+        engine: () => engine,
+        content: () => two,
+        stage,
+      });
+      pick.start(1, "ranged_attack");
+      flush();
+      answer(pick, "Use Smart Shells");
+      answer(pick, "Gun");
+      expect(labels(pick)).toEqual(["Use Smart Shells", "Don't use Smart Shells"]);
+      answer(pick, "Don't use Smart Shells");
+      pick.tap(8);
+      expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ weapon: 1, uses: null }));
+      dispose();
+    });
+  });
+
+  it("says why when the engine cannot list the Reactions", () => {
+    const engine = {
+      unitWeapons: () => ({ ok: [{ weapon: "cannon", upgrade: null, models: 1, usable: true }] }),
+      validTargets: () => ({ ok: [near] }),
+      eligibleReactions: () => ({ failure: "The engine could not list them." }),
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => board,
+        engine: () => engine,
+        content: () => tank,
+        stage: vi.fn(),
+      });
+      pick.start(1, "ranged_attack");
+      flush();
+      expect(pick.menu()?.note).toBe("The engine could not list them.");
+      dispose();
     });
   });
 

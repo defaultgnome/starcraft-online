@@ -28,6 +28,9 @@ import { unitName } from "../unit-name";
 import type { AttackKind, Staged } from "./staged";
 import { type WeaponChoice, weaponsFor } from "./weapons";
 
+// The Reactions that change what an attack may be aimed at, in the order they are asked about.
+const targeting_reactions: readonly AbilityId[] = ["shaped_blast", "smart_shells"];
+
 export interface AttackPickOptions {
   view: () => GameView;
   engine: () => Engine | null;
@@ -54,6 +57,7 @@ interface Pick {
   asks: AbilityId[];
   /** The Reaction the player said yes to: the only one an attack may name (R-129). */
   uses: AbilityId | null;
+  declined: AbilityId[];
 }
 
 type RanksEnd = Extract<Staged, { kind: "close_ranks" }>;
@@ -69,7 +73,9 @@ export function createAttackPick(options: AttackPickOptions) {
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
     const found = targetsOf(options, pick, weapon.slot);
-    held.set({ ...pick, weapon, target: null, model: null, at: null, ...found });
+    const fresh = { target: null, model: null, at: null, uses: null, declined: [] };
+    const armed = { ...pick, ...fresh, weapon, asks: [], ...found };
+    held.set({ ...armed, ...asksOf(options, armed, weapon) });
   };
   const aim = (unit: number, world: Point | null = null) => {
     const pick = held.now();
@@ -87,10 +93,7 @@ export function createAttackPick(options: AttackPickOptions) {
       held.set(pick);
       // The first weapon is the default; the weapons row shows only when there is a choice.
       const [first] = pick.weapons;
-      if (first === undefined) return;
-      arm(pick, first);
-      const armed = held.now();
-      if (armed !== null) held.set({ ...armed, asks: asksOf(options, armed, first) });
+      if (first !== undefined) arm(pick, first);
     },
     drop: () => held.set(null),
     /** The Leading Model's end of the Close Ranks; null takes it back. */
@@ -99,7 +102,8 @@ export function createAttackPick(options: AttackPickOptions) {
       if (pick === null) return;
       hold({ ...pick, end: to === null ? null : leaderPath(to) });
     },
-    tap: aim,
+    tap: (unit: number, world: Point | null = null) =>
+      aim(unit, world) || awaited(options.view(), held.now(), unit),
     /** The Blast Template of the aim so far: null for a weapon with none. */
     blast: () => coverOf(options, held.read()),
     /** The target's Models are dragged to slide the template (R-178). */
@@ -125,6 +129,12 @@ export function createAttackPick(options: AttackPickOptions) {
     badges: () => badgesOf(held.read()),
     menu: () => menuOf(options, held, arm, aim),
   };
+}
+
+/** An enemy tapped while a Reaction is still asked about: the tap must not drop the attack. */
+function awaited(view: GameView, pick: Pick | null, unit: number): boolean {
+  if (pick === null || pick.asks.length === 0) return false;
+  return byId(view.units, unit)?.owner !== byId(view.units, pick.unit)?.owner;
 }
 
 function menuOf(
@@ -163,9 +173,17 @@ function badgesOf(pick: Pick | null): { unit: number; text: string }[] {
 function stagedOf(pick: Pick): Staged | null {
   const found = pick.targets.find((target) => target.unit === pick.target);
   if (pick.weapon === null || found === undefined || (pick.ranks && pick.end === null)) return null;
-  const { kind, unit, model, at, end, uses } = pick;
+  const { kind, unit, model, at, end, uses, declined } = pick;
   const { spotter } = found;
-  const aimed = { kind, unit, weapon: pick.weapon.slot, target: found.unit, spotter, uses };
+  const aimed = {
+    kind,
+    unit,
+    weapon: pick.weapon.slot,
+    target: found.unit,
+    spotter,
+    uses,
+  };
+  if (declined.length > 0) Object.assign(aimed, { declined });
   return { ...aimed, target_model: model, template_at: at, close_ranks: end };
 }
 
@@ -306,25 +324,28 @@ function leaderPath({ leader, to, facing }: RanksEnd): LeaderPath {
   return { leader, to, ...none, facing: facing ?? null };
 }
 
-// The Reactions that change what an attack may be aimed at, in the order they are asked about.
-const targeting_reactions: readonly AbilityId[] = ["shaped_blast", "smart_shells"];
-
 /** The targeting Reactions the Unit may use now; none where the weapon has nothing to aim at. */
-function asksOf(options: AttackPickOptions, pick: Pick, weapon: WeaponChoice): AbilityId[] {
+function asksOf(
+  options: AttackPickOptions,
+  pick: Pick,
+  weapon: WeaponChoice,
+): { asks?: AbilityId[]; failure?: string } {
   const [first] = pick.targets;
   const player = byId(options.view().units, pick.unit)?.owner;
-  if (pick.kind !== "ranged_attack" || first === undefined || player === undefined) return [];
+  if (pick.kind !== "ranged_attack" || first === undefined || player === undefined) return {};
   // Which target the Trigger names does not matter to these: they ask only about the attacker.
   const declared = { unit: pick.unit, weapon: weapon.id, target: first.unit, redirectable: [] };
   const found = options
     .engine()
     ?.eligibleReactions(options.view(), player, { attack_declared: declared });
-  if (found === undefined || "failure" in found) return [];
-  return targeting_reactions.filter((id) =>
+  if (found === undefined) return {};
+  if ("failure" in found) return { failure: found.failure };
+  const asks = targeting_reactions.filter((id) =>
     found.ok.some(
       ({ owner, ability }) => ability === id && "unit" in owner && owner.unit === pick.unit,
     ),
   );
+  return { asks };
 }
 
 /** The targets open to the player, given what was said yes to; none while still asking. */
@@ -341,12 +362,18 @@ function askMenu(
 ): Menu {
   const view = options.view();
   const owner = { unit: pick.unit };
-  const name = textOf(options.content(), view, 0, owner, ask)?.name ?? ask;
+  const name =
+    textOf(options.content(), view, byId(view.units, pick.unit)?.owner ?? 0, owner, ask)?.name ??
+    ask;
   // One Reaction per Activation, so a yes ends the asking.
   const answered = (next: Partial<Pick>) => () => set({ ...pick, ...next });
   const row = [
     { label: `Use ${name}`, selected: false, choose: answered({ asks: [], uses: ask }) },
-    { label: `Don't use ${name}`, selected: false, choose: answered({ asks: pick.asks.slice(1) }) },
+    {
+      label: `Don't use ${name}`,
+      selected: false,
+      choose: answered({ asks: pick.asks.slice(1), declined: [...pick.declined, ask] }),
+    },
   ].map((entry) => ({ ...entry, fires: false as const }));
   return { rows: [row], note: `Use ${name} for this Ranged Attack? (Reaction, Once per Game)` };
 }
@@ -357,7 +384,7 @@ function startOf(
   kind: AttackKind,
 ): Omit<Pick, "ranks" | "end"> {
   const aimless = { weapon: null, targets: [], target: null, model: null, at: null };
-  const pick = { unit, kind, ...aimless, asks: [], uses: null };
+  const pick = { unit, kind, ...aimless, asks: [], uses: null, declined: [] };
   const engine = options.engine();
   const view = options.view();
   const profile = byId(view.units, unit)?.profile;

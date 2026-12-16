@@ -5,6 +5,7 @@ import type { ContentData } from "../../gen/data";
 import type {
   AbilityId,
   AbilityOption,
+  AbilityOwner,
   Base,
   BlastCover,
   DecisionAbilityInput,
@@ -730,6 +731,7 @@ export function reactionRow(
   staged: Staged | null,
   open: (opening: Opening) => void,
   decline: () => void,
+  skip: (owner: AbilityOwner, ability: AbilityId) => boolean = () => false,
 ): Menu {
   const view = options.view();
   const found = options.engine()?.eligibleReactions(view, player, trigger);
@@ -738,7 +740,8 @@ export function reactionRow(
     return { rows: [[declined]], note: found?.failure ?? null };
   }
   const deployed = ownDeployed(view.units, player);
-  const entries = found.ok.map((listed) => {
+  const open_to = found.ok.filter(({ owner, ability }) => !skip(owner, ability));
+  const entries = open_to.map((listed) => {
     const { owner, ability, named } = listed;
     const text = textOf(options.content(), view, player, owner, ability);
     const from = ownerName(options.content(), view, player, owner);

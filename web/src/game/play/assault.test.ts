@@ -71,6 +71,8 @@ interface Broken {
   closed?: boolean;
   /** By Model of the charger, the die face each target needs, the chosen ones counted. */
   needs?: (chosen: number[]) => Record<number, (number | null)[]>;
+  /** The Reactions the engine lists as eligible, of Unit 1. */
+  reactions?: string[];
   /** The rules leave Model 0 no way out of the casualties. */
   forced?: boolean;
 }
@@ -98,7 +100,13 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       };
     },
 
-    eligibleReactions: () => ({ ok: [] }),
+    eligibleReactions: () => ({
+      ok: (broken.reactions ?? []).map((ability) => ({
+        owner: { unit: 1 },
+        ability,
+        named: [],
+      })),
+    }),
     blastCover: () =>
       broken.blast
         ? {
@@ -289,6 +297,56 @@ describe("attacks", () => {
     expect(labels()).toEqual(["Bayonet at Marauders: 4 dice"]);
     choose("Bayonet at Marauders: 4 dice");
     expect(play.staged()).toMatchObject({ kind: "close_combat_attack", weapon: 1, target: 9 });
+    dispose();
+  });
+});
+
+describe("targeting Reactions", () => {
+  const window: Decision = {
+    reaction_window: {
+      player: 0,
+      trigger: { attack_declared: { unit: 1, weapon: "rifle", target: 8, redirectable: [] } },
+    },
+  } as unknown as Decision;
+  const asking = () => {
+    const broken = { reactions: ["shaped_blast", "smart_shells"] };
+    const made = setup(["ranged_attack", "hold"], activation(), broken);
+    made.tap(1);
+    made.act(() => made.play.chooseAction("ranged_attack"));
+    return { ...made, broken };
+  };
+  const declined = () => {
+    const made = asking();
+    made.choose("Don't use shaped_blast");
+    made.choose("Don't use smart_shells");
+    made.tap(8);
+    made.act(() => made.play.confirm());
+    expect(made.sent).toEqual([{ ranged_attack: expect.objectContaining({ uses: null }) }]);
+    return made;
+  };
+
+  it("keeps the Ranged Attack armed when an enemy is tapped before the answer", () => {
+    const { play, board, tap, labels, dispose } = asking();
+    tap(8);
+    expect(board.selected()).toBe(1);
+    expect(play.action()).toBe("ranged_attack");
+    expect(labels()).toEqual(["Use shaped_blast", "Don't use shaped_blast"]);
+    dispose();
+  });
+
+  it("does not ask again in the attack's own Reaction Window", () => {
+    const { sent, show, dispose } = declined();
+    show(window);
+    expect(sent.slice(1)).toEqual([{ decline_reaction: {} }]);
+    dispose();
+  });
+
+  it("leaves the window open for the other Reactions, without the declined ones", () => {
+    const { sent, broken, show, labels, dispose } = declined();
+    broken.reactions.push("overcharge");
+    show(window);
+    expect(sent).toHaveLength(1);
+    expect(labels()).toEqual(["Decline", "overcharge (Marine)"]);
     dispose();
   });
 });
