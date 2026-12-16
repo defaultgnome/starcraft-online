@@ -75,9 +75,9 @@ export function createPathStage(options: PathPickOptions) {
   const [handed, setHanded] = createSignal(0, { ownedWrite: true });
 
   const showReach = reachShown(options.board);
-  const stageEnd = (asked: Point, { mode = formation(), commit = false } = {}) => {
+  const stageEnd = (asked: Point, { mode = formation(), commit = false, held = false } = {}) => {
     if (pick === null) return;
-    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked));
+    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked), held);
     const to = found.to;
     const placed = layout(options.view(), pick, to, mode);
     // A Close Ranks' Followers are the engine's to place: every tap re-aims the Leading Model.

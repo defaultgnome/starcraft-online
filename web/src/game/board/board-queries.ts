@@ -22,6 +22,8 @@ export type { HandPlaced };
 export interface MovePreview {
   move: Move;
   check: MoveCheck;
+  /** `move.to` is illegal and the engine would snap it: it is held there under a drag. */
+  held?: true;
   /** Empty unless `check.problem` is null. */
   followers: Spot[];
   /** Models with no place (`at === null`): removed if this move is confirmed (C7). */
@@ -88,16 +90,25 @@ export function pointShadingOf(
   return answerOf(engine.pointTargets(view, aim));
 }
 
-/** The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. */
+/**
+ * The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. While
+ * `held` under a drag, an end that may not be ended on (terrain) is not snapped (#89).
+ */
 export function judgedEnd(
   engine: Engine | null,
   view: GameView,
   move: Move,
+  held = false,
 ): { to: Point; legal: boolean } {
   if (engine === null) return { to: move.to, legal: true };
   const found = engine.previewMove(view, move, []);
   if ("failure" in found) return { to: move.to, legal: false };
-  return { to: found.ok.snapped ?? move.to, legal: found.ok.check.problem === null };
+  const { snapped } = found.ok;
+  if (held && snapped) {
+    const asked = engine.checkMove(view, move);
+    if ("ok" in asked && asked.ok.problem === "end_illegal") return { to: move.to, legal: false };
+  }
+  return { to: snapped ?? move.to, legal: found.ok.check.problem === null };
 }
 
 export function previewOf(
@@ -109,10 +120,15 @@ export function previewOf(
   if (engine === null || move === null) return waiting;
   const answer = answerOf(engine.previewMove(view, move, placed));
   if (answer.kind !== "ok") return answer;
-  const { check, spots, followers_check, reach } = answer.value;
+  const { spots, followers_check, reach, snapped } = answer.value;
+  // A snapped answer judges another end: why `move.to` itself is refused is asked apart (#89).
+  const asked = snapped ? answerOf(engine.checkMove(view, move)) : null;
+  if (asked !== null && asked.kind !== "ok") return asked;
+  const check = asked?.value ?? answer.value.check;
   const value: MovePreview = {
     move,
     check,
+    ...(snapped ? { held: true as const } : {}),
     followers: [],
     lost: [],
     manual: [],

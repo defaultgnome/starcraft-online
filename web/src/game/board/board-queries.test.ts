@@ -173,3 +173,18 @@ test("a failure carries the engine's words", () => {
   const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
 });
+
+test.each(["end_illegal", "too_far", "no_way"])(
+  "a snapped answer says why the asked end is refused: %s (#89)",
+  (problem) => {
+    const answer = { check: legal, spots, followers_check: null, snapped: { x: 7, y: 8 } };
+    const engine = {
+      previewMove: () => ({ ok: answer }),
+      checkMove: () => ({ ok: { problem, path: [], length: 9 } }),
+    } as unknown as Engine;
+    expect(previewOf(engine, view, move)).toMatchObject({
+      kind: "ok",
+      value: { check: { problem, length: 9 }, held: true, followers: [], lost: [] },
+    });
+  },
+);

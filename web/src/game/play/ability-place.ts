@@ -11,6 +11,7 @@ import { tap_slop_world } from "../board/hit";
 import { type Draft, type Edit, moveOf } from "./ability-draft";
 import type { AbilityPickOptions } from "./ability-pick";
 import { openSpot } from "./path-place";
+import { onMap } from "./path-shape";
 import type { Staged } from "./staged";
 
 type PlaceOptions = Pick<AbilityPickOptions, "view" | "engine" | "board">;
@@ -36,7 +37,8 @@ export function downMove(options: PlaceOptions, draft: Draft | null): Move | nul
   const move = moveOf(view, draft);
   if (move === null || (byId(view.units, move.unit)?.models.length ?? 0) < 2) return null;
   if (standsStill(view, move)) return null;
-  return judgedEnd(options.engine(), view, move).legal ? move : null;
+  // Held: a Leading Model dragged over an illegal end is not down yet.
+  return judgedEnd(options.engine(), view, move, true).legal ? move : null;
 }
 
 /** The next Follower to place: the first one not placed, else the one placed longest ago. */
@@ -49,14 +51,16 @@ export function followerAim(view: GameView, move: Move, placed: HandPlaced[]): F
   return { move, placed: without(placed, model), model };
 }
 
-/** `placed` with `model` put on the spot it may stand on nearest `world`. */
+/** `placed` with `model` put on the spot it may stand on nearest `world`, or `held` right there. */
 export function putFollower(
   options: PlaceOptions,
   { move, placed, model }: FollowerAim,
   world: Point,
+  held = false,
 ): HandPlaced[] {
   const others = without(placed, model);
-  const at = openSpot(options, { move, placed: others, model }, world);
+  const aim = { move, placed: others, model };
+  const at = held ? onMap(options.view(), world) : openSpot(options, aim, world);
   return [...others, { model, at }];
 }
 
