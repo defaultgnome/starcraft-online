@@ -511,6 +511,9 @@ describe("aiming an ability", () => {
         made.act(() => made.play.drag({ phase, unit: 1, leading_model, to: inside }));
       drag("move", 1);
       expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: inside }]);
+      drag("cancel", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      drag("move", 1);
       drag("end", 1);
       expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
       made.act(() => made.play.tap(1, { x: 310, y: 505 }));

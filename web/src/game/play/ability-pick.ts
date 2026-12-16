@@ -579,6 +579,13 @@ function boardPicks(
     change(tapDown(options, { move: down, placed: now.placed }, world));
     return true;
   };
+  // A Follower goes back to the engine; a Leading Model held in terrain snaps out, as on release.
+  const cancelDrag = (now: Draft, down: ReturnType<typeof downMove>, model: number) => {
+    if (down !== null && model !== down.leader) {
+      return change({ placed: now.placed.filter((other) => other.model !== model) });
+    }
+    if (now.path !== null) change({ path: now.path });
+  };
   return {
     tap(unit: number, world: Point): boolean {
       const now = draft();
@@ -625,10 +632,9 @@ function boardPicks(
     drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
       const now = draft();
       if (now?.aim !== "path" || now.unit !== unit) return;
-      // An end held in terrain snaps out, as on release.
-      if (phase === "cancel") return void (now.path && change({ path: now.path }));
-      const held = phase === "move";
       const down = downMove(options, now);
+      if (phase === "cancel") return cancelDrag(now, down, leading_model);
+      const held = phase === "move";
       // Any other Model dragged is a Follower being set.
       if (down !== null && leading_model !== down.leader) {
         const aim = { move: down, placed: now.placed, model: leading_model };
