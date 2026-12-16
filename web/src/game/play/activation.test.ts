@@ -125,7 +125,7 @@ function setup(options: Setup = {}) {
       ok: {
         ...{ via, to: at, placed: false },
         ...{ from: deployStart, length: at.y + 63, reach: 400, within: true },
-        ...{ edges, starts, radius: 63 },
+        ...{ edges, starts, radius: 63, zones: [], in_zone: false },
         ...options.deploy,
       },
     }),
@@ -668,13 +668,23 @@ describe("Deploy", () => {
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost: null });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach,
+      zones: [],
+      ghost: null,
+    });
     // One way: nothing to ask.
     expect(play.menu()).toBeNull();
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
     const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: true };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach,
+      zones: [],
+      ghost,
+    });
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
@@ -696,7 +706,35 @@ describe("Deploy", () => {
       lost: [],
     });
     const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: false };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [edge],
+      reach,
+      zones: [],
+      ghost,
+    });
+    act(play.confirm);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("shows a spot in the enemy's Zone of Influence as invalid and withholds Confirm", () => {
+    const zones = [{ box: { min: { x: 0, y: 0 }, max: { x: 1200, y: 600 } } }];
+    const deploy = { from, length: 400, reach: 400, within: true, zones, in_zone: true };
+    const { play, board, sent, act, dispose } = setup({ ...options, deploy });
+    act(() => play.select(4));
+    act(() => play.tap(null, to));
+    expect(play.preview()).toEqual({
+      lines: ['Deploy 4.00"', "That is inside an enemy Zone of Influence."],
+      ready: false,
+      lost: [],
+    });
+    const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: false };
+    // The outline keeps a Base's radius clear of the zone.
+    const kept = [{ box: { min: { x: -63, y: -63 }, max: { x: 1263, y: 663 } } }];
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({
+      ...{ edges: [edge], reach, ghost },
+      zones: kept,
+    });
     act(play.confirm);
     expect(sent).toEqual([]);
     dispose();

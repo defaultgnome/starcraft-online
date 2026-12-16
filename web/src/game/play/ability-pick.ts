@@ -1,4 +1,5 @@
 // An ability being picked: which one, then what it is aimed at, by chips and taps on the board.
+import { rejectionMessage } from "../room-status";
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
@@ -103,6 +104,17 @@ function arrivingAt(view: GameView, draft: Draft) {
   return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
 }
 
+/** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
+function arrivalRefusal(options: AbilityPickOptions, draft: Draft): string | null {
+  const arriving = arrivingAt(options.view(), draft);
+  if (arriving === null || draft.path === null) return null;
+  const via = { faction_indicator: { token: arriving.token } };
+  const { to, facing = null } = draft.path;
+  const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
+  if (found === undefined || !("ok" in found) || !found.ok.in_zone) return null;
+  return rejectionMessage({ engine: "in_zone_of_influence" });
+}
+
 /** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
 function snapped(options: AbilityPickOptions, draft: Draft, held: boolean): Draft {
   const arriving = arrivingAt(options.view(), draft);
@@ -159,7 +171,7 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   const free = edgesOf(options);
   const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
   const shown = chosen.length > 0 ? chosen : free;
-  return { edges: shown.map(({ line }) => line), reach: null, ghost: null };
+  return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
 }
 
 /** The edges are the Deploy picker's too: only what an ability drew is taken off again. */
@@ -235,6 +247,10 @@ export function createAbilityPick(options: AbilityPickOptions) {
     ...payments(options, { draft, shownDraft, change }),
     ...followers(options, draft, change),
     open,
+    refusal() {
+      const now = shownDraft();
+      return now === null ? null : arrivalRefusal(options, now);
+    },
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
     drop() {
       held.set(null);
@@ -515,7 +531,8 @@ function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
   if (arrivingAt(options.view(), draft) !== null) {
     const arriving = leaderOf(options, draft);
     if (path === null || arriving === null) return [];
-    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0 }];
+    const bad = arrivalRefusal(options, draft) !== null;
+    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0, ...(bad && { bad }) }];
   }
   const kind = emerge_tokens[ability];
   if (mode !== "input" || kind === undefined) return [];

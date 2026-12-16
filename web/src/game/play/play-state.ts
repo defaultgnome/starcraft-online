@@ -789,6 +789,8 @@ function previewOf(
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
   if (staged !== null && "path" in staged && staged.path !== null) {
+    const refusal = activation.abilityRefusal();
+    if (refusal !== null) return { lines: [...lines, refusal], ready: false, lost: [], bad: true };
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }

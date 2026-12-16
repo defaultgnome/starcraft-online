@@ -185,7 +185,7 @@ fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
     return false;
 }
 
-fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
+pub fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
     for (zones) |zone| {
         if (measure.withinZone(zone, base)) return true;
     }

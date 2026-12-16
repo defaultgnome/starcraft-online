@@ -1,6 +1,6 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import { byId } from "../../data/ids";
-import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
+import type { Base, BlastCover, Model, Point, Shading, Unit, Zone } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
@@ -112,7 +112,7 @@ export function drawSpot(
   palette: BoardPalette,
   spot: Spot,
 ): void {
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, spot.bad ? palette.bad : palette.ok);
 }
 
 /** The staged move's distance, below and right of the ghost, between the ring's petals. */
@@ -164,7 +164,7 @@ export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
-  { edges, reach, ghost: spot }: DeployPick,
+  { edges, reach, zones, ghost: spot }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;
@@ -174,13 +174,15 @@ export function drawDeployPick(
   }
   if (reach !== null) {
     // The same Speed from anywhere along each line the Leading Model starts on.
+    ctx.save();
+    clipOut(ctx, camera, zones);
     ctx.lineWidth = 2;
     ctx.setLineDash(dash_px);
     for (const { a, b } of reach.lines) {
       capsulePath(ctx, camera, a, b, reach.distance);
       ctx.stroke();
     }
-    ctx.setLineDash([]);
+    ctx.restore();
   }
   if (spot === null) return;
   const colour = spot.ok ? palette.ok : palette.bad;
@@ -191,6 +193,20 @@ export function drawDeployPick(
   ctx.stroke();
   ctx.setLineDash([]);
   ghost(ctx, camera, spot.at, spot.base, spot.facing, colour);
+}
+
+/** Keeps what is drawn next out of each of `zones`. */
+function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonly Zone[]): void {
+  // One clip per zone: they intersect, where one even-odd path would reopen an overlap.
+  const far_px = 1e6;
+  for (const { box } of zones) {
+    const min = toScreen(camera, box.min);
+    const max = toScreen(camera, box.max);
+    ctx.beginPath();
+    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
+    ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+    ctx.clip("evenodd");
+  }
 }
 
 /** The outline of the points within `radius` of the segment a-b, as a closed polygon. */
