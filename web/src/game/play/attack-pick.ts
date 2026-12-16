@@ -173,8 +173,9 @@ function badgesOf(pick: Pick | null): { unit: number; text: string }[] {
 function stagedOf(pick: Pick): Staged | null {
   const found = pick.targets.find((target) => target.unit === pick.target);
   if (pick.weapon === null || found === undefined || (pick.ranks && pick.end === null)) return null;
-  const { kind, unit, model, at, end, uses, declined } = pick;
-  const { spotter } = found;
+  const { kind, unit, model, at, end, declined } = pick;
+  // A yes is spent only on a target that needs it: the Reaction is once per game.
+  const { spotter, uses } = found;
   const aimed = {
     kind,
     unit,
@@ -203,7 +204,7 @@ function coverOf(options: AttackPickOptions, pick: Pick | null): BlastCover | nu
     spotter: found?.spotter ?? null,
     close_ranks: null,
     targets: [],
-    uses: pick.uses,
+    uses: found?.uses ?? null,
     target_model: pick.model,
     template_at: pick.at,
   });

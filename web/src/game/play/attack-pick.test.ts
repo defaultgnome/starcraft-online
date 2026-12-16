@@ -164,10 +164,18 @@ describe("a Siege Tank's targeting Reactions", () => {
     run(both, (pick, stage) => {
       answer(pick, "Use Shaped Blast");
       expect(pick.marked()).toEqual([8, 10]);
-      pick.tap(8);
+      pick.tap(10);
       expect(stage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ target: 8, uses: "shaped_blast" }),
+        expect.objectContaining({ target: 10, uses: "shaped_blast" }),
       );
+    });
+  });
+
+  it("does not spend the Reaction on a target that needs none", () => {
+    run(["smart_shells"], (pick, stage) => {
+      answer(pick, "Use Smart Shells");
+      pick.tap(8);
+      expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ target: 8, uses: null }));
     });
   });
 
