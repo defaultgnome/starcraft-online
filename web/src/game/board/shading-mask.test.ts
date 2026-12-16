@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { grownShading, maskBytes } from "./shading-mask";
 
-const grid = { first: { x: 0, y: 0 }, step: 25, columns: 3, rows: 2 };
+const grid = { first: { x: 0, y: 0 }, step: 25, columns: 3, rows: 2, base: null };
 
 test("a legal cell is opaque, any other is clear", () => {
   const bytes = maskBytes({ ...grid, cells: "#....#" });
@@ -14,7 +14,7 @@ test("cells that do not fill the grid are a bug", () => {
   expect(() => maskBytes({ ...grid, cells: "#" })).toThrow();
 });
 
-const spot = { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#" };
+const spot = { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#", base: null };
 
 test("a legal centre shades the whole Base round it", () => {
   const grown = grownShading(spot, { circle: { radius: 49 } }, 0);
@@ -24,6 +24,7 @@ test("a legal centre shades the whole Base round it", () => {
     columns: 5,
     rows: 5,
     cells: ".###." + "#####" + "#####" + "#####" + ".###.",
+    base: null,
   });
 });
 

@@ -69,6 +69,9 @@ const emerge_tokens: Readonly<Partial<Record<AbilityId, TokenKind>>> = {
   psionic_transfer: "shade",
 };
 
+/** The abilities whose path is where a new Unit is summoned, not where the acting Unit goes. */
+const summon_abilities: ReadonlySet<AbilityId> = new Set(["holo_decoy"]);
+
 export interface AbilityPickOptions {
   view: () => GameView;
   seat: () => number | null;
@@ -718,6 +721,9 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
     const to = onMap(view, world);
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
+    // A one-Model Unit has no Leading Model to name, and a summon's spots reach under its Base.
+    const alone = byId(view.units, unit)?.models.length === 1;
+    if (alone && summon_abilities.has(draft.ability)) return { path: { leader: 0, to } };
     const { path } = draft;
     const down = path !== null && !standsStill(view, { unit, leader: path.leader, to: path.to });
     // Not down, it is only named: its end is where it stands.

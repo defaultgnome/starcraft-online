@@ -107,6 +107,8 @@ test "Holo Decoy: the ground where it may be summoned is shaded, beside Nova onl
     try expectEqual('#', cellAt(shading, n.beside));
     try expectEqual('.', cellAt(shading, at(2000, 1500)));
     try expectEqual('.', cellAt(shading, at(n.beside.x + 300, 1500)));
+    // Drawn as the Decoy's Base, not Nova's.
+    try expectEqual(radiusOf(.holo_decoy), shading.base.?.reach());
 }
 
 test "Holo Decoy: no ground is shaded where another Model stands" {
@@ -137,6 +139,7 @@ test "Holo Decoy: a tap off Base contact snaps to a spot the summon accepts" {
         .ability = .holo_decoy,
     }, &.{});
     try expectEqual(null, found.check.problem);
+    try expectEqual(radiusOf(.holo_decoy), found.summoned.?.reach());
     n.beside = found.snapped.?;
     try n.summon();
     try expectEqual(.holo_decoy, newest(&n.s).profile);

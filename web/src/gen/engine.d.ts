@@ -267,6 +267,7 @@ export interface Shading {
   columns: number;
   rows: number;
   cells: string;
+  base: Base | null;
 }
 
 export interface PointAim {
@@ -1042,6 +1043,11 @@ export interface Reach {
   close_ranks: boolean;
 }
 
+export type Base =
+  | { circle: BaseCircle }
+  | { oval: BaseCapsule }
+  | { cross: BaseCapsule };
+
 export type AbilityOwner =
   | { unit: number }
   | { card: number };
@@ -1275,6 +1281,15 @@ export interface Box {
   max: Point;
 }
 
+export interface BaseCircle {
+  radius: number;
+}
+
+export interface BaseCapsule {
+  radius: number;
+  half_spine: number;
+}
+
 export interface TriggerAttack {
   unit: number;
   weapon: WeaponId;
@@ -1356,11 +1371,6 @@ export interface Portal {
 
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
-export type Base =
-  | { circle: BaseCircle }
-  | { oval: BaseCapsule }
-  | { cross: BaseCapsule };
-
 export type EffectKind =
   | { buff: EffectChange }
   | { debuff: EffectChange }
@@ -1403,15 +1413,6 @@ export interface ListLocationUpgradeAt {
 }
 
 export type ArmySlot = "core" | "elite" | "support" | "hero" | "rockstar";
-
-export interface BaseCircle {
-  radius: number;
-}
-
-export interface BaseCapsule {
-  radius: number;
-  half_spine: number;
-}
 
 export interface EffectChange {
   characteristic: EffectCharacteristic;

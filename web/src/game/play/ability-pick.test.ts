@@ -370,6 +370,19 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("summons where tapped, on the acting Unit's Base too (#89)", () => {
+    const decoy = { owner: { unit: 1 }, ability: "holo_decoy", ...only, ...aims(null, true) };
+    const made = setup(activation(), [], false, [{ ...decoy, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("holo_decoy");
+    made.act(() => made.play.tap(1, { x: 135, y: 100 }));
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: { x: 135, y: 100 } }),
+    );
+    made.dispose();
+  });
+
   describe("placing the rest of a Unit by hand after it moved", () => {
     // The first shaded cell nearest a tap; Auto coherency's spot; what the engine accepts.
     const cells = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };

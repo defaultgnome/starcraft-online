@@ -99,7 +99,7 @@ test "moveReach shades the cells the Leading Model may end in" {
     try expectContains(abi.moveReachJson, view_json,
         \\"reach":{"unit":1,"leader":0,"distance":50}
     , "{\"ok\":{\"first\":{\"x\":650,\"y\":950},\"step\":25,\"columns\":5,\"rows\":5," ++
-        "\"cells\":\"..#...###.#####.###...#..\"}}");
+        "\"cells\":\"..#...###.#####.###...#..\",\"base\":null}}");
 }
 
 test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
@@ -179,7 +179,7 @@ test "moveReach with no Leading Model named shades where any Model could lead to
     try expectContains(abi.moveReachJson, view_json,
         \\"reach":{"unit":1,"leader":null,"distance":50}
     , "{\"ok\":{\"first\":{\"x\":525,\"y\":950},\"step\":25,\"columns\":10,\"rows\":5," ++
-        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\"}}");
+        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\",\"base\":null}}");
 }
 
 test "followerReach shades where a Follower may be set In Coherency" {

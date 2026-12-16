@@ -71,6 +71,8 @@ pub const Shading = struct {
     /// Row by row, one character a cell: '#' the Model may end its move with its centre there,
     /// '.' it may not.
     cells: []const u8,
+    /// The Base the cells are centres of, where it is not the Unit's own (SUMMON).
+    base: ?geometry.Base = null,
 };
 
 /// For Move, Run, Disengage and an ability's path.
@@ -162,7 +164,9 @@ fn abilityReach(
                 const across: usize = @intCast(column);
                 grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
             }
-            return grid.shading();
+            var shaded = grid.shading();
+            shaded.base = summon_query.baseOf(reader, ability);
+            return shaded;
         },
         // `abilityPath` refuses the rest.
         .ordinary, .no_path, .unchecked => unreachable,

@@ -18,6 +18,15 @@ const Model = @import("../unit.zig").Model;
 const movement_rules = geometry.movement_rules;
 const Point = geometry.Point;
 
+/// The Base of the Unit `ability` summons by its path, or null.
+pub fn baseOf(reader: *const Reader, ability: data.AbilityId) ?geometry.Base {
+    const profile = switch (reader.lookup(ability).path_rule) {
+        .summon => |profile| profile,
+        .move, .place, .morph, .none => return null,
+    };
+    return base_size.baseOf(content.unitProfile(reader.view.rules_version, profile));
+}
+
 /// The acting Unit, with the obstacles of the Unit of `profile` it would summon.
 pub fn leader(
     reader: *const Reader,
@@ -45,17 +54,6 @@ pub fn leader(
     };
 }
 
-/// What `summon.summon` asks of the Leading Model's end.
-fn allowed(
-    at: *const movement.Leader,
-    zones: []const geometry.measure.Zone,
-    to: Point,
-) bool {
-    if (!scene.onBattlefield(at.obstacles.board.battlefield, to)) return false;
-    if (!summon.touchesAny(at.unit, at.obstacles.mover.at(to))) return false;
-    return movement_rules.modelEndpointLegal(&at.obstacles, .{ .deploy = zones }, to);
-}
-
 pub fn judge(
     arena: Allocator,
     at: *const movement.Leader,
@@ -77,7 +75,8 @@ pub fn spanOf(at: *const movement.Leader) i32 {
 }
 
 /// Every point, to 1/100 inch, the new Model may be set on.
-// ponytail: scans the box round each Model, cheap for the one-Model Units that summon by path.
+// ponytail: scans the box round each Model: 2.7 ms a snap for Nova and her Decoy (engine.wasm,
+// ReleaseSmall). Keep the answer if a Unit of many Models ever summons by path.
 pub fn legalEnds(arena: Allocator, at: *const movement.Leader) Allocator.Error![]const Point {
     var found: std.ArrayList(Point) = .empty;
     const zones = try movement_action.enemyZones(arena, at.view, at.unit.owner) orelse
@@ -107,4 +106,15 @@ pub fn nearest(arena: Allocator, at: *const movement.Leader, to: Point) Allocato
         best = end;
     }
     return best;
+}
+
+/// What `summon.summon` asks of the Leading Model's end.
+fn allowed(
+    at: *const movement.Leader,
+    zones: []const geometry.measure.Zone,
+    to: Point,
+) bool {
+    if (!scene.onBattlefield(at.obstacles.board.battlefield, to)) return false;
+    if (!summon.touchesAny(at.unit, at.obstacles.mover.at(to))) return false;
+    return movement_rules.modelEndpointLegal(&at.obstacles, .{ .deploy = zones }, to);
 }
