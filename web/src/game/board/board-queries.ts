@@ -2,6 +2,7 @@
 import { type Answer, answerOf } from "../../engine/answer";
 import type { Engine, HandPlaced } from "../../engine/engine";
 import type {
+  Base,
   FollowersCheck,
   FollowersCheckProblem,
   GameView,
@@ -38,6 +39,8 @@ export interface MovePreview {
   placed: HandPlaced[];
   /** The most the move may go (1/100 inch); null where the engine does not say. */
   reach: number | null;
+  /** The Base of the Unit the ability summons at `move.to`; unset where the Leading Model goes. */
+  summoned?: Base;
 }
 
 export interface Sight {
@@ -61,7 +64,7 @@ export function shadingOf(
   const model = view.units.find((unit) => unit.id === reach.unit)?.models[reach.leader ?? 0];
   if (model === undefined) return answer;
   const facing = reach.facing ?? model.facing;
-  return { kind: "ok", value: grownShading(answer.value, model.base, facing) };
+  return { kind: "ok", value: grownShading(answer.value, answer.value.base ?? model.base, facing) };
 }
 
 /** Where a Follower may be set after a legal move: what the board shades for it. */
@@ -120,7 +123,7 @@ export function previewOf(
   if (engine === null || move === null) return waiting;
   const answer = answerOf(engine.previewMove(view, move, placed));
   if (answer.kind !== "ok") return answer;
-  const { spots, followers_check, reach, snapped } = answer.value;
+  const { spots, followers_check, reach, snapped, summoned } = answer.value;
   // A snapped answer judges another end: why `move.to` itself is refused is asked apart (#89).
   const asked = snapped ? answerOf(engine.checkMove(view, move)) : null;
   if (asked !== null && asked.kind !== "ok") return asked;
@@ -129,6 +132,7 @@ export function previewOf(
     move,
     check,
     ...(snapped ? { held: true as const } : {}),
+    ...(summoned ? { summoned } : {}),
     followers: [],
     lost: [],
     manual: [],

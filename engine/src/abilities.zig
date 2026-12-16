@@ -150,6 +150,8 @@ pub const Ability = struct {
         move: i32,
         /// PLACE (X): `distance` in 1/100 inch.
         place: struct { distance: i32, rule: place_file.Rule = .{} },
+        /// SUMMON of this one-Model Unit, in Base contact with a Model of the acting Unit.
+        summon: data.UnitProfileId,
         /// Judged only when used (MORPH sets a new Unit).
         morph,
         /// It reads no path: `takes_path` is false.

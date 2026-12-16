@@ -70,7 +70,8 @@ export function drawPreview(
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
   if (leader !== undefined) {
-    ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
+    const base = preview.summoned ?? leader.base;
+    ghost(ctx, camera, move.to, base, move.facing ?? leader.facing, colour);
   }
   const refused = refusedOf(unit, preview);
   for (const spot of followers) {
