@@ -110,6 +110,13 @@ function ringState(props: RingProps) {
     props.play.action() === "ability" && props.play.ability() === null
       ? (props.play.menu()?.rows[0] ?? null)
       : null;
+  const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
+    deployAnchor(last ?? null, {
+      unit: props.board.selected(),
+      ghost: props.board.deployPick()?.ghost ?? props.play.endGhost(),
+      passing: props.play.armed({ kind: "pass" }),
+    }),
+  );
   const listed = (armed: Petal | null) =>
     petalsOf({
       actions: props.play.actions(),
@@ -120,17 +127,11 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
+      placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
   const petals = createMemo(() => listed(armedPetal(props.play)));
   // What the digit keys count.
   const numbered = createMemo(() => listed(null));
-  const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
-    deployAnchor(last ?? null, {
-      unit: props.board.selected(),
-      ghost: props.board.deployPick()?.ghost ?? props.play.endGhost(),
-      passing: props.play.armed({ kind: "pass" }),
-    }),
-  );
   // `null`: nothing to place petals round (no petals, or the Unit is off the board).
   const layout = createMemo((): RingLayout | null => {
     const size = props.board.size();

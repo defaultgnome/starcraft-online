@@ -116,16 +116,16 @@ function LiveScreen(props: LiveScreenProps) {
     marks: () => feedback.marks(),
     shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
   });
+  const over = () => !takesCommands(props.held.room, props.held.view.result !== null);
   // Commands wait out the score review between Rounds.
-  const open = () =>
-    props.held.room.review === null &&
-    takesCommands(props.held.room, props.held.view.result !== null);
+  const open = () => props.held.room.review === null && !over();
   const play = createPlay({
     view: () => props.held.view,
     seat: () => props.info.seat,
     engine: () => props.engine(),
     content: () => props.content,
     open: () => props.live && open(),
+    over,
     send: (command) => props.send(command),
     board,
   });
