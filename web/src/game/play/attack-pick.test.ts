@@ -1,5 +1,5 @@
 import { createRoot, flush } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { Base, GameView, Model, Point } from "../../gen/engine";
@@ -32,6 +32,7 @@ describe("createAttackPick", () => {
         ],
       }),
       validTargets: () => ({ ok: [{ unit: 8, dice: 6, spotter: null, uses: null }] }),
+      eligibleReactions: () => ({ ok: [] }),
     } as unknown as Engine;
     createRoot((dispose) => {
       const pick = createAttackPick({
@@ -61,6 +62,7 @@ describe("createAttackPick with a weapon the engine no longer offers", () => {
         ],
       }),
       validTargets,
+      eligibleReactions: () => ({ ok: [] }),
     } as unknown as Engine;
     createRoot((dispose) => {
       const pick = createAttackPick({
@@ -75,6 +77,119 @@ describe("createAttackPick with a weapon the engine no longer offers", () => {
       // One weapon left: no weapons row to choose from.
       expect(pick.menu()?.rows[0]).toEqual([]);
       dispose();
+    });
+  });
+});
+
+describe("a Siege Tank's targeting Reactions", () => {
+  const tank = {
+    units: [
+      {
+        id: "tank",
+        weapons: [{ id: "cannon", name: "Shock Cannon", phase: "assault" }],
+        abilities: [],
+        upgrades: [
+          { ability: { id: "smart_shells", name: "Smart Shells" }, effects: [] },
+          { ability: { id: "shaped_blast", name: "Shaped Blast" }, effects: [] },
+        ],
+      },
+    ],
+  } as unknown as ContentData;
+  const board = { units: [{ id: 1, owner: 0, profile: "tank" }] } as unknown as GameView;
+  const near = { unit: 8, dice: 6, spotter: null, uses: null };
+  const far = { unit: 9, dice: 6, spotter: null, uses: "smart_shells" };
+  const engaged = { unit: 10, dice: 6, spotter: null, uses: "shaped_blast" };
+  const run = (eligible: string[], body: (pick: Pick, stage: Mock) => void) => {
+    const stage = vi.fn();
+    const engine = {
+      unitWeapons: () => ({ ok: [{ weapon: "cannon", upgrade: null, models: 1, usable: true }] }),
+      validTargets: () => ({ ok: [near, far, engaged] }),
+      eligibleReactions: () => ({
+        ok: eligible.map((ability) => ({ owner: { unit: 1 }, ability })),
+      }),
+      blastCover: () => ({ failure: "no template" }),
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => board,
+        engine: () => engine,
+        content: () => tank,
+        stage,
+      });
+      pick.start(1, "ranged_attack");
+      flush();
+      body(pick, stage);
+      dispose();
+    });
+  };
+  type Pick = ReturnType<typeof createAttackPick>;
+  const labels = (pick: Pick) =>
+    pick
+      .menu()
+      ?.rows.flat()
+      .map((entry) => entry.label);
+  const answer = (pick: Pick, label: string) => {
+    pick
+      .menu()
+      ?.rows.flat()
+      .find((entry) => entry.label === label)
+      ?.choose();
+    flush();
+  };
+  const both = ["smart_shells", "shaped_blast"];
+
+  it("asks Shaped Blast first, and takes no target until answered", () => {
+    run(both, (pick, stage) => {
+      expect(labels(pick)).toEqual(["Use Shaped Blast", "Don't use Shaped Blast"]);
+      expect(pick.tap(9)).toBe(false);
+      expect(pick.marked()).toEqual([]);
+      expect(stage).not.toHaveBeenCalledWith(expect.objectContaining({ target: 9 }));
+    });
+  });
+
+  it("asks Smart Shells once Shaped Blast is declined", () => {
+    run(both, (pick) => {
+      answer(pick, "Don't use Shaped Blast");
+      expect(labels(pick)).toEqual(["Use Smart Shells", "Don't use Smart Shells"]);
+    });
+  });
+
+  it("asks nothing more after a yes, and stages what was said yes to", () => {
+    run(both, (pick, stage) => {
+      answer(pick, "Use Shaped Blast");
+      expect(pick.marked()).toEqual([8, 10]);
+      pick.tap(8);
+      expect(stage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ target: 8, uses: "shaped_blast" }),
+      );
+    });
+  });
+
+  it("offers only targets that need no Reaction when both are declined", () => {
+    run(both, (pick, stage) => {
+      answer(pick, "Don't use Shaped Blast");
+      answer(pick, "Don't use Smart Shells");
+      expect(pick.marked()).toEqual([8]);
+      expect(pick.tap(9)).toBe(false);
+      pick.tap(8);
+      expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ target: 8, uses: null }));
+    });
+  });
+
+  it("asks only the Reactions the engine lists as eligible", () => {
+    run(["smart_shells"], (pick, stage) => {
+      expect(labels(pick)).toEqual(["Use Smart Shells", "Don't use Smart Shells"]);
+      answer(pick, "Use Smart Shells");
+      pick.tap(9);
+      expect(stage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ target: 9, uses: "smart_shells" }),
+      );
+    });
+  });
+
+  it("asks nothing when none is eligible", () => {
+    run([], (pick) => {
+      expect(pick.marked()).toEqual([8]);
     });
   });
 });

@@ -97,6 +97,8 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
         ok: Object.entries(needs).map(([unit, faces]) => ({ unit: Number(unit), needs: faces })),
       };
     },
+
+    eligibleReactions: () => ({ ok: [] }),
     blastCover: () =>
       broken.blast
         ? {
