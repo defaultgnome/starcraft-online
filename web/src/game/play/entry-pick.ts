@@ -28,6 +28,17 @@ export interface EntryPickOptions {
 /** What the engine says of a Deploy to a spot, or why it could not. */
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
+/** The Entry Edges of a Deploy and the ground its Leading Model may be set on. */
+export function deployArea(check: DeployCheck): Omit<DeployPick, "ghost"> {
+  const { edges, starts, reach, range, placed, radius } = check;
+  const zones = check.zones.map((zone) => grown(zone, radius));
+  // A Model set down is drawn its PLACE's range; one moved in, its Speed.
+  const distance = placed ? range : reach;
+  const lines =
+    distance > 0 && starts.length > 0 ? { lines: starts, distance, inset: radius } : null;
+  return { edges, reach: lines, zones };
+}
+
 export function createEntryPick(options: EntryPickOptions) {
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
@@ -171,18 +182,14 @@ function deployLookups(options: EntryPickOptions) {
     const sent = { via, to: spot, placed: false };
     const none: DeployPick = { edges: [], reach: null, zones: [], ghost: null };
     if (found.kind !== "ok") return { pick: none, sent };
-    const { edges, starts, reach, range, from, within, placed, in_zone, radius } = found.check;
-    const zones = found.check.zones.map((zone) => grown(zone, radius));
+    const { from, within, placed, in_zone } = found.check;
     // A Model set down has no way in: its ghost draws no line.
     const start = placed ? found.check.to : from;
     const ghost =
       to === null || start === null || base === null
         ? null
         : { at: found.check.to, from: start, base, facing, ok: within && !in_zone };
-    // A Model set down is drawn its PLACE's range; one moved in, its Speed.
-    const distance = placed ? range : reach;
-    const lines = distance > 0 && starts.length > 0 ? { lines: starts, distance } : null;
-    const pick: DeployPick = { edges, reach: lines, zones, ghost };
+    const pick: DeployPick = { ...deployArea(found.check), ghost };
     return { pick, sent: { via: found.check.via, to: found.check.to, placed } };
   };
   return { baseOf, checkOf, pickOf };

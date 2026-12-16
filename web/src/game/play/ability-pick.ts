@@ -24,6 +24,7 @@ import { judgedEnd } from "../board/board-queries";
 import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { nearestEdge } from "./ability-aim";
+import { deployArea } from "./entry-pick";
 import {
   type Aim,
   aimed,
@@ -104,26 +105,48 @@ function arrivingAt(view: GameView, draft: Draft) {
   return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
 }
 
+type ArrivalCheck = ReturnType<Engine["checkDeploy"]>;
+const arrival_checks = new WeakMap<AbilityPickOptions, { asked: unknown[]; found: ArrivalCheck }>();
+
+/**
+ * The engine's check of the Unit arriving at its Faction Indicator, going to `to`; null where none
+ * arrives. The last answer is kept: a pointer move asks for the same spot several times.
+ */
+function arrivalCheck(options: AbilityPickOptions, draft: Draft, to: Point) {
+  const view = options.view();
+  const arriving = arrivingAt(view, draft);
+  const engine = options.engine();
+  if (arriving === null || engine === null) return null;
+  const facing = draft.path?.facing ?? null;
+  const asked = [engine, view, arriving.unit, arriving.token, to.x, to.y, facing];
+  let last = arrival_checks.get(options);
+  if (last === undefined || !asked.every((part, index) => part === last?.asked[index])) {
+    const via = { faction_indicator: { token: arriving.token } };
+    last = { asked, found: engine.checkDeploy(view, arriving.unit, to, via, facing) };
+    arrival_checks.set(options, last);
+  }
+  return "ok" in last.found ? last.found.ok : null;
+}
+
+/** Where the Unit arriving at its Faction Indicator may be set, for the board to shade. */
+function arrivalArea(options: AbilityPickOptions, draft: Draft): DeployPick | null {
+  // The area does not depend on the spot: any one tells it.
+  const check = arrivalCheck(options, draft, draft.path?.to ?? { x: 0, y: 0 });
+  // No Entry Edge at an indicator, and `arrivalGhosts` draws the ghost.
+  return check && { ...deployArea(check), edges: [], ghost: null };
+}
+
 /** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
 function arrivalRefusal(options: AbilityPickOptions, draft: Draft): string | null {
-  const arriving = arrivingAt(options.view(), draft);
-  if (arriving === null || draft.path === null) return null;
-  const via = { faction_indicator: { token: arriving.token } };
-  const { to, facing = null } = draft.path;
-  const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
-  if (found === undefined || !("ok" in found) || !found.ok.in_zone) return null;
+  if (draft.path === null || !arrivalCheck(options, draft, draft.path.to)?.in_zone) return null;
   return rejectionMessage({ engine: "in_zone_of_influence" });
 }
 
 /** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
 function snapped(options: AbilityPickOptions, draft: Draft, held: boolean): Draft {
-  const arriving = arrivingAt(options.view(), draft);
-  if (arriving !== null && draft.path !== null) {
-    const via = { faction_indicator: { token: arriving.token } };
-    const { to, facing = null } = draft.path;
-    const found = options.engine()?.checkDeploy(options.view(), arriving.unit, to, via, facing);
-    if (found === undefined || !("ok" in found)) return draft;
-    return { ...draft, path: { ...draft.path, to: found.ok.to } };
+  if (draft.path !== null && arrivingAt(options.view(), draft) !== null) {
+    const check = arrivalCheck(options, draft, draft.path.to);
+    return check === null ? draft : { ...draft, path: { ...draft.path, to: check.to } };
   }
   const move = moveOf(options.view(), draft);
   // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
@@ -174,7 +197,10 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
 }
 
-/** The edges are the Deploy picker's too: only what an ability drew is taken off again. */
+/**
+ * The Deploy overlay (table edges, or an arrival's ground) is the Deploy picker's too: only what
+ * an ability drew is taken off again.
+ */
 function createEdgeOverlay(board: BoardModel) {
   let drawn = false;
   return (pick: DeployPick | null) => {
@@ -207,7 +233,7 @@ function createEditing(
     options.board.setReach(down === null ? reachOf(options, next) : null);
     options.board.setPlaced(next.placed);
     options.board.setFollowerAim(down && followerAim(options.view(), down, next.placed));
-    showEdges(edgePick(options, next));
+    showEdges(edgePick(options, next) ?? arrivalArea(options, next));
     options.stage(stagedOf(next));
   };
   const change = (part: Edit, dragging = false) => {

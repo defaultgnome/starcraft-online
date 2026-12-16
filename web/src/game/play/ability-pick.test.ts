@@ -112,7 +112,7 @@ const engine = {
     return { ok: { cells: targets.length < takes ? "#" : "." } };
   },
   // Every Deploy at an indicator is drawn up to the same spot.
-  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
+  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 }, edges: [], starts: [], zones: [] } }),
   legalActions: () => ({ ok: [] }),
   // A one-target ability: once it is named, no other may follow it.
   abilityTargets: (_: GameView, { targets }: { targets: unknown[] }) => ({
@@ -646,6 +646,33 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("shades where the Unit may arrive at the Faction Indicator (#89)", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const at = { x: 1000, y: 900 };
+    const starts = [{ a: at, b: at }];
+    const ok = { to: at, placed: true, range: 300, reach: 0, starts, edges: [], zones: [] };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { ...ok, radius: 50 } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    expect(made.board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [],
+      reach: { lines: starts, distance: 300, inset: 50 },
+      zones: [],
+      ghost: null,
+    });
+    check.mockRestore();
+    made.dispose();
+  });
+
   it("shows an arrival at a Faction Indicator in the enemy's Zone of Influence as refused", () => {
     const input = {
       ability_input: {
@@ -658,7 +685,7 @@ describe("aiming an ability", () => {
     } as unknown as Decision;
     const to = { x: 940, y: 900 };
     const check = vi.spyOn(engine, "checkDeploy");
-    check.mockReturnValue({ ok: { to, in_zone: true } } as never);
+    check.mockReturnValue({ ok: { to, in_zone: true, edges: [], starts: [], zones: [] } } as never);
     const made = setup(input, [], true);
     made.act(() => made.play.select(3));
     made.act(() => made.play.tap(null, to));
