@@ -631,7 +631,7 @@ describe("Deploy", () => {
   const options = { extra: [reserve], legal: { 4: ["deploy"] as ActionKind[] } };
   const lines = [{ a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } }];
   const edge = { a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } };
-  const reach = { lines, distance: 400 };
+  const reach = { lines, distance: 400, inset: 63 };
   const from = { x: 900, y: -63 };
   const to = { x: 900, y: 337 };
 

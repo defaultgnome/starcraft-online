@@ -665,7 +665,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.select(3));
     expect(made.board.setDeployPick).toHaveBeenLastCalledWith({
       edges: [],
-      reach: { lines: starts, distance: 300 },
+      reach: { lines: starts, distance: 300, inset: 50 },
       zones: [],
       ghost: null,
     });

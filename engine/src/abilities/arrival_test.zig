@@ -567,6 +567,25 @@ test "checkDeploy at a Faction Indicator says when the spot is in the enemy's Zo
     try expect(shut.in_zone);
 }
 
+test "checkDeploy at a Faction Indicator gives the range its Leading Model is set within" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    const token = try indicator(&s, at(1500, 1500));
+    var ctx = indicatorUser(&s);
+    const via: DeployVia = .{ .faction_indicator = .{ .token = token } };
+    const found = try deploy_query.checkDeployOf(&ctx.reader, marines, at(4000, 1500), via, null);
+    try expectEqual(1, found.starts.len);
+    try expectEqual(at(1500, 1500), found.starts[0].a);
+    try expectEqual(at(1500, 1500), found.starts[0].b);
+    // The farthest centre still in contact: both radii and the contact gap.
+    const range: u32 = 50 + radius + engine.geometry.limits.base_contact_gap_max;
+    try expectEqual(range, found.range);
+    // Where the check itself sets it is inside that range.
+    try expect(found.to.x > 1500 + 50 and found.to.x <= 1500 + @as(i32, @intCast(range)));
+}
+
 test "DISPLACEMENT: a deploy at an indicator sets a token under the Leading Model beside it" {
     var s = GameScenario.init(table);
     defer s.deinit();

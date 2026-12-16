@@ -106,8 +106,11 @@ export interface Readout {
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
 export interface DeployPick {
   edges: Segment[];
-  /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
-  reach: { lines: Segment[]; distance: number } | null;
+  /**
+   * The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts, its
+   * centre `inset` or more inside the battlefield's edge.
+   */
+  reach: { lines: Segment[]; distance: number; inset: number } | null;
   /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
   zones: Zone[];
   ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;

@@ -68,7 +68,7 @@ pub const DeployCheck = struct {
     starts: []const geometry.Segment,
     /// The Leading Model's Base reach (its radius, or half its length for an oval), 1/100 inch.
     radius: i32,
-    /// PLACE: how far from `starts` the Leading Model's centre may be set; 0 otherwise.
+    /// PLACE or Faction Indicator: how far from `starts` the centre may be set; 0 otherwise.
     range: u32 = 0,
 };
 
@@ -167,7 +167,7 @@ pub fn checkDeployOf(
     };
     // An ability's answer, not a `deploy` command: `arrival` has no way of its own for it.
     if (via == .faction_indicator) {
-        indicatorCheck(view, unit, via.faction_indicator.token, facing, &check);
+        try indicatorCheck(reader, unit, via.faction_indicator.token, facing, &check);
         try zoneCheck(reader.arena, view, unit, facing, &check);
         return check;
     }
@@ -241,14 +241,19 @@ fn add(
 
 /// The Leading Model in base contact with the Faction Indicator, as near `to` as that allows.
 fn indicatorCheck(
-    view: *const GameView,
+    reader: *const Reader,
     unit: *const Unit,
     id: u16,
     facing: ?geometry.Facing,
     check: *DeployCheck,
-) void {
+) Allocator.Error!void {
+    const view = reader.view;
     const token = view.findToken(id) orelse return;
     check.placed = true;
+    const centre = token.circle.centre;
+    check.starts = try reader.arena.dupe(geometry.Segment, &.{.{ .a = centre, .b = centre }});
+    const apart = token.circle.reach() + check.radius + geometry.limits.base_contact_gap_max;
+    check.range = @intCast(apart);
     const clear = touching(token.circle, check.radius, check.to);
     const base = arrival.baseAt(view, unit.id, clear, facing);
     check.to = drawnIn(token.circle, base);

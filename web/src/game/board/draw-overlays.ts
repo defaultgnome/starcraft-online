@@ -1,6 +1,15 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import { byId } from "../../data/ids";
-import type { Base, BlastCover, Model, Point, Shading, Unit, Zone } from "../../gen/engine";
+import type {
+  Base,
+  BlastCover,
+  GameView,
+  Model,
+  Point,
+  Shading,
+  Unit,
+  Zone,
+} from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
@@ -164,6 +173,7 @@ export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
+  view: GameView,
   { edges, reach, zones, ghost: spot }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
@@ -176,6 +186,7 @@ export function drawDeployPick(
     // The same Speed from anywhere along each line the Leading Model starts on.
     ctx.save();
     clipOut(ctx, camera, zones);
+    clipToGround(ctx, camera, view, reach.inset);
     // One path, one fill: overlapping capsules are shaded once.
     // ponytail: shades legal centres; the move preview grows its shading by the Base
     // (grownShading). Grow by the Base if players read the gap as wrong.
@@ -214,6 +225,35 @@ function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonl
     ctx.beginPath();
     ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
     ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+    ctx.clip("evenodd");
+  }
+}
+
+/** Keeps what is drawn next on the battlefield, `inset` from its edge, and out of its walls. */
+// ponytail: walls by their footprint, not grown by the Base, and an IMPASSABLE platform stays
+// shaded (telling one needs the engine's `isImpassable`). The engine still refuses both.
+function clipToGround(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  { map, removed_terrain }: GameView,
+  inset: number,
+): void {
+  const min = toScreen(camera, { x: inset, y: inset });
+  const max = toScreen(camera, { x: map.width - inset, y: map.height - inset });
+  ctx.beginPath();
+  ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+  ctx.clip();
+  const far_px = 1e6;
+  for (const [index, { kind, size, footprint }] of map.terrain.entries()) {
+    if (kind !== "wall" || size < 2 || removed_terrain?.includes(index)) continue;
+    ctx.beginPath();
+    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
+    footprint.forEach((point, corner) => {
+      const { x, y } = toScreen(camera, point);
+      if (corner === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
     ctx.clip("evenodd");
   }
 }
