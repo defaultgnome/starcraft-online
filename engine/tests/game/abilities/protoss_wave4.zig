@@ -772,6 +772,17 @@ test "Shuttle: declining leaves the Reaver in Reserves and the indicator goes" {
     try expectEqual(0, s.view().tokens.len);
 }
 
+test "A Unit in Reserves does not hear a passive that does not work there" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    // Timed Life would remove a Scarab at the End of the Round, were it heard in Reserves.
+    const scarab = try s.unit(0, .scarab, 1, &.{});
+    _ = try s.put(1, .marine, .{ .at = &.{at(3500, 2500)} });
+    try s.activation(.combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect(!removed(&s, scarab));
+}
+
 const Blink = struct {
     s: GameScenario,
     slayer: engine.UnitId,
@@ -882,11 +893,12 @@ fn endsActivation(
     owner: engine.PlayerId,
     profile: data.UnitProfileId,
     gap: i32,
+    dice: []const engine.Event.DieFace,
 ) !struct { unit: engine.UnitId, events: []const engine.Event } {
     _ = scarab;
     const x = 1000 + radiusOf(.scarab) + gap + radiusOf(profile);
     const unit = try s.put(owner, profile, .{ .at = &.{at(x, 1000)} });
-    try s.forceDice(&all_ones);
+    try s.forceDice(dice);
     try s.activation(.assault, owner);
     try s.apply(.{ .unit_activated = .{ .unit = unit } });
     try s.decide(.{ .unit_turn = .{ .player = owner, .unit = unit, .stage = .after_action } });
@@ -899,7 +911,7 @@ fn detonates(owner: engine.PlayerId, profile: data.UnitProfileId, gap: i32) !boo
     defer s.deinit();
     const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
     _ = try s.put(1 - owner, .zealot, .{ .at = &.{at(3500, 2500)} });
-    const ended = try endsActivation(&s, scarab, owner, profile, gap);
+    const ended = try endsActivation(&s, scarab, owner, profile, gap, &all_ones);
     const struck = declaredBy(ended.events, scarab) == ended.unit;
     try expectEqual(struck, removed(&s, scarab));
     return struck;
@@ -912,12 +924,46 @@ test "Proximity Detonation: an Enemy Ground Unit ending its Activation within 2 
     try expect(!try detonates(0, .marine, 150));
 }
 
+/// Twelve hits, then saves that fail.
+const hitting: [24]engine.Event.DieFace = blk: {
+    var dice: [24]engine.Event.DieFace = @splat(1);
+    @memset(dice[0..12], 6);
+    break :blk dice;
+};
+
+fn damagedBy(events: []const engine.Event, unit: engine.UnitId) bool {
+    for (events) |event| {
+        if (event == .damage_dealt and event.damage_dealt.unit == unit) return true;
+    }
+    return false;
+}
+
+/// The Marine ends its Activation `gap` from the Scarab, which then strikes with hits.
+fn strikeHurts(gap: i32) !bool {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(0, .zealot, .{ .at = &.{at(3500, 2500)} });
+    const ended = try endsActivation(&s, scarab, 1, .marine, gap, &hitting);
+    try expectEqual(ended.unit, declaredBy(ended.events, scarab).?);
+    try expect(removed(&s, scarab));
+    return damagedBy(ended.events, ended.unit);
+}
+
+test "Proximity Detonation: the strike lands on a Unit within 2 inches, not in contact" {
+    try expect(try strikeHurts(150));
+}
+
+test "Proximity Detonation: the strike lands on a Unit the Scarab is Engaged with" {
+    try expect(try strikeHurts(0));
+}
+
 test "Proximity Detonation: the next Activation is asked once it has resolved" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
     _ = try s.put(0, .zealot, .{ .at = &.{at(3500, 2500)} });
-    _ = try endsActivation(&s, scarab, 1, .marine, 150);
+    _ = try endsActivation(&s, scarab, 1, .marine, 150, &all_ones);
     try expectEqual(0, s.view().decisionTop().?.activation.player);
 }
 
@@ -944,6 +990,32 @@ test "Explosive Charge: a successful Charge, then a Close Combat Attack, then re
     defer charged.s.deinit();
     try expect(declaredBy(charged.events, charged.scarab) != null);
     try expect(removed(&charged.s, charged.scarab));
+}
+
+/// A Scarab charging two Marines it ends between, in contact with both; `gone` destroys the
+/// first before the move. Who the Scarab then strikes, or null if no one.
+fn chargesTwo(gone: bool) !?engine.UnitId {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
+    const first = try s.put(1, .marine, .{ .at = &.{at(1250, 839)} });
+    const second = try s.put(1, .marine, .{ .at = &.{at(1250, 1161)} });
+    try s.activation(.assault, 0);
+    try s.forceDice(&.{6});
+    const targets = try s.arena.allocator().dupe(engine.UnitId, &.{ first, second });
+    _ = (try s.command(0, .{ .declare_charge = .{ .unit = scarab, .targets = targets } })).accepted;
+    if (gone) try s.destroy(first, &.{0}, true);
+    try s.forceDice(&all_ones);
+    const moved = try s.command(0, .{ .charge_move = .{ .to = at(1250, 1000) } });
+    try expect(moved == .accepted);
+    try expect(removed(&s, scarab) or declaredBy(moved.accepted, scarab) == null);
+    return declaredBy(moved.accepted, scarab);
+}
+
+test "Explosive Charge: strikes the first of two targets, or the next one standing" {
+    const marines = [_]engine.UnitId{ 2, 3 };
+    try expectEqual(marines[0], (try chargesTwo(false)).?);
+    try expectEqual(marines[1], (try chargesTwo(true)).?);
 }
 
 test "Explosive Charge: the Scarab's own Close Combat Attack Action leaves it standing" {
@@ -975,12 +1047,18 @@ test "Proximity Detonation: Pylon Overwatch and the Scarab both resolve, then th
     try s.activation(.assault, 1);
     try s.apply(.{ .unit_activated = .{ .unit = marine } });
     try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
-    var struck = std.EnumSet(enum { pylon, scarab }).empty;
+    const Striker = enum { pylon, scarab };
+    var struck = std.EnumSet(Striker).empty;
+    var first: ?Striker = null;
     var step = try s.command(1, .end_activation);
     for (0..6) |_| {
         if (step == .accepted) {
             if (declaredBy(step.accepted, scarab) != null) struck.insert(.scarab);
             if (declaredBy(step.accepted, pylon) != null) struck.insert(.pylon);
+            // The Scarab waits for the Reaction window to be answered (R-213).
+            if (first == null and struck.count() > 0) {
+                first = if (struck.contains(.pylon)) .pylon else .scarab;
+            }
         }
         const top = s.view().decisionTop().?;
         if (top == .activation) break;
@@ -994,6 +1072,7 @@ test "Proximity Detonation: Pylon Overwatch and the Scarab both resolve, then th
     }
     try expect(struck.contains(.pylon));
     try expect(struck.contains(.scarab));
+    try expectEqual(Striker.pylon, first.?);
     try expect(removed(&s, scarab));
     // Every Unit has activated, so the Round turns over to who goes first next.
     try expect(s.view().decisionTop().? == .choice);

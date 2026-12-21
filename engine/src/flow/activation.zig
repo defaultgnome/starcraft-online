@@ -163,7 +163,8 @@ fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     // A removed Unit (a Scarab that struck) is gone: nothing reacts to its end.
     if (exec.view().findUnit(unit) != null) {
         try reactions.offer(exec, ending);
-        try notify.notify(exec, .{ .activation_ended = ending.activation_ending });
+        // Passives hear it once every window above is answered (`reactions.resume`).
+        try reactions.offer(exec, .{ .activation_ended = ending.activation_ending });
     }
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
