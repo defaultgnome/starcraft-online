@@ -588,6 +588,7 @@ describe("aiming an ability", () => {
     made.board.shading.mockReturnValue({ kind: "ok", value: shading } as never);
     expect(made.board.setPointAim).toHaveBeenLastCalledWith(
       expect.objectContaining({ unit: 1, ability: "force_wall", targets: [] }),
+      expect.anything(),
     );
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 400, y: 400 } }] });
@@ -607,6 +608,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.board.setPointAim).toHaveBeenLastCalledWith(
       expect.objectContaining({ targets: [] }),
+      null,
     );
     made.act(() => made.play.tap(null, { x: 700, y: 300 }));
     expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 700, y: 300 } }] });

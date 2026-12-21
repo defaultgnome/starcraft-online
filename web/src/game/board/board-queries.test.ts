@@ -199,15 +199,14 @@ test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
   expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
 });
 
-test("a follower's or a point's spots are drawn grown by the Base that stands there", () => {
+test("spots are drawn grown by the Base that lands there, and as they are for a blast", () => {
   const grid = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
-  const found = { ...grid, base: null };
-  const model = view.units[0]?.models[0];
-  if (model === undefined) throw new Error("no model");
-  const answer = shownShading(view, 1, 0, { kind: "ok", value: found });
-  expect(answer).toEqual({ kind: "ok", value: grownShading(found, model.base, model.facing) });
-  const summoned = { ...found, base: { circle: { radius: 160 } } };
-  const drawn = shownShading(view, 1, 0, { kind: "ok", value: summoned });
-  expect(drawn).toEqual({ kind: "ok", value: grownShading(summoned, summoned.base, model.facing) });
-  expect(shownShading(view, 1, 0, { kind: "waiting" })).toEqual({ kind: "waiting" });
+  const found = { kind: "ok" as const, value: { ...grid, base: null } };
+  const base = { circle: { radius: 160 } };
+  expect(shownShading(found, base, 3)).toEqual({
+    kind: "ok",
+    value: grownShading(found.value, base, 3),
+  });
+  expect(shownShading(found, null, 0)).toBe(found);
+  expect(shownShading({ kind: "waiting" }, base, 0)).toEqual({ kind: "waiting" });
 });

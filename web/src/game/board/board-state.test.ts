@@ -1,16 +1,20 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
-import type { GameView } from "../../gen/engine";
+import type { GameView, Move } from "../../gen/engine";
 import { toggleTool } from "../tools";
 import { createBoard } from "./board-state";
 import { unitAt } from "./test-units";
 
 const map = { width: 4000, height: 3000, terrain: [] };
 const units = [unitAt(1, [[100, 100]]), unitAt(2, [[900, 900]])];
-const full = { map, units, players: [], removed_terrain: [] } as unknown as GameView;
+const full = { map, units, players: [], decisions: [], removed_terrain: [] } as unknown as GameView;
+
+const one = { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#" };
 
 const engine = {
+  followerReach: () => ({ ok: { ...one, base: null } }),
+  pointTargets: () => ({ ok: { ...one, base: null } }),
   moveReach: (_view: GameView, reach: { unit: number }) =>
     reach.unit === 1
       ? { ok: { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#" } }
@@ -162,5 +166,60 @@ test("a map of another size refits without an untracked read", () => {
   expect(board.camera().scale).toBeLessThan(before);
   expect(warn).not.toHaveBeenCalled();
   warn.mockRestore();
+  dispose();
+});
+
+const columnsOf = (shading: { kind: string; value?: { columns: number } }) =>
+  shading.kind === "ok" ? shading.value?.columns : undefined;
+
+test("a follower's spots are drawn grown while the shading to snap to stays raw", () => {
+  const { board, dispose } = setup();
+  const move: Move = {
+    kind: "charge",
+    unit: 1,
+    leader: 0,
+    to: { x: 100, y: 100 },
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability: null,
+    facing: null,
+  };
+  board.setFollowerAim({ move, placed: [], model: 0 });
+  flush();
+  expect(columnsOf(board.shading())).toBe(1);
+  expect(columnsOf(board.scene().shading)).toBeGreaterThan(1);
+  dispose();
+});
+
+test("a point aim grows only where a body lands, and a move's shading is grown once", () => {
+  const { board, dispose } = setup();
+  const aim = {
+    unit: 1,
+    owner: { unit: 1 },
+    ability: "holo_decoy",
+    option: 0,
+    targets: [],
+    facings: [],
+  };
+  board.setPointAim(aim as never);
+  flush();
+  // A blast: nothing stands at the point.
+  expect(columnsOf(board.scene().shading)).toBe(1);
+  board.setPointAim(aim as never, { circle: { radius: 160 } });
+  flush();
+  expect(columnsOf(board.shading())).toBe(1);
+  expect(columnsOf(board.scene().shading)).toBeGreaterThan(1);
+  board.setPointAim(null);
+  board.setReach({
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
+  flush();
+  expect(columnsOf(board.scene().shading)).toBe(columnsOf(board.shading()));
   dispose();
 });
