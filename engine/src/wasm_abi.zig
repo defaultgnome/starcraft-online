@@ -100,6 +100,9 @@ pub const PreviewMoveInput = struct {
     view: GameView,
     move: query.Move,
     placed: []const preview.HandPlaced,
+    /// A Unit in Reserves about to Deploy (`move.unit`): its Leading Model's way is judged as
+    /// that Deploy; null for a Unit on the battlefield.
+    deploy: ?query.Deploying = null,
 };
 
 /// `checkDeploy`: a Unit in Reserves, the spot its Leading Model would end on, and the way.
@@ -123,6 +126,14 @@ pub const FollowerReachInput = struct {
     move: query.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+    /// As `PreviewMoveInput.deploy`.
+    deploy: ?query.Deploying = null,
+};
+
+/// `deployReach`: a Unit in Reserves and the way it comes in.
+pub const DeployReachInput = struct {
+    view: GameView,
+    reach: query.DeployReach,
 };
 
 /// `pointTargets`: an ability aimed at a point.
@@ -283,12 +294,17 @@ pub const queries = .{
     \\(not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
+    \\With `deploy` ({ via, from }) the Unit is in Reserves and `move` is its Leading Model's
+    \\Deploy end: judged as Confirm judges a Deploy (not snapped; `reach` is the Speed in
+    \\Reserves or a PLACE's distance). With no room for the others every Spot has no place.
     },
     .{ .name = "autoCoherency", .Input = PreviewMoveInput, .run = preview.autoCoherency, .doc =
     \\Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
     \\`WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
     \\that may stand there and is In Coherency stays; the others are set around those.
-    \\`in_coherency` is false when some Follower has no spot, or none In Coherency.
+    \\`in_coherency` is false when some Follower has no spot, or none In Coherency; a Deploy
+    \\(`deploy`, as for `previewMove`) with no room for them gives `in_coherency` false and every
+    \\Spot with no place.
     },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
@@ -303,7 +319,14 @@ pub const queries = .{
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
     \\clear of the Leading Model's end and the other Models of `placed`, and joined to the
     \\Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
-    \\rest.
+    \\rest. `deploy` as for `previewMove`.
+    },
+    .{ .name = "deployReach", .Input = DeployReachInput, .run = query.deployReach, .doc =
+    \\Where a Unit in Reserves may Deploy its Leading Model: JSON `DeployReachInput` in,
+    \\`WasmResult<Shading>` out. '#' where `reach.via` lets the Leading Model's centre end and
+    \\Confirm accepts it: within Speed over the edges, outside the enemy's Zones of Influence,
+    \\clear of Models and walls; within a PLACE's range; a ring of Base contact one cell wide.
+    \\Send the spot to `checkDeploy` for the `from` and `to` of the command.
     },
     .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
     \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,

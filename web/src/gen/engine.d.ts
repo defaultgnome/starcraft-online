@@ -237,6 +237,23 @@ export interface DeployCheck {
   range: number;
 }
 
+export interface DeployReachInput {
+  view: GameView;
+  reach: DeployReach;
+}
+
+export interface DeployReach {
+  unit: number;
+  via: DeployVia;
+  leader: number;
+  facing: number | null;
+}
+
+export interface Deploying {
+  via: DeployVia;
+  from: Point | null;
+}
+
 export interface Spot {
   model: number;
   at: Point | null;
@@ -1554,13 +1571,18 @@ export interface EngineExports {
    * (not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
    * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
    * empty and covers every Spot with no place; `reach` is the most the move may go.
+   * With `deploy` ({ via, from }) the Unit is in Reserves and `move` is its Leading Model's
+   * Deploy end: judged as Confirm judges a Deploy (not snapped; `reach` is the Speed in
+   * Reserves or a PLACE's distance). With no room for the others every Spot has no place.
    */
   previewMove(ptr: number, len: number): number;
   /**
    * Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
    * `WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
    * that may stand there and is In Coherency stays; the others are set around those.
-   * `in_coherency` is false when some Follower has no spot, or none In Coherency.
+   * `in_coherency` is false when some Follower has no spot, or none In Coherency; a Deploy
+   * (`deploy`, as for `previewMove`) with no room for them gives `in_coherency` false and every
+   * Spot with no place.
    */
   autoCoherency(ptr: number, len: number): number;
   /**
@@ -1577,9 +1599,17 @@ export interface EngineExports {
    * `FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
    * clear of the Leading Model's end and the other Models of `placed`, and joined to the
    * Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
-   * rest.
+   * rest. `deploy` as for `previewMove`.
    */
   followerReach(ptr: number, len: number): number;
+  /**
+   * Where a Unit in Reserves may Deploy its Leading Model: JSON `DeployReachInput` in,
+   * `WasmResult<Shading>` out. '#' where `reach.via` lets the Leading Model's centre end and
+   * Confirm accepts it: within Speed over the edges, outside the enemy's Zones of Influence,
+   * clear of Models and walls; within a PLACE's range; a ring of Base contact one cell wide.
+   * Send the spot to `checkDeploy` for the `from` and `to` of the command.
+   */
+  deployReach(ptr: number, len: number): number;
   /**
    * Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
    * `WasmResult<Shading>` out, over the whole battlefield. '#' where the ability accepts

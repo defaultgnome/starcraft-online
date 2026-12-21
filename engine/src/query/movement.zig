@@ -213,9 +213,29 @@ pub fn followersOf(
     ) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // Only a Deploy is refused.
-        error.DeployRefused => unreachable,
+        // A Deploy with no room: the player sets the Followers by hand.
+        error.DeployRefused => return unplaced(arena, legal.leader.unit.models.len, move.leader),
     };
     return placement.spots;
+}
+
+/// A Spot with no place for each Model but the Leading Model: none is in Coherency.
+pub fn unplaced(
+    arena: Allocator,
+    count: usize,
+    leader: ids.ModelIndex,
+) Allocator.Error![]const geometry.place_followers.Spot {
+    var spots: std.ArrayList(geometry.place_followers.Spot) = .empty;
+    for (0..count) |model| {
+        if (model == leader) continue;
+        const spot: geometry.place_followers.Spot = .{
+            .model = @intCast(model),
+            .at = null,
+            .in_coherency = false,
+        };
+        try spots.append(arena, spot);
+    }
+    return spots.items;
 }
 
 /// Whether hand-placed Followers are accepted after a legal move (R-081).

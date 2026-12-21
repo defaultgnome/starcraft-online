@@ -18,6 +18,7 @@ const movement = @import("movement.zig");
 const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
+const deploy_reach = @import("deploy_reach.zig");
 const followers_action = @import("../actions/followers.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
@@ -228,11 +229,15 @@ pub fn followerReach(
     move: movement.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+    deploy: ?deploy_reach.Deploying,
 ) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try movement.judged(&reader, move);
+    const found = if (deploy) |deploying|
+        try deploy_reach.judged(&reader, move, deploying)
+    else
+        try movement.judged(&reader, move);
     try scratch.check();
     const legal = found.legal orelse return error.IllegalMove;
     const count = legal.leader.unit.models.len;

@@ -5,8 +5,10 @@ const base_size = @import("../base_size.zig");
 const data = @import("data");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const deploy_reach = @import("../query/deploy_reach.zig");
 const movement = @import("movement.zig");
 const query = @import("../query.zig");
+const preview = @import("../query/preview.zig");
 const applying = @import("../apply.zig");
 const Command = @import("../command.zig").Command;
 const Event = @import("../event.zig").Event;
@@ -637,4 +639,194 @@ test "a Deploy starts from the nearest of several Entry Edge stretches" {
         try std.testing.expectEqual(edge.b.x, line.b.x);
     }
     try std.testing.expect(movement.entryAlong(check.edges[1], 63, check.from.?) != null);
+}
+
+const round_wall: []const geometry.Terrain = &.{.{ .kind = .wall, .size = 3, .footprint = &.{
+    at(850, 150), at(950, 150), at(950, 180), at(850, 180),
+} }};
+
+/// The shading's cell at `point`, or null where it has none.
+fn cellAt(shading: query.Shading, point: Point) ?u8 {
+    const step: i32 = @intCast(shading.step);
+    const across = @divExact(point.x - shading.first.x, step);
+    const row = @divExact(point.y - shading.first.y, step);
+    if (across < 0 or row < 0) return null;
+    if (across >= shading.columns or row >= shading.rows) return null;
+    const index = @as(usize, @intCast(row)) * shading.columns + @as(usize, @intCast(across));
+    return shading.cells[index];
+}
+
+fn centreOf(shading: query.Shading, index: usize) Point {
+    const step: i32 = @intCast(shading.step);
+    return .{
+        .x = shading.first.x + @as(i32, @intCast(index % shading.columns)) * step,
+        .y = shading.first.y + @as(i32, @intCast(index / shading.columns)) * step,
+    };
+}
+
+test "deployReach shades what a Deploy's check and Confirm accept, round a wall" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    game.state.public.map.terrain = round_wall;
+    const marines = try game.reserve(0, .marine, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const shading = try query.deployReach(arena, view, .{ .unit = marines });
+    var scratch: @import("../query/Scratch.zig") = .{ .arena = arena };
+    _ = try scratch.boardOf(view);
+    const reader: @import("../abilities/reader.zig").Reader =
+        .{ .view = view, .arena = arena, .scratch = &scratch };
+    var open: usize = 0;
+    for (shading.cells, 0..) |cell, index| {
+        const end = centreOf(shading, index);
+        const check = try query.checkDeploy(arena, view, marines, end, .entry_edge, null);
+        const move: query.Move = .{ .unit = marines, .leader = 0, .to = end };
+        const found = try deploy_reach.judged(&reader, move, .{ .from = check.from });
+        const legal = found.check.problem == null;
+        try std.testing.expectEqual(legal, cell == '#');
+        if (cell == '#') open += 1;
+    }
+    try std.testing.expect(open > 0);
+    // Behind the wall's edge is open, by a start beside the wall; behind its middle is not.
+    const behind = at(1000, 300);
+    const shut = at(900, 300);
+    try std.testing.expectEqual(@as(?u8, '#'), cellAt(shading, behind));
+    try std.testing.expectEqual(@as(?u8, '.'), cellAt(shading, shut));
+    const open_check =
+        try query.checkDeploy(arena, view, marines, behind, .entry_edge, null);
+    try expectAccepted(try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = open_check.from,
+        .to = open_check.to,
+    }));
+}
+
+test "deployReach: a refused Deploy is not shaded" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    game.state.public.map.terrain = round_wall;
+    const marines = try game.reserve(0, .marine, 6);
+    const arena = game.arena.allocator();
+    const view = &game.state.public;
+    const shading = try query.deployReach(arena, view, .{ .unit = marines });
+    const shut = at(900, 300);
+    const check = try query.checkDeploy(arena, view, marines, shut, .entry_edge, null);
+    const refused = try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = check.from,
+        .to = shut,
+    });
+    try std.testing.expect(refused != null);
+    try std.testing.expectEqual(@as(?u8, '.'), cellAt(shading, shut));
+}
+
+test "deployReach leaves out the enemy's Zone of Influence and the ground Models stand on" {
+    var game: Game = undefined;
+    try game.init(.one_bridge_too_close);
+    defer game.deinit();
+    const standing = try game.place(0, .marine, &.{at(2850, 300)});
+    _ = standing;
+    const marines = try game.reserve(0, .marine, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const shading = try query.deployReach(arena, view, .{ .unit = marines });
+    // In the Zone (see the checkDeploy test) and under the Marine standing there.
+    try std.testing.expectEqual(@as(?u8, '.'), cellAt(shading, at(2650, 300)));
+    try std.testing.expectEqual(@as(?u8, '.'), cellAt(shading, at(2850, 300)));
+    var open: usize = 0;
+    for (shading.cells, 0..) |cell, index| {
+        if (cell != '#') continue;
+        open += 1;
+        const end = centreOf(shading, index);
+        const check = try query.checkDeploy(arena, view, marines, end, .entry_edge, null);
+        try std.testing.expect(!check.in_zone);
+    }
+    try std.testing.expect(open > 0);
+}
+
+/// The Marines of a Deploy of `count`, from the Entry Edge down to (900, 337).
+fn deployingMarines(game: *Game, count: u8) !ids.UnitId {
+    return game.reserve(0, .marine, count);
+}
+
+const deploying: query.Deploying = .{ .from = at(900, -63) };
+
+/// Hand-placed Followers of a Deploy to (900, 337): the engine's own spots, as the web sends them.
+fn handPlaced(
+    arena: std.mem.Allocator,
+    spots: []const geometry.place_followers.Spot,
+) ![]const preview.HandPlaced {
+    const placed = try arena.alloc(preview.HandPlaced, spots.len);
+    for (placed, spots) |*hand, spot| hand.* = .{ .model = spot.model, .at = spot.at.? };
+    return placed;
+}
+
+test "previewMove of a Deploy sets the Followers, and judges those put down by hand" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try deployingMarines(&game, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const move: query.Move = .{ .unit = marines, .leader = 0, .to = at(900, 337) };
+    const auto = try query.previewMove(arena, view, move, &.{}, deploying);
+    try std.testing.expectEqual(null, auto.check.problem);
+    try std.testing.expectEqual(null, auto.snapped);
+    try std.testing.expectEqual(5, auto.spots.len);
+    // The Speed in Reserves, as 6 Marines have it.
+    try std.testing.expectEqual(400, auto.reach.?);
+    const hand = try handPlaced(arena, auto.spots);
+    const by_hand = try query.previewMove(arena, view, move, hand, deploying);
+    try std.testing.expectEqual(null, by_hand.followers_check.?.problem);
+    // One put on the Leading Model is not.
+    var stacked = try arena.dupe(preview.HandPlaced, hand);
+    stacked[0].at = at(900, 337);
+    const bad = try query.previewMove(arena, view, move, stacked, deploying);
+    try std.testing.expect(bad.followers_check.?.problem != null);
+    const followers = try arena.alloc(Point, hand.len);
+    for (followers, hand) |*point, one| point.* = one.at;
+    try expectAccepted(try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = deploying.from,
+        .to = move.to,
+        .followers = followers,
+    }));
+}
+
+test "followerReach of a Deploy shades the spots a hand-placed Follower may take" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try deployingMarines(&game, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const move: query.Move = .{ .unit = marines, .leader = 0, .to = at(900, 337) };
+    const auto = try query.previewMove(arena, view, move, &.{}, deploying);
+    const hand = try handPlaced(arena, auto.spots);
+    const shading = try query.followerReach(arena, view, move, hand[1..], 1, deploying);
+    var taken: ?Point = null;
+    for (shading.cells, 0..) |cell, index| {
+        if (cell == '#') taken = centreOf(shading, index);
+    }
+    var moved = try arena.dupe(preview.HandPlaced, hand);
+    moved[0].at = taken.?;
+    const shown = try query.previewMove(arena, view, move, moved, deploying);
+    try std.testing.expectEqual(null, shown.followers_check.?.problem);
+}
+
+test "autoCoherency of a Deploy keeps legal hand Followers, and is no crash when cramped" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    const marines = try deployingMarines(&game, 6);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const move: query.Move = .{ .unit = marines, .leader = 0, .to = at(900, 337) };
+    const auto = try query.previewMove(arena, view, move, &.{}, deploying);
+    const hand = try handPlaced(arena, auto.spots);
+    const kept = try preview.autoCoherency(arena, view, move, hand[0..1], deploying);
+    try std.testing.expect(kept.in_coherency);
+    try std.testing.expectEqual(hand[0].at, kept.spots[0].at.?);
 }

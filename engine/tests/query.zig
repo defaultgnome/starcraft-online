@@ -272,7 +272,7 @@ test "followerReach shades no HIGH GROUND that a Coherency Link cannot reach" {
     const starts = [_]Point{ .{ .x = 1300, .y = 1600 }, .{ .x = 1150, .y = 1600 } };
     const view = try hollowmereView(arena, &starts);
     const move: engine.query.Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1300, .y = 1400 } };
-    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1);
+    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1, null);
     // On the platform, within the Coherency distance: the link crosses its solid edge.
     try std.testing.expectEqual('.', cellAt(shading, 1300, 1200));
     try std.testing.expectEqual('#', cellAt(shading, 1150, 1400));

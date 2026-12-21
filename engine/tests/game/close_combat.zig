@@ -406,7 +406,7 @@ test "a Close Ranks preview snaps to a legal end and leaves pinned Models" {
     const sent = try ranks(&s, at(1127, 1000));
     const arena = s.arena.allocator();
     const asked = closing(sent.unit, at(1000, 1600));
-    const preview = try engine.query.previewMove(arena, s.view(), asked, &.{});
+    const preview = try engine.query.previewMove(arena, s.view(), asked, &.{}, null);
     try expectEqual(null, preview.check.problem);
     try expectEqual(300, preview.reach.?);
     try expectEqual(null, try problemOf(&s, closing(sent.unit, preview.snapped.?)));
@@ -451,7 +451,8 @@ test "a Close Ranks preview refuses an end that would leave a Unit no longer Eng
     const to = at(1000, 1127);
     try expectEqual(.end_illegal, (try problemOf(&s, closing(sent.unit, to))).?);
     const arena = s.arena.allocator();
-    const preview = try engine.query.previewMove(arena, s.view(), closing(sent.unit, to), &.{});
+    const move = closing(sent.unit, to);
+    const preview = try engine.query.previewMove(arena, s.view(), move, &.{}, null);
     if (preview.snapped) |end| {
         sent.close_ranks = .{ .to = end };
         _ = (try attack(&s, sent)).accepted;
