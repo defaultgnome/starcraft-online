@@ -225,6 +225,13 @@ pub fn stageNewIn(
 ) (Allocator.Error || scene.Error)!Staged {
     assert(reader.view.findUnit(unit.id) == null);
     assert(unit.models.len == 0);
+    // A full board has no room to stage on; Confirm refuses it as `board_full`.
+    if (reader.view.units.len >= geometry.limits.unit_count_max) return error.TooManyUnits;
+    var on_board: usize = unit.model_count_starting;
+    for (reader.view.units) |held| {
+        if (held.onBattlefield()) on_board += held.models.len;
+    }
+    if (on_board > geometry.limits.board_model_count_max) return error.TooManyModels;
     const view = try reader.arena.create(GameView);
     view.* = reader.view.*;
     // Units ascend by id, and a new one has the highest.

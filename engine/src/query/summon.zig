@@ -42,6 +42,9 @@ pub const Setting = struct {
     way: movement.Way,
     /// The enemy's Zones of Influence; null where they cannot be told, so no end is allowed.
     zones: ?[]const Zone,
+    /// The game refuses the new Unit wherever it is set (no room, no Supply), which a MORPH,
+    /// swapping a Unit for one, does not meet.
+    crowded: bool,
 
     pub fn init(
         reader: *const Reader,
@@ -55,6 +58,8 @@ pub const Setting = struct {
             .reader = reader,
             .leader = leader_at,
             .parent = parent,
+            .crowded = way != .morph and
+                summon.stateRefusal(reader, leader_at.unit.*) != null,
             .move = move,
             .way = way,
             // A MORPH keeps out of Engagement Range only, which the end rule has.
@@ -72,7 +77,7 @@ pub const Setting = struct {
 
     /// Whether the Leading Model may be set with its centre at `to`.
     pub fn allows(setting: Setting, to: Point) bool {
-        if (setting.zones == null) return false;
+        if (setting.zones == null or setting.crowded) return false;
         const obstacles = &setting.leader.obstacles;
         if (!scene.onBattlefield(obstacles.board.battlefield, to)) return false;
         const circle = obstacles.mover.at(to);
@@ -163,14 +168,29 @@ pub fn judge(
 
 /// How far from a Model of the acting Unit the new Model's centre can be and still touch it.
 pub fn spanOf(setting: Setting) i32 {
-    const own = setting.parent.models[0];
+    var most: i32 = 0;
+    for (setting.parent.models) |own| most = @max(most, own.base.reach());
     const mover = setting.leader.obstacles.mover;
-    return own.base.reach() + mover.reach() + geometry.limits.base_contact_gap_max;
+    return most + mover.reach() + geometry.limits.base_contact_gap_max;
+}
+
+/// Whether `to` is where the new Model could touch `own` at all: past overlapping, short of the
+/// farthest touch. Cheap, so the scan keeps its `allows` for the ring.
+fn mayTouch(setting: Setting, own: geometry.Base, from: Point, to: Point) bool {
+    const mover = setting.leader.obstacles.mover;
+    const inner = (switch (own) {
+        .circle => |plain| plain.radius,
+        .oval, .cross => |capsule| capsule.radius,
+    }) + mover.radius;
+    const outer = own.reach() + mover.reach() + geometry.limits.base_contact_gap_max;
+    const away = geometry.int_math.distanceSquared(from, to);
+    return away >= @as(i64, inner) * inner and away <= @as(i64, outer) * outer;
 }
 
 /// Every point, to 1/100 inch, the new Model may be set on.
-// ponytail: scans the box round each Model: 2.7 ms a snap for Nova and her Decoy (engine.wasm,
-// ReleaseSmall). Keep the answer if a Unit of many Models ever summons by path.
+// ponytail: scans the box round each Model, `allows` only on the ring where `mayTouch`: the
+// scan is Models x (2 span)^2 cheap tests, 166 ms in a debug test for 6 Models before the
+// ring test. Scan coarse and refine near the best if a Unit of dozens of Models ever summons.
 pub fn legalEnds(arena: Allocator, setting: Setting) Allocator.Error![]const Point {
     var found: std.ArrayList(Point) = .empty;
     var ends: Ends = .init(setting);
@@ -194,7 +214,8 @@ const Ends = struct {
     fn next(ends: *Ends) ?Point {
         const models = ends.setting.parent.models;
         while (ends.model < models.len) {
-            const from = models[ends.model].position;
+            const own = models[ends.model];
+            const from = own.position;
             const to: Point = .{ .x = from.x + ends.dx, .y = from.y + ends.dy };
             ends.dx += 1;
             if (ends.dx > ends.span) {
@@ -205,6 +226,7 @@ const Ends = struct {
                 ends.dy = -ends.span;
                 ends.model += 1;
             }
+            if (!mayTouch(ends.setting, own.base, from, to)) continue;
             if (ends.setting.allows(to)) return to;
         }
         return null;
