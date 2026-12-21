@@ -44,13 +44,24 @@ fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Questi
 }
 
 fn detectionAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
+    detectionWithin(reader, holder, question, detection_distance);
+}
+
+/// "While Enemy Units are Within X of this Unit, they lose HIDDEN": Detection's 6" and the
+/// Infested Missile Turret's 8".
+pub fn detectionWithin(
+    reader: *const Reader,
+    holder: abilities.Holder,
+    question: *Question,
+    distance: i32,
+) void {
     // An aura returns on other questions before it asks the Reader anything.
     if (question.* != .detection) return;
     const source = holder.ownerUnit() orelse return;
     if (reader.setThisRound(source)) return;
     const unit = question.detection.unit;
     if (!reader.isEnemy(source, unit)) return;
-    if (!reader.unitWithin(source, unit, detection_distance)) return;
+    if (!reader.unitWithin(source, unit, distance)) return;
     question.detection.detected = true;
 }
 
@@ -93,6 +104,13 @@ fn restorationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
         .debuff, .weapon_debuff => try removeDebuff(ctx, debuffed, held),
         else => {},
     };
+    // INFESTATION is "treated as a DEBUFF", so the one that was just received goes too.
+    switch (use.trigger.?.debuff_received.source) {
+        .spread_infestation, .infestation_jump, .parasitic_bio_toxins => {
+            try ctx.removeStatus(debuffed, .infestation);
+        },
+        else => {},
+    }
 }
 
 /// Only the DEBUFF goes. Optical Flare also denies LONG RANGE, so its Effect stays without one.

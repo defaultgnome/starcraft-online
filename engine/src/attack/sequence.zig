@@ -25,6 +25,7 @@ const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
 const stack = @import("../decision_stack.zig");
 const notify = @import("../abilities/notify.zig");
+const statuses = @import("../statuses.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
 const first_weapon = @import("first_weapon.zig");
@@ -114,6 +115,8 @@ pub const AttackSpec = struct {
         saves: bool = true,
         /// DEBUFF Armour (X) for these Armour Rolls alone.
         armour_debuff: u8 = 0,
+        /// Lost by the target once Damage has landed on it and left it standing.
+        strips: ?effect.StatusKind = null,
     };
 };
 
@@ -414,6 +417,12 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
 /// `attack_resolved` for each target, in pool order. Every report is taken and every Reaction
 /// offered before a passive changes anything.
 fn reportResolved(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
+    if (resolution.spec.hits) |hits| if (hits.strips) |status| {
+        const target = resolution.spec.target;
+        if (resolution.damage_dealt[0] > 0 and exec.reader().onBattlefield(target)) {
+            try statuses.remove(exec, target, status);
+        }
+    };
     var reports: [pool_count_max]Trigger = undefined;
     const count = resolution.spec.pools_for.len + 1;
     for (reports[0..count], 0..) |*trigger, index| {

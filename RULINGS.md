@@ -611,6 +611,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them
   first would split the move command in two. (since v2026_12)
 
+- R-211: Where is Universal Carrier's 12" measured from? → From where the destroyed or reduced
+  Enemy Unit stood, not from where it is now: the Models it had when the Supply was reduced. A
+  Unit of 0 Supply that is Destroyed counts too. (since v2026_12)
+
 - R-212: Does Microfactory refresh Solarite Scarab and Phasing Scarab too? → No: only the ability
   named Scarab. It buys one use: once the Scarab is summoned the grant is spent. (since v2026_12)
 

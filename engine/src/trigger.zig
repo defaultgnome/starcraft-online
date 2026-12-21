@@ -141,6 +141,8 @@ pub const Trigger = union(TriggerKind) {
         unit: ids.UnitId,
         owner: ids.PlayerId,
         amount: u8,
+        /// The Unit had INFESTATION before the removal (a Destroyed Unit's Statuses end first).
+        was_infested: bool = false,
         /// The Unit's Models as they stood before the removal: a Destroyed Unit has none left
         /// to measure to.
         stood: []const geometry.Circle,
@@ -176,6 +178,8 @@ pub const Trigger = union(TriggerKind) {
     pub const ModelDestroyed = struct {
         unit: ids.UnitId,
         position: geometry.Point,
+        /// How many of the Unit's Models one removal took (Detonation: "each Model").
+        together: u8 = 1,
     };
 
     /// `attack_declared` comes once per target of a Batch, the primary target's first.

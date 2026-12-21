@@ -235,7 +235,7 @@ pub fn reactionsOf(
     if (view.players[player].reaction_used) return found.items;
     const asked: Asked = .{ .reader = reader, .player = player, .trigger = trigger };
     for (view.units) |unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
+        if (unit.owner != player or !standsFor(&unit, trigger)) continue;
         const profile = content.unitProfile(view.rules_version, unit.profile);
         const own: AbilityOwner = .{ .unit = unit.id };
         for (profile.abilities) |text| try offerReaction(asked, own, text.id, &found);
@@ -253,11 +253,41 @@ pub fn reactionsOf(
     return found.items;
 }
 
+/// On the battlefield, or the Unit whose last Model has just been Destroyed: "immediately
+/// before any Models are Destroyed" is still its to answer.
+pub fn standsFor(unit: *const @import("../unit.zig").Unit, trigger: Trigger) bool {
+    if (unit.onBattlefield()) return true;
+    if (trigger != .model_destroyed) return false;
+    return unit.deployed and trigger.model_destroyed.unit == unit.id;
+}
+
 const Asked = struct {
     reader: *const Reader,
     player: ids.PlayerId,
     trigger: Trigger,
 };
+
+/// Growing Infestation: a Unit with INFESTATION may not use, or be the Unit named by, a Reaction
+/// of its own player's, except Restoration. The card's holder is not barred.
+fn infestedBars(
+    reader: *const Reader,
+    player: ids.PlayerId,
+    owner: AbilityOwner,
+    ability: data.AbilityId,
+    trigger: Trigger,
+) bool {
+    if (ability == .restoration) return false;
+    const using = switch (owner) {
+        .unit => |id| id,
+        .card => null,
+    };
+    if (using) |id| {
+        if (reader.virusBars(id, .growing_infestation)) return true;
+    }
+    const named = reader.lookup(ability).for_unit orelse return false;
+    const unit = named(trigger);
+    return reader.owner(unit) == player and reader.virusBars(unit, .growing_infestation);
+}
 
 fn offerReaction(
     asked: Asked,
@@ -275,6 +305,7 @@ fn offerReaction(
     if (printed.phase != .any) {
         if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
     }
+    if (infestedBars(reader, asked.player, owner, ability, asked.trigger)) return;
     const use: abilities.Use = .{
         .player = asked.player,
         .owner = owner,
