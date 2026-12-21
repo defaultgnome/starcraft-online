@@ -13,7 +13,7 @@
     .size = 2,
     .base_diameter_mm = 40,
     .composition = .{
-        .{ .models = 1, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+        .{ .models = 1, .cost_minerals = 260 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 1 },

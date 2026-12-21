@@ -1,7 +1,7 @@
 .{
     .id = .hungering_infestation,
     .name = "Hungering Infestation",
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 10,
     .abilities = .{
         .{
             .id = .growing_infestation,

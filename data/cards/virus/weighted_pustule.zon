@@ -1,7 +1,7 @@
 .{
     .id = .weighted_pustule,
     .name = "Weighted Pustule",
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 5,
     .abilities = .{
         .{
             .id = .fetid_touch,

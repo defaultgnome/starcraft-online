@@ -986,7 +986,7 @@ fn atVirus(rule: ListRule) ListViolation {
 }
 
 test "INFESTATION: Stukov's Forces needs exactly one Virus Card" {
-    const infested: []const ListUnit = &.{.{ .profile = .infested_marine, .models = 3 }};
+    const infested: []const ListUnit = &.{.{ .profile = .infested_marine, .models = 6 }};
     try expectViolations(&.{atVirus(.virus_card_missing)}, .{
         .faction_card = .stukovs_forces,
         .units = infested,
@@ -1030,7 +1030,7 @@ test "ASHES OF THE UED: Ground Mechanical Terran Units join Stukov's Forces" {
         .virus_card = .healing_pathogen,
         .units = &.{
             .{ .profile = .goliath, .models = 1 },
-            .{ .profile = .infested_marine, .models = 3 },
+            .{ .profile = .infested_marine, .models = 6 },
         },
     });
     try expectViolations(&.{atUnit(.unit_wrong_faction, 0)}, .{

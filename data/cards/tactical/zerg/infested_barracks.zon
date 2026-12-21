@@ -3,7 +3,7 @@
     .name = "Infested Barracks",
     .faction = .zerg,
     .wave = 4,
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 30,
     .slots = .{ .core = 1 },
     .resource = 1,
     .abilities = .{

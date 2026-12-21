@@ -3,7 +3,7 @@
     .name = "Hive",
     .faction = .zerg,
     .wave = 4,
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 35,
     .unique = true,
     .slots = .{ .core = 1, .elite = 1 },
     .resource = 1,
