@@ -17,6 +17,8 @@ const Reader = @import("reader.zig").Reader;
 pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     const found = ctx.exec.view().findUnit(unit) orelse return;
     if (!found.onBattlefield() or isBiologicalStructure(&ctx.reader, unit)) return;
+    // Fetid Touch.
+    if (ctx.reader.virusBars(unit, .fetid_touch)) return;
     assert(found.models.len > 0);
     try artefact_hunt.drop(ctx.exec, unit, found.models[0].position);
     try statuses.remove(ctx.exec, unit, .siege_mode);
@@ -31,10 +33,11 @@ pub fn returnToReserves(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
     }
 }
 
-/// R-111 and Underdeveloped Claws: the Unit cannot gain BURROWED.
+/// R-111, Underdeveloped Claws and ASHES OF THE UED: the Unit cannot gain BURROWED.
 pub fn cannotBurrow(reader: *const Reader, unit: ids.UnitId) bool {
     return isBiologicalStructure(reader, unit) or
-        reader.printsAbility(unit, .underdeveloped_claws);
+        reader.printsAbility(unit, .underdeveloped_claws) or
+        reader.infestedByAshes(unit);
 }
 
 /// R-111: such a Unit cannot gain BURROWED or be returned to Reserves.

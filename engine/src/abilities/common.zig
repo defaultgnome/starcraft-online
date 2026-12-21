@@ -44,13 +44,24 @@ fn commanderAnswer(_: *const Reader, holder: abilities.Holder, question: *Questi
 }
 
 fn detectionAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
+    detectionWithin(reader, holder, question, detection_distance);
+}
+
+/// "While Enemy Units are Within X of this Unit, they lose HIDDEN": Detection's 6" and the
+/// Infested Missile Turret's 8".
+pub fn detectionWithin(
+    reader: *const Reader,
+    holder: abilities.Holder,
+    question: *Question,
+    distance: i32,
+) void {
     // An aura returns on other questions before it asks the Reader anything.
     if (question.* != .detection) return;
     const source = holder.ownerUnit() orelse return;
     if (reader.setThisRound(source)) return;
     const unit = question.detection.unit;
     if (!reader.isEnemy(source, unit)) return;
-    if (!reader.unitWithin(source, unit, detection_distance)) return;
+    if (!reader.unitWithin(source, unit, distance)) return;
     question.detection.detected = true;
 }
 

@@ -173,6 +173,7 @@ pub fn destroy(
     if (order.len == 0) return;
     const reader = exec.reader();
     const supply_before = supply.currentSupply(&reader, id);
+    const was_infested = reader.unit(id).statuses.infestation;
     // R-078: losing the first Model ends SHIELDED.
     if (maskOf(order) & bit(0) != 0) try loseShield(exec, id);
     const models = reader.unit(id).models;
@@ -184,7 +185,11 @@ pub fn destroy(
         // Earlier removals moved the later Models down.
         const below: u8 = @popCount(gone & (bit(model) - 1));
         const now = model - below;
-        dead.* = .{ .unit = id, .position = reader.unit(id).models[now].position };
+        dead.* = .{
+            .unit = id,
+            .position = reader.unit(id).models[now].position,
+            .together = @intCast(order.len),
+        };
         try exec.emit(.{ .model_removed = .{ .unit = id, .model = now } });
         gone |= bit(model);
     }
@@ -210,6 +215,7 @@ pub fn destroy(
         .unit = reduced.unit,
         .owner = reduced.owner,
         .amount = reduced.amount,
+        .was_infested = was_infested,
         .stood = stood,
     } });
 }

@@ -259,6 +259,26 @@ const Asked = struct {
     trigger: Trigger,
 };
 
+/// Growing Infestation: a Unit with INFESTATION may not use, or be the Unit named by, a Reaction
+/// of its own player's, except Restoration.
+fn infestedBars(
+    reader: *const Reader,
+    owner: AbilityOwner,
+    ability: data.AbilityId,
+    trigger: Trigger,
+) bool {
+    if (ability == .restoration) return false;
+    const using = switch (owner) {
+        .unit => |id| id,
+        .card => null,
+    };
+    if (using) |id| {
+        if (reader.virusBars(id, .growing_infestation)) return true;
+    }
+    const named = reader.lookup(ability).for_unit orelse return false;
+    return reader.virusBars(named(trigger), .growing_infestation);
+}
+
 fn offerReaction(
     asked: Asked,
     owner: AbilityOwner,
@@ -275,6 +295,7 @@ fn offerReaction(
     if (printed.phase != .any) {
         if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
     }
+    if (infestedBars(reader, owner, ability, asked.trigger)) return;
     const use: abilities.Use = .{
         .player = asked.player,
         .owner = owner,

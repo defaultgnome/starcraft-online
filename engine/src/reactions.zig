@@ -96,6 +96,11 @@ pub fn handleReact(
     const acting = view.findUnit(react.unit).?;
     if (availability.usedUp(view, player, acting, owner, printed)) return .ability_used_up;
     if (use_file.targetsRefusal(view, player, react.targets)) |refused| return refused;
+    for (react.targets) |target| {
+        // Growing Infestation.
+        if (target != .unit or react.ability == .restoration) continue;
+        if (listing_reader.virusBars(target.unit, .growing_infestation)) return .target_illegal;
+    }
     const used_card = switch (owner) {
         .card => |index| index,
         .unit => null,
