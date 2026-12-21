@@ -6,7 +6,6 @@ import { paths } from "../router";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { RESULT_LABELS } from "../ui/values";
-import { PlayOnPrompt } from "./PlayOnPrompt";
 import { outcomeOf, resultLine } from "./room-status";
 import { ScoringTable } from "./ScoringView";
 
@@ -17,7 +16,6 @@ export function ResultScreen(props: {
   seat: number | null;
   names: [string, string];
   mission: MissionCard | undefined;
-  onPlayOn(): void;
   onClose(): void;
 }) {
   return (
@@ -43,9 +41,6 @@ export function ResultScreen(props: {
       </Show>
       <div class="mt-4">
         <ScoringTable view={props.view} names={props.names} mission={props.mission} />
-      </div>
-      <div class="mt-4 flex flex-col items-center gap-2 text-center text-sm empty:hidden">
-        <PlayOnPrompt room={props.room} seat={props.seat} onPlayOn={props.onPlayOn} />
       </div>
       <div class="mt-5 flex flex-wrap justify-end gap-2">
         <Button size="small" color="secondary" onClick={() => props.onClose()}>

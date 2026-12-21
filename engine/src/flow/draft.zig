@@ -1,5 +1,5 @@
 //! The Draft of Colour, Mission and Deployment before Round 1, then the First Player Marker
-//! (rules 9.2, house rule R-202: the Roll-Off winner takes it). With cards agreed beforehand only
+//! (rules 9.2, house rule R-203: the Roll-Off winner takes it). With cards agreed beforehand only
 //! the Marker is left. A card option is a position in the Decision's `options`, never a name:
 //! two copies of a card are two cards (FAQ).
 
@@ -185,7 +185,7 @@ fn cardOptions(
     return options;
 }
 
-/// A Roll-Off whose winner takes the Marker (R-202), then Round 1 begins.
+/// A Roll-Off whose winner takes the Marker (R-203), then Round 1 begins.
 fn askFirstPlayer(exec: *Exec) Exec.Error!void {
     try missions.beforeInitiative(exec, exec.view().round);
     const winner = try dice.rollOff(exec, .roll_off);

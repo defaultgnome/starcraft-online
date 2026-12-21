@@ -79,7 +79,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   (since v2026_12)
 - R-033: Where does a Deploy start? → With the Leading Model touching the Entry Edge from outside. A
   platform that touches the Entry Edge can be entered along that stretch. (since v2026_12)
-- R-034: Which pieces are IMPASSABLE? → Platforms without an Access Point. Walls of Size 0 and 1
+- R-034: Which pieces are IMPASSABLE? → Platforms no Access Point leads onto. Access Points are on
+  ramps, and a ramp's Access Point along a platform's edge leads onto it. Walls of Size 0 and 1
   can be moved through, but not ended on. (since v2026_12)
 - R-035: How far may a Base hang over a platform's edge? → While moving, as far as it likes while
   its centre is on the platform (the centre crosses the edge only at an access point). At the end
@@ -575,7 +576,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
   Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
 
-- R-202: Who takes the First Player Marker at the start of the game? → The Roll-Off winner, at
+- R-202: Does SIEGE MODE forbid a Move or Charge an ability orders, or only the Actions? → Both:
+  an ability's Move, Move Directly and Charge are refused too. Hold stays. (since v2026_12)
+
+- R-203: Who takes the First Player Marker at the start of the game? → The Roll-Off winner, at
   once (house rule; the rulebook lets the winner give it to either player). The holder then
   chooses who activates first (R-059). (since v2026_12)
 

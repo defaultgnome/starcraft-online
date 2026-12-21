@@ -18,6 +18,8 @@ const log = std.log.scoped(.rooms);
 
 /// ms between two looks at the clocks.
 const room_tick_ms = 1000;
+/// ms between two deletions of old replays.
+const purge_interval_ms = 60 * 60 * 1000;
 /// Soft limit, s: an unwatched room leaves memory after this; it loads again when asked.
 const room_idle_s_max = 30 * 60;
 
@@ -60,25 +62,19 @@ pub fn command(
     if (refusal) |reason| reject(app, arena, socket, game_id, client_id, reason);
 }
 
-/// What a seated player asks of the room itself, not of the engine.
-pub const Agreement = union(enum) { play_on, save: envelope.ClientMessage.Save, review_ok };
-
-/// This player agrees: to play on after a loss on time, to save the game, or to end the score
-/// review.
-pub fn agree(
+/// This player has seen the scoring, and agrees to end the score review.
+pub fn reviewOk(
     app: anytype,
     arena: Allocator,
     socket: anytype,
     game_id: api.GameId,
-    agreement: Agreement,
     now_ms: i64,
 ) !void {
     const user_id = app.sockets.userOf(socket) orelse return;
     try app.rooms.ensure(&app.sockets, game_id, seconds(now_ms));
     var refusal: ?Reason = null;
     var failed = false;
-    publish(app, arena, game_id, AgreeStep{
-        .agreement = agreement,
+    publish(app, arena, game_id, ReviewOkStep{
         .rooms = &app.rooms,
         .game_id = game_id,
         .user_id = user_id,
@@ -87,7 +83,7 @@ pub fn agree(
         .failed = &failed,
     });
     if (failed) drop(app, game_id);
-    // Neither message has a `client_id`.
+    // The message has no `client_id`.
     if (refusal) |reason| reject(app, arena, socket, game_id, 0, reason);
 }
 
@@ -178,16 +174,25 @@ fn dropClosed(app: anytype, arena: Allocator, user_id: api.UserId) void {
     }
 }
 
-/// The server's ticker thread, until `stopping`.
+/// The server's ticker thread, until `stopping`. It also deletes old replays, on its first
+/// round and then hourly.
 pub fn runTicker(app: anytype, stopping: *std.atomic.Value(bool)) void {
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
+    var purged_at_ms: i64 = 0;
     while (!stopping.load(.acquire)) {
         app.io.sleep(.fromMilliseconds(room_tick_ms), .awake) catch |err| {
             log.warn("the room ticker stops: {t}", .{err});
             return;
         };
-        tick(app, arena.allocator(), std.Io.Clock.real.now(app.io).toMilliseconds());
+        const now_ms = std.Io.Clock.real.now(app.io).toMilliseconds();
+        tick(app, arena.allocator(), now_ms);
+        if (now_ms - purged_at_ms >= purge_interval_ms) {
+            purged_at_ms = now_ms;
+            _ = games.purgeReplays(app.rooms.store, seconds(now_ms)) catch |err| {
+                log.warn("old replays not deleted: {t}", .{err});
+            };
+        }
         _ = arena.reset(.retain_capacity);
     }
 }
@@ -401,8 +406,7 @@ const CommandStep = struct {
     }
 };
 
-const AgreeStep = struct {
-    agreement: Agreement,
+const ReviewOkStep = struct {
     rooms: *RoomHost,
     game_id: api.GameId,
     user_id: api.UserId,
@@ -410,19 +414,14 @@ const AgreeStep = struct {
     refusal: *?Reason,
     failed: *bool,
 
-    pub fn run(step: AgreeStep, arena: Allocator, seq: u32) !?Same {
+    pub fn run(step: ReviewOkStep, arena: Allocator, seq: u32) !?Same {
         const room = step.rooms.locate(step.game_id) orelse {
             step.refusal.* = .{ .room = .unavailable };
             return null;
         };
         const now_s = seconds(step.now_ms);
-        const taken = switch (step.agreement) {
-            .play_on => room.playOn(now_s, step.user_id),
-            .save => |ask| room.save(now_s, step.user_id, ask),
-            .review_ok => room.reviewOk(now_s, step.user_id),
-        };
-        step.refusal.* = taken catch |err| {
-            log.warn("game {d}: {t} was lost: {t}", .{ step.game_id, step.agreement, err });
+        step.refusal.* = room.reviewOk(now_s, step.user_id) catch |err| {
+            log.warn("game {d}: a review OK was lost: {t}", .{ step.game_id, err });
             step.failed.* = true;
             step.refusal.* = .{ .room = .unavailable };
             return null;
@@ -500,8 +499,8 @@ const StaleStep = struct {
     pub fn run(step: StaleStep, arena: Allocator, _: u32) !?Same {
         const room = step.rooms.locate(step.game_id) orelse return null;
         if (room.seatOf(step.user_id) == null) return null;
-        // A room that is over for good already says so; a saved one still offers Resume.
-        if (room.isOver() and !room.saved) return null;
+        // A room that is over already says so.
+        if (room.isOver()) return null;
         const stored = try games.loadForRoom(step.rooms.store, arena, step.game_id);
         step.stale.* = if (stored) |game| game.status == .finished else false;
         return null;

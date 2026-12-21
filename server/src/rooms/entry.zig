@@ -7,15 +7,13 @@ const engine = @import("engine");
 pub const RoomEntry = union(enum) {
     /// This player's clock ran out: they lost on time.
     flag: Seat,
-    /// This player agrees to play on untimed.
+    /// Only in logs from before #86, as are `save` and `save_withdraw`: kept so they parse,
+    /// and replayed as nothing.
     play_on: Seat,
     /// The server stopped: no time is charged until `clock_resume`.
     clock_pause,
     clock_resume,
-    /// This player agrees to save the game: one is enough for a casual game, a ranked game
-    /// takes both.
     save: Seat,
-    /// This player takes back their offer to save.
     save_withdraw: Seat,
     /// This player has seen the scoring: with both, the next Round goes on.
     review_ok: Seat,

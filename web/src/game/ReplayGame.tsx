@@ -156,6 +156,16 @@ function Table(
       actions={
         <>
           <ScoringButton view={props.view} names={names()} mission={mission()} />
+          {/* The `download` name also keeps the router from taking the click. */}
+          <a
+            role="menuitem"
+            class="pm-i"
+            href={`/api/games/${props.info.game_id}/export.json`}
+            download={`match-${props.info.game_id}.json`}
+          >
+            <Icon name="download" />
+            Download match
+          </a>
           <a role="menuitem" class="pm-i" href={paths.history()}>
             <Icon name="history" />
             Back to History

@@ -208,7 +208,7 @@ pub const ListValidation = struct { legal: bool, problems: []const []const u8 };
 
 // ---- profiles, history, leaderboard ----
 pub const GameResult = enum { win, loss, draw };
-pub const GameStatus = enum { setup, live, saved, finished, abandoned };
+pub const GameStatus = enum { setup, live, finished, abandoned };
 pub const Record = struct { games: u32, wins: u32, losses: u32 };
 pub const FactionRecord = struct { faction: Faction, record: Record };
 pub const Profile = struct {
@@ -228,6 +228,8 @@ pub const HistoryEntry = struct {
     /// False when the stored game no longer parses under the current content: `scale`, `me` and
     /// `opponent` (but the opponent's user) are neutral placeholders.
     readable: bool,
+    /// The replay is deleted (ADR-0033); the score stays.
+    replay_purged: bool,
     /// Null: a Custom game.
     scale: ?EngagementScale,
     created_at_s: u32,
@@ -248,7 +250,7 @@ pub const GameExport = struct {
     ended_at_s: ?u32,
     settings_json: []const u8,
     /// The game's PRNG seed as lowercase hex, so the game can be replayed and checked. Null
-    /// after a loss on time that may still be played on (ADR-0029).
+    /// for an older game that was resumed or resumed from: they share a seed (ADR-0029).
     seed: ?[]const u8,
     /// The engine Setup the game began with; null for a game stored before rooms.
     setup_json: ?[]const u8,
@@ -272,7 +274,6 @@ pub const GameExportCommand = struct {
     user_id: ?UserId,
     ts_s: u32,
     command_json: []const u8,
-    events_json: []const u8,
 };
 /// `GET /api/games/:id`: what a client needs to join a game's channel.
 pub const GameInfo = struct {
@@ -289,9 +290,12 @@ pub const GameInfo = struct {
     seat: ?u8,
     /// Per player; null is no clock.
     clock_minutes: ?u32,
+    /// Set once the replay is deleted (ADR-0033): all that is left to show. Indexed by seat.
+    summary: ?[2]GameScore,
 };
 pub const GameInfoPlayer = struct { user: PublicUser, faction: Faction };
-/// `GET /api/me/game`: the caller's newest `live` game, or one lost on time that can be played on.
+pub const GameScore = struct { vp: u32, result: ?GameResult };
+/// `GET /api/me/game`: the caller's newest `live` game.
 pub const ActiveGame = struct { game_id: ?GameId };
 pub const LeaderboardEntry = struct { rank: u32, user: PublicUser, record: Record };
 
@@ -304,22 +308,9 @@ pub const TableSettings = struct {
     map: MapId,
     /// Invite only: hidden from the table list, joined with the invite code.
     private: bool,
-    /// Closed Lists: each side's undeployed Units are hidden from the other (rules 9.1.10).
-    closed_lists: bool = false,
 };
 pub const Seat = struct { user: PublicUser, list: ?ListSummary, ready: bool };
 pub const TableStatus = enum { waiting, ready, started };
-/// A table opened from a saved game: its lists, limits and Battlefield are that game's, and
-/// the game it starts is unranked.
-pub const TableResume = struct {
-    game_id: GameId,
-    /// The saved game's seat the host takes; the other player takes the other.
-    host_side: u8,
-    /// The saved game's other player; under Closed Lists only they may take the other seat.
-    opponent_id: UserId,
-    /// What each table seat plays.
-    factions: [2]Faction,
-};
 pub const Table = struct {
     id: TableId,
     name: []const u8,
@@ -331,8 +322,6 @@ pub const Table = struct {
     /// Only sent to seated players.
     invite_code: ?[]const u8,
     created_at_s: u32,
-    /// Null for a new game.
-    resumed: ?TableResume,
 };
 pub const TableCreate = struct { name: []const u8, settings: TableSettings };
 pub const TableJoin = struct { invite_code: ?[]const u8 };
@@ -392,7 +381,6 @@ test "a table with an empty seat encodes inside a lobby envelope" {
             .status = .waiting,
             .invite_code = null,
             .created_at_s = 9,
-            .resumed = null,
         } } },
     };
     const encoded = try std.json.Stringify.valueAlloc(std.testing.allocator, message, .{});
@@ -408,8 +396,8 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"ranked":false,"map":"hollowmere_divide",
     ++
-        \\"private":false,"closed_lists":false},
+        \\"private":false},
     ++
-        \\"status":"waiting","invite_code":null,"created_at_s":9,"resumed":null}}}
+        \\"status":"waiting","invite_code":null,"created_at_s":9}}}
     , encoded);
 }

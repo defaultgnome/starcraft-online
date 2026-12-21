@@ -17,6 +17,7 @@ import type {
   Segment,
   Shading,
   Unit,
+  Zone,
 } from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
@@ -85,6 +86,8 @@ export interface Spot {
   at: Point;
   base: Base;
   facing: number;
+  /** It may not be set there. */
+  bad?: boolean;
 }
 
 /** The Models of a Unit losing some: those that may be picked next, and those picked. */
@@ -103,8 +106,13 @@ export interface Readout {
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
 export interface DeployPick {
   edges: Segment[];
-  /** The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts. */
-  reach: { lines: Segment[]; distance: number } | null;
+  /**
+   * The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts, its
+   * centre `inset` or more inside the battlefield's edge.
+   */
+  reach: { lines: Segment[]; distance: number; inset: number } | null;
+  /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
+  zones: Zone[];
   ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 
@@ -131,7 +139,7 @@ export function createBoard(options: BoardOptions) {
   const camera = createCamera(options);
   const onTap = options.onTap ?? ((unit: number | null) => picks.select(unit));
   // The staged move's ghosts may be grabbed where they are drawn.
-  const ghosts = () => ghostUnit(options.view(), picks.draft(), picks.placed());
+  const ghosts = () => ghostUnit(options.view(), queries.preview(), picks);
   const input = createInput({ ...options, onTap }, camera, ghosts);
   const ruler = createRuler(options, input.ruler_ends);
   const failure = () => {
@@ -378,9 +386,20 @@ function createCamera(options: BoardOptions) {
 }
 
 /** The drafted Unit as its ghosts stand: the Leading Model at its end, the placed Followers. */
-function ghostUnit(view: GameView, draft: Move | null, placed: HandPlaced[]): Unit[] {
+function ghostUnit(
+  view: GameView,
+  preview: Answer<MovePreview>,
+  picks: { draft: () => Move | null; placed: () => HandPlaced[] },
+): Unit[] {
+  const [draft, placed] = [picks.draft(), picks.placed()];
   const unit = draft === null ? undefined : byId(view.units, draft.unit);
   if (draft === null || unit === undefined) return [];
+  // A SUMMON's ghost is the new Unit's: the acting Unit stays where it is.
+  const base = preview.kind === "ok" ? preview.value.summoned : undefined;
+  const leader = unit.models[draft.leader];
+  if (base !== undefined && leader !== undefined) {
+    return [{ ...unit, models: [{ ...leader, base, position: draft.to }] }];
+  }
   const models = unit.models.map((model, index) => {
     const at = index === draft.leader ? draft.to : placed.find((p) => p.model === index)?.at;
     return at === undefined ? model : { ...model, position: at };

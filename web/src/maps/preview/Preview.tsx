@@ -5,7 +5,7 @@ import { Checkbox } from "../../ui/Checkbox";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { Panel } from "../../ui/Panel";
 import { Toggle } from "../../ui/Toggle";
-import { all_markers, cardFits } from "./deployment";
+import { all_markers, all_zones, cardFits } from "./deployment";
 import type { EditorPage } from "../page/page-state";
 import type { ClearanceMode } from "./overlays";
 import { createPreview, type Preview as PreviewState } from "./preview-state";
@@ -59,6 +59,9 @@ function DeploymentControls(props: { page: EditorPage; preview: PreviewState }) 
         </option>
         <option class="bg-bg1" value={all_markers}>
           All mission markers
+        </option>
+        <option class="bg-bg1" value={all_zones}>
+          All zones and mission markers
         </option>
         <For each={deployment.cards()}>
           {(card) => (

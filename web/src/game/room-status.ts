@@ -1,9 +1,8 @@
-// What a game's `RoomStatus` means on screen: the clocks, the play-on offer, the result, and
-// the words for a refused command.
+// What a game's `RoomStatus` means on screen: the clocks, the result, and the words for a refused
+// command.
 import type { HeldView } from "../data/game-channel";
 import type { GameResult } from "../gen/api";
 import type {
-  ClientMessageSave,
   Rejection,
   Result,
   ResultReason,
@@ -44,56 +43,13 @@ export function reviewLeftMs(
   return Math.max(review.remaining_ms - Math.max(now_ms - held.received_at_ms, 0), 0);
 }
 
-/** `waiting`: this seat has agreed. `opponent_waits`: only the other one has. */
-export type PlayOnOffer = "offer" | "opponent_waits" | "waiting";
-
-/** After a loss on time both seats may agree to play on untimed. `null`: nothing to offer. */
-export function playOnOffer(room: RoomStatus, seat: number | null): PlayOnOffer | null {
-  if (seat === null || room.untimed || room.result?.reason !== "time") return null;
-  if (room.play_on[seat]) return "waiting";
-  return room.play_on[1 - seat] ? "opponent_waits" : "offer";
-}
-
-/**
- * Whether the game goes on. `over`: the engine has ended it, which a play-on does not show in the
- * `RoomStatus`.
- */
+/** Whether the game goes on. `over`: the engine has ended it. */
 export function takesCommands(room: RoomStatus, over: boolean): boolean {
-  if (over || room.closed || room.saved) return false;
-  return room.result === null || room.untimed;
+  return !over && !room.closed && room.result === null;
 }
 
 export function canConcede(room: RoomStatus, over: boolean, seat: number | null): boolean {
   return seat !== null && takesCommands(room, over);
-}
-
-/**
- * What a seat can do about saving: `save` at once (casual), or on a ranked game `propose`,
- * wait, or agree to the opponent's proposal. `null`: nothing to save.
- */
-export type SaveOffer = "save" | "propose" | "waiting" | "opponent_waits";
-
-export function saveOffer(
-  room: RoomStatus,
-  over: boolean,
-  seat: number | null,
-  ranked: boolean,
-): SaveOffer | null {
-  if (seat === null || room.result !== null || !takesCommands(room, over)) return null;
-  if (!ranked) return "save";
-  if (room.save[seat]) return "waiting";
-  return room.save[1 - seat] ? "opponent_waits" : "propose";
-}
-
-/** The message for what the seat's button offers: an acceptance names the offer it saw. */
-export function saveAsk(room: RoomStatus, offer: SaveOffer): ClientMessageSave {
-  if (offer === "opponent_waits") return { action: "accept", offer: room.save_offer };
-  return { action: offer === "waiting" ? "withdraw" : "propose", offer: 0 };
-}
-
-/** While the players play on, the recorded result waits for the game to end. */
-export function resultScreenDue(room: RoomStatus, over: boolean): boolean {
-  return room.result !== null && !takesCommands(room, over);
 }
 
 const result_reasons: Record<ResultReason, string> = {
@@ -119,8 +75,6 @@ const room_refusals: Record<RoomRefusal, string> = {
   not_seated: "You are not playing this game.",
   result_recorded: "The game has its result.",
   not_allowed: "That is not allowed now.",
-  offer_withdrawn: "That offer to save was withdrawn.",
-  save_offers_spent: "You have no offers to save left in this game.",
   game_too_long: "This game is too long to take more commands.",
   score_review: "Both players are looking at the scoring.",
   unavailable: "The game could not take that. Try again.",

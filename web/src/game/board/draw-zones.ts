@@ -19,28 +19,43 @@ export function drawZones(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: { hint: string; seat?: BoardPalette["seat"] },
-  { zones, markers }: ZonesDrawn,
+  { zones, markers, stacked = false }: ZonesDrawn,
   mode: keyof typeof styles,
 ): void {
   const style = styles[mode];
   ctx.lineWidth = style.line_px;
   ctx.setLineDash([...style.dash]);
-  for (const { colour, owner, edge, zone } of zones) {
+  const tinted = zones.map((each) => {
     // The Colour is known from the card; the seat tint waits until a seat holds it.
-    const seat = owner === null ? undefined : palette.seat?.[seatOf(colour, owner)];
-    const tint = (mode === "drafted" ? seat?.fill : seat?.edge) ?? palette.hint;
-    const min = toScreen(camera, zone.min);
-    const max = toScreen(camera, zone.max);
+    const seat = each.owner === null ? undefined : palette.seat?.[seatOf(each.colour, each.owner)];
+    return { ...each, tint: (mode === "drafted" ? seat?.fill : seat?.edge) ?? palette.hint };
+  });
+  ctx.shadowBlur = style.glow_px;
+  // One path per tint, filled once: overlapping zones read as one layer. Stacked: outlines only.
+  for (const tint of stacked ? [] : new Set(tinted.map((each) => each.tint))) {
+    ctx.beginPath();
+    for (const { zone } of tinted.filter((each) => each.tint === tint)) {
+      const min = toScreen(camera, zone.min);
+      const max = toScreen(camera, zone.max);
+      ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
+    }
     ctx.shadowColor = tint;
-    ctx.shadowBlur = style.glow_px;
     ctx.globalAlpha = style.fill_alpha;
     ctx.fillStyle = tint;
-    ctx.fillRect(min.x, min.y, max.x - min.x, max.y - min.y);
+    ctx.fill();
     ctx.globalAlpha = 1;
+  }
+  for (const { colour, owner, edge, zone, tint } of tinted) {
+    ctx.shadowColor = tint;
     ctx.strokeStyle = tint;
+    if (stacked) {
+      const min = toScreen(camera, zone.min);
+      const max = toScreen(camera, zone.max);
+      ctx.strokeRect(min.x, min.y, max.x - min.x, max.y - min.y);
+    }
     linePath(ctx, camera, [edge.a, edge.b]);
     ctx.stroke();
-    if (owner === null) label(ctx, camera, centre(zone.min, zone.max), colour, tint, 0);
+    if (owner === null && !stacked) label(ctx, camera, centre(zone.min, zone.max), colour, tint, 0);
   }
   if (mode !== "placed") {
     ctx.lineWidth = 2;

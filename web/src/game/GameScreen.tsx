@@ -1,13 +1,14 @@
 // The DOM half of the game screen. Desktop: the HUD row over panel | board | panel, no site
 // header. Phone: the board fills, and each side opens as a bottom sheet.
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { useEngine } from "../engine/use-engine";
 import type { ContentData } from "../gen/data";
 import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
 import { seatOf } from "./board/board-palette";
 import { BoardSlot } from "./BoardSlot";
+import type { CardPaying } from "./CardsView";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
 import { SideContent, type SideTab, SideTabs } from "./SideContent";
@@ -55,6 +56,9 @@ export interface GameScreenProps {
   /** The Unit ringed on the board, and the rows' way to ring one. */
   hovered?: number | null;
   onHover?: (unit: number | null) => void;
+  /** The ability you are paying for, by card index; your Cards tab opens for it. */
+  paying?: Omit<CardPaying, "onPay"> | null;
+  onPay?: (index: number) => void;
 }
 
 function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
@@ -79,11 +83,8 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const { tabs, swap, sheet, setSheet, payOf } = createSideViews(props);
   const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
-  const [sheet, setSheet] = createSignal<Seat | null>(null);
-  const swap = (seat: Seat, tab: SideTab) =>
-    setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
   const fold = (seat: Seat, collapsed: boolean) =>
     setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 
@@ -98,6 +99,7 @@ export function GameScreen(props: GameScreenProps) {
         player={props.players[seat()]}
         side={sides()[seat()]}
         tab={tabs()[seat()]}
+        pay={payOf(seat())}
         onTab={(tab) => swap(seat(), tab)}
         collapsed={folded()[seat()]}
         onCollapse={(collapsed) => fold(seat(), collapsed)}
@@ -152,6 +154,7 @@ export function GameScreen(props: GameScreenProps) {
           player={props.players[sheet() ?? 0]}
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
+          pay={payOf(sheet() ?? 0)}
           onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}
@@ -162,6 +165,58 @@ export function GameScreen(props: GameScreenProps) {
   );
 }
 
+/** The viewer's seat: 0 unless told otherwise; none for a spectator. */
+const yourSeat = (props: GameScreenProps): Seat | null =>
+  props.you === null ? null : props.you === 1 ? 1 : 0;
+
+/** The tab each side shows, and the side open as a sheet on a phone. */
+function createSideViews(props: GameScreenProps) {
+  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const [sheet, setSheet] = createSignal<Seat | null>(null);
+  const swap = (seat: Seat, tab: SideTab) =>
+    setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
+  const payOf = createPaySide(props, { tabs, swap, sheet, setSheet });
+  return { tabs, swap, sheet, setSheet, payOf };
+}
+
+/**
+ * While you pay, your side shows Cards (on a phone, its sheet opens), then what it showed.
+ * Returns what a side's cards may be paid with.
+ */
+function createPaySide(
+  props: GameScreenProps,
+  side: {
+    tabs: () => readonly [SideTab, SideTab];
+    swap: (seat: Seat, tab: SideTab) => void;
+    sheet: () => Seat | null;
+    setSheet: (seat: Seat | null) => void;
+  },
+) {
+  let before: { seat: Seat; tab: SideTab; opened: boolean } | null = null;
+  createEffect(
+    () => props.paying != null,
+    (paying) => {
+      const seat = yourSeat(props);
+      if (paying && seat !== null) {
+        before = { seat, tab: side.tabs()[seat], opened: side.sheet() !== seat };
+        side.swap(seat, "cards");
+        // Drawn on a phone only.
+        side.setSheet(seat);
+      } else if (before !== null) {
+        side.swap(before.seat, before.tab);
+        if (before.opened && side.sheet() === before.seat) side.setSheet(null);
+        before = null;
+      }
+    },
+    { defer: true },
+  );
+  return (seat: Seat): CardPaying | undefined => {
+    const { paying, onPay } = props;
+    if (!paying || !onPay || seat !== yourSeat(props)) return undefined;
+    return { payable: paying.payable, paid: paying.paid, onPay };
+  };
+}
+
 /** A side on a phone. It covers the board, so picking a Unit closes it. */
 function PhoneSheet(
   props: UnitPicking & {
@@ -170,6 +225,7 @@ function PhoneSheet(
     tab: SideTab;
     onTab(tab: SideTab): void;
     onClose(): void;
+    pay?: CardPaying;
   },
 ) {
   return (
@@ -179,6 +235,7 @@ function PhoneSheet(
       <SideContent
         side={props.side}
         tab={props.tab}
+        pay={props.pay}
         selected={props.selected}
         onSelect={(unit) => {
           props.onSelect?.(unit);

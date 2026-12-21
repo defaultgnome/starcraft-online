@@ -129,7 +129,7 @@ test "fixed cards go straight to Round 1, the roll-off winner holding the Marker
     try expectEqual(.barracks, view.players[0].cards[1].card.tactical);
     try expectEqual(.accelerating_creep, view.players[1].cards[1].card.creep);
 
-    // House rule R-202: the Roll-Off winner takes the Marker; no Choice is asked.
+    // House rule R-203: the Roll-Off winner takes the Marker; no Choice is asked.
     try expectEqual(.playing, view.stage);
     try expectEqual(1, view.round);
     try expectEqual(.movement, view.phase);

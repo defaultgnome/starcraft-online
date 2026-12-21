@@ -15,14 +15,6 @@ pub const Row = struct {
     user_id: ?api.UserId,
     ts_s: u32,
     command_json: []const u8,
-    events_json: []const u8,
-};
-
-/// What a row does to the game besides being logged.
-pub const Ending = union(enum) {
-    /// The game's one result: it is `finished`.
-    result: games.Outcome,
-    status: api.GameStatus,
 };
 
 pub fn append(store: *Store, game_id: api.GameId, row: Row) sqlite.Error!void {
@@ -31,22 +23,19 @@ pub fn append(store: *Store, game_id: api.GameId, row: Row) sqlite.Error!void {
     try insert(store.db, game_id, row);
 }
 
-/// `append` and `ending` in one transaction, so neither is stored without the other.
+/// `append` and the game's result in one transaction, so neither is stored without the other.
 pub fn appendEnding(
     store: *Store,
     game_id: api.GameId,
     row: Row,
-    ending: Ending,
+    outcome: games.Outcome,
 ) sqlite.Error!void {
     store.lock();
     defer store.unlock();
     try store.db.begin();
     errdefer store.db.rollback();
     try insert(store.db, game_id, row);
-    switch (ending) {
-        .result => |outcome| try games.writeResult(store.db, game_id, outcome),
-        .status => |status| try games.writeStatus(store.db, game_id, status),
-    }
+    try games.writeResult(store.db, game_id, outcome);
     try store.db.commit();
 }
 
@@ -65,7 +54,7 @@ fn loadWithin(
     store.lock();
     defer store.unlock();
     const statement = try store.db.prepare(
-        \\SELECT seq, user_id, ts, command_json, events_json FROM game_commands
+        \\SELECT seq, user_id, ts, command_json FROM game_commands
         \\WHERE game_id = ?1 ORDER BY seq LIMIT ?2
     );
     defer statement.deinit();
@@ -79,26 +68,19 @@ fn loadWithin(
             .user_id = try statement.columnOptionalInt(api.UserId, 1),
             .ts_s = try statement.columnInt(u32, 2),
             .command_json = try statement.columnText(arena, 3),
-            .events_json = try statement.columnText(arena, 4),
         });
     }
     return rows.items;
 }
 
 fn insert(db: sqlite.Db, game_id: api.GameId, row: Row) sqlite.Error!void {
+    // ponytail: `events_json` holds nothing and is dropped next release (ADR-0034).
     const statement = try db.prepare(
         \\INSERT INTO game_commands (game_id, seq, user_id, ts, command_json, events_json)
-        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        \\VALUES (?1, ?2, ?3, ?4, ?5, '[]')
     );
     defer statement.deinit();
-    try statement.bind(.{
-        game_id,
-        row.seq,
-        row.user_id,
-        row.ts_s,
-        row.command_json,
-        row.events_json,
-    });
+    try statement.bind(.{ game_id, row.seq, row.user_id, row.ts_s, row.command_json });
     // An INSERT returns no row.
     _ = try statement.step();
 }
@@ -119,7 +101,6 @@ fn testRow(seq: u32, user_id: ?api.UserId) Row {
         .user_id = user_id,
         .ts_s = 9,
         .command_json = "{}",
-        .events_json = "[]",
     };
 }
 
@@ -140,18 +121,19 @@ test "rows load in seq order, up to the bound" {
     try std.testing.expectError(error.LogTooLong, refused);
 }
 
-test "an ending is stored with its row, or neither is" {
+test "a result is stored with its row, or neither is" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var store = try Store.open(std.testing.io, ":memory:");
     defer store.close();
     try fixture(&store);
-    const ending: Ending = .{ .result = .{ .winner = 1, .vp = .{ 3, 8 }, .now_s = 40 } };
+    const ending: games.Outcome = .{ .winner = 1, .vp = .{ 3, 8 }, .now_s = 40 };
     try appendEnding(&store, 7, testRow(1, 1), ending);
     var stored = (try games.loadForRoom(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, stored.status);
-    // The same seq again fails, and so does the status it came with.
-    const again = appendEnding(&store, 7, testRow(1, 1), .{ .status = .live });
+    // The same seq again fails, and so does the result it came with.
+    const other: games.Outcome = .{ .winner = 0, .vp = .{ 9, 9 }, .now_s = 50 };
+    const again = appendEnding(&store, 7, testRow(1, 1), other);
     try std.testing.expectError(error.Constraint, again);
     stored = (try games.loadForRoom(&store, arena.allocator(), 7)).?;
     try std.testing.expectEqual(api.GameStatus.finished, stored.status);

@@ -274,17 +274,14 @@ fn replaceLocked(
     return store.db.changes() == 1;
 }
 
-/// The opponent of each unfinished or saved game wins it, but not of a saved game that is ranked
-/// (it ended with no result) or was resumed (it goes on as its child).
+/// The opponent of each unfinished game wins it.
 // Loaded rooms: `rooms/channel.deleteAccount` closes them first and drops them after.
 fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     const unfinished =
         \\SELECT g.id FROM games g JOIN game_players p ON p.game_id = g.id
-        \\WHERE p.user_id = ?1 AND g.status IN ('setup', 'live', 'saved')
-        \\  AND NOT (g.status = 'saved' AND (g.ranked = 1
-        \\    OR EXISTS (SELECT 1 FROM games c WHERE c.parent_game_id = g.id)))
+        \\WHERE p.user_id = ?1 AND g.status IN ('setup', 'live')
     ;
-    // A game in play-on already has its result, which stays (ADR-0013).
+    // A result already recorded stays.
     const results = try store.db.prepare(
         "UPDATE game_players SET result = iif(user_id = ?1, 'loss', 'win') " ++
             "WHERE result IS NULL AND game_id IN (" ++ unfinished ++ ")",
@@ -303,8 +300,7 @@ fn concedeLocked(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
 }
 
 /// Wipes the account in one transaction (ARCHITECTURE §11). The row and username stay for
-/// finished games, so the name is reserved. Unfinished and saved games are conceded, except
-/// saved games that are ranked or already resumed.
+/// finished games, so the name is reserved. Unfinished games are conceded.
 pub fn deleteAccount(store: *Store, id: api.UserId, now_s: u32) sqlite.Error!void {
     store.lock();
     defer store.unlock();

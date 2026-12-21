@@ -380,6 +380,101 @@ test "a pinned follower cannot be placed elsewhere by hand" {
     _ = (try attack(&s, sent)).accepted;
 }
 
+fn closing(unit: engine.UnitId, to: Point) engine.query.Move {
+    return .{ .kind = .close_ranks, .unit = unit, .leader = 0, .to = to };
+}
+
+fn problemOf(s: *GameScenario, move: engine.query.Move) !?engine.query.MoveCheck.Problem {
+    return (try engine.query.checkMove(s.arena.allocator(), s.view(), move)).problem;
+}
+
+test "a Close Ranks preview ends closer, within 3 inches, and never with a pinned leader" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const sent = try ranks(&s, at(1127, 1000));
+    try expectEqual(.end_illegal, (try problemOf(&s, closing(sent.unit, at(1000, 1205)))).?);
+    try expectEqual(null, try problemOf(&s, closing(sent.unit, at(1000, 1150))));
+    try expectEqual(.no_way, (try problemOf(&s, closing(sent.unit, at(1000, 805)))).?);
+    var pinned = closing(sent.unit, at(1100, 1100));
+    pinned.leader = 1;
+    try expectEqual(.end_illegal, (try problemOf(&s, pinned)).?);
+}
+
+test "a Close Ranks preview snaps to a legal end and leaves pinned Models" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const sent = try ranks(&s, at(1127, 1000));
+    const arena = s.arena.allocator();
+    const asked = closing(sent.unit, at(1000, 1600));
+    const preview = try engine.query.previewMove(arena, s.view(), asked, &.{});
+    try expectEqual(null, preview.check.problem);
+    try expectEqual(300, preview.reach.?);
+    try expectEqual(null, try problemOf(&s, closing(sent.unit, preview.snapped.?)));
+    try expectEqual(at(1127, 1000), preview.spots[0].at.?);
+}
+
+test "a Close Ranks is shaded to 3 inches, closer only, and clear of a further Unit" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const sent = try ranks(&s, at(1127, 1000));
+    const other = try s.unit(1, .marauder, 1, &.{});
+    try s.place(other, &.{at(750, 1100)});
+    const arena = s.arena.allocator();
+    const reach: engine.query.Reach = .{ .unit = sent.unit, .leader = 0, .close_ranks = true };
+    const shading = try engine.query.moveReach(arena, s.view(), reach);
+    for (shading.cells, 0..) |cell, index| {
+        if (cell != '#') continue;
+        const column: i32 = @intCast(index % shading.columns);
+        const row: i32 = @intCast(index / shading.columns);
+        const x = shading.first.x + column * @as(i32, @intCast(shading.step)) - 1000;
+        const y = shading.first.y + row * @as(i32, @intCast(shading.step)) - 1200;
+        try expect(x * x + y * y <= 300 * 300);
+        // Short of the enemy at (1000, 1000), and clear of the one at (750, 1100).
+        try expect(y < 0 or x != 0);
+        try expect(x != -75 or y != -100);
+    }
+    try expect(std.mem.findScalar(u8, shading.cells, '#') != null);
+    // A pinned Model leads nowhere.
+    var pinned = reach;
+    pinned.leader = 1;
+    const none = try engine.query.moveReach(arena, s.view(), pinned);
+    try expectEqual(null, std.mem.findScalar(u8, none.cells, '#'));
+}
+
+test "a Close Ranks preview refuses an end that would leave a Unit no longer Engaged" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    // Only the leader is Engaged with the second enemy; its follower is pinned on the first.
+    var sent = try ranks(&s, at(1127, 1000));
+    const behind = try s.unit(1, .marauder, 1, &.{});
+    try s.place(behind, &.{at(1000, 1400)});
+    const to = at(1000, 1127);
+    try expectEqual(.end_illegal, (try problemOf(&s, closing(sent.unit, to))).?);
+    const arena = s.arena.allocator();
+    const preview = try engine.query.previewMove(arena, s.view(), closing(sent.unit, to), &.{});
+    if (preview.snapped) |end| {
+        sent.close_ranks = .{ .to = end };
+        _ = (try attack(&s, sent)).accepted;
+    } else try expectEqual(.end_illegal, preview.check.problem.?);
+}
+
+test "Close Ranks is offered unless every Model is pinned or the Unit is in SIEGE MODE" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const sent = try ranks(&s, at(1127, 1000));
+    const both: []const engine.ActionKind = &.{ .close_combat_attack, .close_ranks };
+    const only: []const engine.ActionKind = &.{.close_combat_attack};
+    try expectEqualSlices(engine.ActionKind, both, engine.legalActions(s.view(), sent.unit));
+    try s.apply(.{ .status_changed = .{ .unit = sent.unit, .status = .siege_mode, .on = true } });
+    try expectEqualSlices(engine.ActionKind, only, engine.legalActions(s.view(), sent.unit));
+
+    var t = GameScenario.init(open_ground);
+    defer t.deinit();
+    const all = try ranks(&t, at(1127, 1000));
+    try t.place(all.unit, &.{ at(1000, 1127), at(1127, 1000) });
+    try expectEqualSlices(engine.ActionKind, only, engine.legalActions(t.view(), all.unit));
+}
+
 test "a BURROWED Unit attacks only after Close Ranks removes the status" {
     for ([_]bool{ false, true }) |closes| {
         var s = GameScenario.init(open_ground);
