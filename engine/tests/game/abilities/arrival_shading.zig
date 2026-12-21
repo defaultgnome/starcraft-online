@@ -17,7 +17,8 @@ const zerg_support = @import("zerg_support.zig");
 const Case = struct {
     setup: *const fn (*GameScenario) anyerror!engine.UnitId,
     ability: data.AbilityId,
-    accepts: *const fn (*GameScenario, engine.UnitId, Point) anyerror!bool,
+    /// Given the Followers' spots the preview found, as the web sends them.
+    accepts: *const fn (*GameScenario, engine.UnitId, Point, []const Point) anyerror!bool,
 };
 
 fn cellCentre(shading: engine.query.Shading, index: usize) Point {
@@ -51,7 +52,10 @@ fn confirms(case: Case, index: usize, shading: engine.query.Shading) !bool {
     }, &.{}, null);
     if (preview.snapped) |snapped| to = snapped;
     if (preview.check.problem != null) return false;
-    return case.accepts(&s, unit, to);
+    const arena = s.arena.allocator();
+    var followers: std.ArrayList(Point) = .empty;
+    for (preview.spots) |spot| try followers.append(arena, spot.at orelse return false);
+    return case.accepts(&s, unit, to, followers.items);
 }
 
 /// Every Nth cell of each kind, so a test costs a few scenarios.
@@ -93,7 +97,7 @@ fn infestSetup(s: *GameScenario) !engine.UnitId {
     return corpser;
 }
 
-fn infestAccepts(s: *GameScenario, corpser: engine.UnitId, to: Point) !bool {
+fn infestAccepts(s: *GameScenario, corpser: engine.UnitId, to: Point, _: []const Point) !bool {
     const r = try s.use(.{
         .unit = corpser,
         .ability = .roachling_infestation,
@@ -118,7 +122,7 @@ fn morphSetup(s: *GameScenario) !engine.UnitId {
     return roach;
 }
 
-fn morphAccepts(s: *GameScenario, roach: engine.UnitId, to: Point) !bool {
+fn morphAccepts(s: *GameScenario, roach: engine.UnitId, to: Point, _: []const Point) !bool {
     return (try zerg_support.morph(s, roach, 0, to)) == .accepted;
 }
 
@@ -135,7 +139,7 @@ fn turretSetup(s: *GameScenario) !engine.UnitId {
     return raven;
 }
 
-fn turretAccepts(s: *GameScenario, raven: engine.UnitId, to: Point) !bool {
+fn turretAccepts(s: *GameScenario, raven: engine.UnitId, to: Point, _: []const Point) !bool {
     return (try s.use(.{
         .unit = raven,
         .ability = .deploy_auto_turret,
@@ -162,9 +166,10 @@ fn tunnelSetup(s: *GameScenario) !engine.UnitId {
     return ravager;
 }
 
-fn answerAccepts(s: *GameScenario, _: engine.UnitId, to: Point) !bool {
-    const answer: engine.Command.AbilityInput = .{ .path = .{ .to = to } };
-    return (try s.command(0, .{ .ability_input = answer })) == .accepted;
+fn answerAccepts(s: *GameScenario, _: engine.UnitId, to: Point, followers: []const Point) !bool {
+    const answer: engine.Command.AbilityInput = .{ .path = .{ .to = to, .followers = followers } };
+    const r = try s.command(0, .{ .ability_input = answer });
+    return r == .accepted;
 }
 
 test "Deep Tunnel: '#' only round the token, as the answer is accepted" {
@@ -199,4 +204,60 @@ fn transferSetup(s: *GameScenario) !engine.UnitId {
 
 test "Psionic Transfer: '#' only on the Shade's centre, as the answer is accepted" {
     try agree(.{ .setup = transferSetup, .ability = .psionic_transfer, .accepts = answerAccepts });
+}
+
+/// Two Ravagers asked whether they come up at their token at (1500, 500).
+fn tunnelTwoSetup(s: *GameScenario) !engine.UnitId {
+    const ravager = try s.put(0, .ravager, .{ .at = &.{ at(500, 500), at(500, 800) } });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    _ = try zerg_support.setToken(s, .ravager_burrow, .deep_tunnel, 0, ravager, at(1500, 500));
+    try zerg_support.beginBileTurn(s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    return ravager;
+}
+
+test "Deep Tunnel: two Models, '#' round the token, answered with the previewed Followers" {
+    try agree(.{ .setup = tunnelTwoSetup, .ability = .deep_tunnel, .accepts = answerAccepts });
+}
+
+const khalai: engine.CardState = .{ .card = .{ .faction = .khalai } };
+
+fn pylonSetup(s: *GameScenario) !engine.UnitId {
+    try zones(s);
+    try s.deal(0, &.{khalai});
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .zergling, .{ .at = &.{at(2500, 1500)} });
+    try terran_support.beginHeroTurn(s, zealot, .movement);
+    return zealot;
+}
+
+fn pylonAccepts(s: *GameScenario, zealot: engine.UnitId, to: Point, _: []const Point) !bool {
+    return (try s.use(.{
+        .unit = zealot,
+        .ability = .pylon_warp_in,
+        .owner = .{ .card = 0 },
+        .path = .{ .to = to },
+    })) == .accepted;
+}
+
+test "Pylon Warp-In: '#' where Confirm accepts, none within 10\" of an enemy" {
+    try agree(.{ .setup = pylonSetup, .ability = .pylon_warp_in, .accepts = pylonAccepts });
+}
+
+/// Nova and her Holo Decoy at the End of the Round, with Surprise! chosen.
+fn surpriseSetup(s: *GameScenario) !engine.UnitId {
+    const nova = try s.put(0, .nova_stealth, .{ .at = &.{at(1000, 1000)} });
+    const decoy = try s.put(0, .holo_decoy, .{ .at = &.{at(2000, 1500)} });
+    var summoned = s.unitOf(decoy).*;
+    summoned.summoned_by = nova;
+    try s.replaceUnit(summoned);
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    try s.activation(.combat, 0);
+    try expect(try s.command(0, .pass) == .accepted);
+    try expect(try s.command(0, .{ .choose = .{ .option = 1 } }) == .accepted);
+    return decoy;
+}
+
+test "Surprise!: '#' within 3\" of the Holo Decoy, as the answer is accepted" {
+    try agree(.{ .setup = surpriseSetup, .ability = .surprise, .accepts = answerAccepts });
 }
