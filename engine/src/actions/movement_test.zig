@@ -830,3 +830,37 @@ test "autoCoherency of a Deploy keeps legal hand Followers, and is no crash when
     try std.testing.expect(kept.in_coherency);
     try std.testing.expectEqual(hand[0].at, kept.spots[0].at.?);
 }
+
+fn box(left: i32, top: i32, right: i32, bottom: i32) geometry.Terrain {
+    const corners: []const Point = &.{
+        at(left, top),
+        at(right, top),
+        at(right, bottom),
+        at(left, bottom),
+    };
+    return .{ .kind = .wall, .size = 3, .footprint = corners };
+}
+
+/// A pocket just wide enough for the Leading Model, open at the top by one Base's width.
+const pocket: []const geometry.Terrain = &.{
+    box(700, 150, 835, 212),  box(965, 150, 1100, 212),
+    box(700, 212, 775, 530),  box(1025, 212, 1100, 530),
+    box(775, 462, 1025, 530),
+};
+
+test "a Deploy into a pocket too small for the Followers sets none, and judges that no crash" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    game.state.public.map.terrain = pocket;
+    const marines = try deployingMarines(&game, 20);
+    const view = &game.state.public;
+    const arena = game.arena.allocator();
+    const move: query.Move = .{ .unit = marines, .leader = 0, .to = at(900, 337) };
+    const shown = try query.previewMove(arena, view, move, &.{}, .{ .from = at(900, -63) });
+    try std.testing.expectEqual(null, shown.check.problem);
+    try std.testing.expectEqual(19, shown.spots.len);
+    for (shown.spots) |spot| try std.testing.expectEqual(@as(?Point, null), spot.at);
+    const auto = try preview.autoCoherency(arena, view, move, &.{}, .{ .from = at(900, -63) });
+    try std.testing.expect(!auto.in_coherency);
+}
