@@ -231,7 +231,7 @@ function createEditing(
     held.set({ draft: next });
     options.board.setDraft(moveOf(options.view(), next));
     options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
-    options.board.setPointAim(pointAimOf(options, next));
+    options.board.setPointAim(pointAimOf(options, next), tokenBaseOf(options, next.ability));
     const down = downMove(options, next);
     options.board.setReach(down === null ? reachOf(options, next) : null);
     options.board.setPlaced(next.placed);

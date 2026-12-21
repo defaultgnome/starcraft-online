@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
-import { judgedEnd, measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { judgedEnd, measureOf, previewOf, shadingOf, shownShading, sightOf } from "./board-queries";
 import { grownShading } from "./shading-mask";
 import { unitAt } from "./test-units";
 
@@ -197,4 +197,16 @@ test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
   const reach = { unit: 1, leader: 0, distance: null, facing: null, close_ranks: false };
   const answer = shadingOf(engine, view, { ...reach, ability: "holo_decoy" });
   expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
+});
+
+test("spots are drawn grown by the Base that lands there, and as they are for a blast", () => {
+  const grid = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
+  const found = { kind: "ok" as const, value: { ...grid, base: null } };
+  const base = { circle: { radius: 160 } };
+  expect(shownShading(found, base, 3)).toEqual({
+    kind: "ok",
+    value: grownShading(found.value, base, 3),
+  });
+  expect(shownShading(found, null, 0)).toBe(found);
+  expect(shownShading({ kind: "waiting" }, base, 0)).toEqual({ kind: "waiting" });
 });

@@ -33,6 +33,7 @@ import {
   measureOf,
   previewOf,
   shadingOf,
+  shownShading,
   type Sight,
   sightOf,
 } from "./board-queries";
@@ -177,7 +178,7 @@ export function createBoard(options: BoardOptions) {
     glow: picks.glow(),
     readout: picks.readout(),
     sight_target: picks.sightTarget(),
-    shading: queries.shading(),
+    shading: queries.shown(),
     preview: queries.preview(),
     sight: queries.sight(),
     ruler: ruler.reading(),
@@ -323,9 +324,15 @@ function createPicks(options: BoardOptions) {
 function createAim(on_board: () => Set<number>) {
   const [aim_raw, setFollowerAim] = createSignal<FollowerAim | null>(null);
   const [pointAim, setPointAim] = createSignal<PointAim | null>(null);
+  const [pointBase, setPointBase] = createSignal<Base | null>(null);
   return {
     pointAim,
-    setPointAim: (aim: PointAim | null) => void setPointAim(aim),
+    // `base`: the body that lands at the point, if any; a blast has none.
+    pointBase,
+    setPointAim: (aim: PointAim | null, base: Base | null = null) => {
+      setPointAim(aim);
+      setPointBase(base);
+    },
     followerAim: createMemo(() => {
       const aim = aim_raw();
       return aim !== null && on_board().has(aim.move.unit) ? aim : null;
@@ -343,6 +350,18 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
     return shadingOf(options.engine(), options.view(), picks.reach());
   });
+  // What is drawn: where a body lands, the spots grown by its Base; `shading` stays raw to snap to.
+  const shown = createMemo((): Answer<Shading> => {
+    const aim = picks.followerAim();
+    if (aim !== null) {
+      const model = options.view().units.find((u) => u.id === aim.move.unit)?.models[aim.model];
+      return shownShading(shading(), model?.base ?? null, model?.facing ?? 0);
+    }
+    const found = shading();
+    if (picks.pointAim() === null) return found;
+    const base = picks.pointBase() ?? (found.kind === "ok" ? found.value.base : null);
+    return shownShading(found, base, 0);
+  });
   const preview = createMemo(
     (): Answer<MovePreview> =>
       previewOf(options.engine(), options.view(), picks.draft(), picks.placed()),
@@ -351,7 +370,7 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     const observer = tools().line_of_sight ? picks.observer() : null;
     return sightOf(options.engine(), options.view(), observer);
   });
-  return { shading, preview, sight };
+  return { shading, shown, preview, sight };
 }
 
 function createCamera(options: BoardOptions) {

@@ -215,6 +215,14 @@ describe("createPlay", () => {
     dispose();
   });
 
+  it("drops the staged pick on cancel", () => {
+    const { play, act, dispose } = setup(viewOf(choice("first_player_marker")));
+    act(() => play.stage({ kind: "choose", option: 1 }));
+    act(play.cancelStaged);
+    expect(play.staged()).toEqual({ kind: "choose", option: 0 });
+    dispose();
+  });
+
   it("steps back from a staged pass to nothing under an activation", () => {
     const { play, act, dispose } = setup(viewOf(activation()));
     act(play.pass);
