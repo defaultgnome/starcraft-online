@@ -16,9 +16,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const std = @import("std");
 const cards = @import("../cards.zig");
-const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
-const reader_file = @import("../reader.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const leave = @import("../self_effects.zig").leave;
@@ -121,19 +119,10 @@ fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const templar = occasion.owner.unitOrNull() orelse return false;
     const reduced = occasion.trigger.supply_reduced;
     if (reduced.unit == templar or reduced.owner != occasion.player) return false;
-    if (!stoodWithin(reader, templar, reduced.stood)) return false;
-    return cards.nthNonUnique(reader.view, occasion.player, 0) != null;
-}
-
-/// Range to the Unit as it stood before the loss, which may have Destroyed it.
-fn stoodWithin(reader: *const Reader, templar: ids.UnitId, stood: []const geometry.Circle) bool {
-    for (reader.unit(templar).models) |model| {
-        const from = reader_file.circleOf(model);
-        for (stood) |circle| {
-            if (geometry.circlesWithin(from, circle, bound_by_the_khala_distance)) return true;
-        }
+    if (!shared.stoodWithin(reader, templar, reduced.stood, bound_by_the_khala_distance)) {
+        return false;
     }
-    return false;
+    return cards.nthNonUnique(reader.view, occasion.player, 0) != null;
 }
 
 /// R-122: the player picks among the cards when there is more than one.

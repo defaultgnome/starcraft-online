@@ -11,7 +11,8 @@ const data = @import("data");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
-const Question = @import("../../rules/question.zig").Question;
+const questions = @import("../../rules/question.zig");
+const Question = questions.Question;
 const Reader = @import("../reader.zig").Reader;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Trigger = @import("../../trigger.zig").Trigger;
@@ -77,8 +78,50 @@ pub const pylon_warp_in: Ability = .{
     .resolve = pylonResolve,
 };
 
-pub const chain_of_ascension: Ability = Ability.todo(.passive);
-pub const proxy_pylon: Ability = Ability.todo(.active);
+/// Total lost Supply 4 or more: PRECISION (1); 6 or more: CRITICAL HIT (1) too.
+pub const chain_of_ascension: Ability = .{ .kind = .passive, .answer = chainAnswer };
+pub const proxy_pylon: Ability = .{
+    .kind = .active,
+    .open_aim = true,
+    .takes_path = true,
+    // Judged only when used: the Tal'darim Pylon is a new Unit.
+    .path_rule = .morph,
+    .futile = proxyStanding,
+    .check = proxyCheck,
+    .resolve = proxyResolve,
+};
+
+const chain_precision_lost = 4;
+const chain_critical_lost = 6;
+
+/// "All your Units' first used weapons": the first Batch each of them declares in the Round. The
+/// Effect the spend leaves on the attacker is the record that it was used.
+fn chainAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (holder != .owner or question.* != .weapon) return;
+    const asked = &question.weapon;
+    const player = holder.owner.player;
+    if (reader.owner(asked.attacker) != player) return;
+    const lost = shared.lostSupply(reader, player);
+    if (lost < chain_precision_lost) return;
+    if (reader.findEffect(asked.attacker, .chain_of_ascension) != null) return;
+    const spent: questions.Spend = .{ .source = .chain_of_ascension, .lasts = .end_of_round };
+    asked.addKeywordOnce(.{ .precision = 1 }, spent);
+    if (lost >= chain_critical_lost) asked.addKeywordOnce(.{ .critical_hit = 1 }, spent);
+}
+
+fn proxyCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.check(reader, use, .tal_darim_pylon);
+}
+
+fn proxyStanding(reader: *const Reader, use: abilities.Use) ?Rejection {
+    return set_structure.standing(reader, use, .tal_darim_pylon);
+}
+
+/// Its Effect is the Pylon's own (`pylon_warp_in`): `Reader.setThisRound` reads that one, so
+/// the Pylon set this Round has no Special Abilities (Structure excepted).
+fn proxyResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try set_structure.resolve(ctx, use, .tal_darim_pylon, .pylon_warp_in);
+}
 
 fn pylonCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return set_structure.check(reader, use, .pylon);
