@@ -130,7 +130,7 @@ function createAbilityList(options: ActivationOptions, picks: ReturnType<typeof 
       const usable = usableOf(options, unit);
       const picked = from ?? sourcesOf(usable)[0] ?? null;
       const found = usable.filter(
-        (each) => sourceOf(each) === picked && (held === null || cardOf(each) === held),
+        (each) => sourceOf(each) === picked && (held === null || heldCardOf(each) === held),
       );
       setSource(picked);
       setCard(held);
@@ -237,7 +237,7 @@ function createActionList(options: ActivationOptions) {
     return usable().length > 0 ? [...found, "ability"] : found;
   };
   const sources = () => sourcesOf(usable());
-  const abilityCards = () => usable().flatMap(({ owner }) => ("card" in owner ? [owner.card] : []));
+  const abilityCards = () => usable().flatMap((each) => heldCardOf(each) ?? []);
   return { legalOf, legal, actions, sources, abilityCards };
 }
 
@@ -351,4 +351,4 @@ function stepped(units: number[], selected: number | null, step: 1 | -1): number
   return units[(next + units.length) % units.length] ?? null;
 }
 
-const cardOf = ({ owner }: AbilityOption) => ("card" in owner ? owner.card : null);
+const heldCardOf = ({ owner }: AbilityOption) => ("card" in owner ? owner.card : null);
