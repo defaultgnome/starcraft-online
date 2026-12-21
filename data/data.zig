@@ -205,6 +205,7 @@ pub const mission_cards = [_]MissionCard{
 /// a line here.
 pub const maps = std.enums.directEnumArray(MapId, Map, 0, .{
     .hollowmere_divide = @import("maps/hollowmere_divide.zon"),
+    .default_skirmish = @import("maps/default_skirmish.zon"),
 });
 
 pub const content_maps: [maps.len]ContentMap = blk: {
@@ -384,6 +385,13 @@ test "tables are indexed by id" {
 test "the Standard map shows as Default_Standard" {
     const standard = maps[@backingInt(MapId.hollowmere_divide)];
     try std.testing.expectEqualStrings("Default_Standard", standard.name);
+}
+
+test "the Skirmish map is 36 by 36 inches" {
+    const skirmish = maps[@backingInt(MapId.default_skirmish)];
+    try std.testing.expectEqualStrings("Default_Skirmish", skirmish.name);
+    try std.testing.expectEqual(3600, skirmish.width);
+    try std.testing.expectEqual(3600, skirmish.height);
 }
 
 test "a Summoned Unit card has no slot and costs nothing" {
