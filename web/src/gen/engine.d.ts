@@ -398,6 +398,7 @@ export interface AbilityOption {
   target_kind: TargetKind | null;
   takes_path: boolean;
   shaded: boolean;
+  arrives: Arrival | null;
 }
 
 export interface DeployWay {
@@ -1122,6 +1123,11 @@ export type Trigger =
   | { ability_cost: TriggerAbility };
 
 export type TargetKind = "unit" | "model" | "point" | "marker" | "card" | "token" | "edge";
+
+export interface Arrival {
+  profile: UnitProfileId;
+  models: number;
+}
 
 export interface SupplyReportPlayerSupply {
   fielded: number;

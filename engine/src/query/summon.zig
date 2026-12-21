@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const ids = @import("../ids.zig");
 const abilities = @import("../abilities.zig");
 const base_size = @import("../base_size.zig");
 const content = @import("../content.zig");
@@ -14,6 +15,7 @@ const morph = @import("../abilities/morph.zig");
 const movement_action = @import("../actions/movement.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const summon = @import("../abilities/summon.zig");
+const surprise = @import("../abilities/terran/summoned.zig");
 const movement = @import("movement.zig");
 const scene = @import("scene.zig");
 const Unit = @import("../unit.zig").Unit;
@@ -29,6 +31,39 @@ pub fn baseOf(reader: *const Reader, ability: data.AbilityId) ?geometry.Base {
         .move, .place, .none => return null,
     };
     return base_size.baseOf(content.unitProfile(reader.view.rules_version, profile));
+}
+
+/// The Unit an ability's arrival creates or sets, for the web to size it by.
+pub const Arrival = struct {
+    profile: data.UnitProfileId,
+    models: u8,
+};
+
+/// The Unit `ability` of `unit` brings into the game or sets by an answer: a SUMMON, MORPH or
+/// card-set Unit is new, and an answer sets the Unit that owns it, or Nova (Surprise!). Null for
+/// any other ability.
+pub fn arrivalOf(reader: *const Reader, ability: data.AbilityId, unit: ids.UnitId) ?Arrival {
+    const written = reader.lookup(ability);
+    const version = reader.view.rules_version;
+    switch (written.path_rule) {
+        .summon, .morph => |profile| {
+            const card = content.unitProfile(version, profile);
+            const models: u8 = if (written.path_rule == .morph) 1 else card.composition[0].models;
+            return .{ .profile = profile, .models = models };
+        },
+        .set_unit => |set| {
+            const card = content.unitProfile(version, set.profile);
+            return .{ .profile = set.profile, .models = card.composition[0].models };
+        },
+        .move, .place, .none => {},
+    }
+    const set = switch (written.answer_path) {
+        .none => return null,
+        .near_owner => surprise.surprisedNova(reader, unit) orelse return null,
+        .at_token, .near_token => unit,
+    };
+    const found = reader.view.findUnit(set) orelse return null;
+    return .{ .profile = found.profile, .models = @intCast(found.models.len) };
 }
 
 /// What the end of the new Unit's Leading Model must meet, as `summon.summon`, `morph.morph` and

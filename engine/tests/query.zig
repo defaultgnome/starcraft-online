@@ -715,6 +715,22 @@ test "usableAbilities says which paths can be shaded" {
     try expectContains(abi.usableAbilitiesJson, view, "\"unit\":1", "\"shaded\":true");
 }
 
+test "usableAbilities names the Unit an arrival creates" {
+    const corpser = try std.mem.replaceOwned(u8, gpa, view_json, "\"marine\"", "\"corpser\"");
+    defer gpa.free(corpser);
+    const cards = "\"players\":[{\"cards\":[{\"card\":{\"faction\":\"zerg_swarm\"}," ++
+        "\"exhausted\":false},{\"card\":{\"tactical\":\"lair\"},\"exhausted\":false}]},{}]," ++
+        "\"decisions\":[]";
+    const view = try std.mem.replaceOwned(u8, gpa, corpser, "\"decisions\":[]", cards);
+    defer gpa.free(view);
+    try expectContains(
+        abi.usableAbilitiesJson,
+        view,
+        "\"unit\":1",
+        "\"arrives\":{\"profile\":\"roachling\",\"models\":3}",
+    );
+}
+
 test "deployReach and previewMove of a Deploy cross the JSON boundary" {
     const units_end = comptime std.mem.indexOf(u8, view_json, "],\n\"decisions\"").?;
     const reserve_json = view_json[0..units_end] ++
