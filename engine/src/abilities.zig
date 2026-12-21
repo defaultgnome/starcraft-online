@@ -135,6 +135,8 @@ pub const Ability = struct {
     /// nothing else (#79). R-053 still counts it, or stored command logs would stop replaying;
     /// at a new rules version it can become part of `gate`.
     futile: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
+    /// Usable while its Unit is in Reserves, and its `round_ending` `on` runs then (Shuttle).
+    in_reserves: bool = false,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
     /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve

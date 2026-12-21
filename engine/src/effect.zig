@@ -74,6 +74,9 @@ pub const Effect = struct {
         /// BUFF and DEBUFF on weapons rather than on the Unit.
         weapon_buff: WeaponChange,
         weapon_debuff: WeaponChange,
+        /// The Unit may use this ability though it is used up, until the Effect expires
+        /// (Microfactory).
+        use_again: data.AbilityId,
     };
 
     pub const Characteristic = enum {

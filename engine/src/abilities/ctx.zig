@@ -12,6 +12,7 @@ const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
 const activation = @import("../flow/activation.zig");
 const attack_hooks = @import("attack_hooks.zig");
+const eligibility = @import("../query/eligibility.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
 const geometry = @import("../geometry.zig");
@@ -317,6 +318,15 @@ pub const Ctx = struct {
         distance_max: i32,
     ) Error!void {
         return activation.extraMove(ctx, unit, path, distance_max);
+    }
+
+    /// "This Unit's Activation ends": its Action is spent, and the Activation ends once the
+    /// command's Resolution resumes.
+    pub fn endActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        if (!eligibility.actionTaken(ctx.exec.view(), unit)) {
+            try activation.consumeAction(ctx.exec, unit);
+        }
+        try activation.endAfterAction(ctx.exec, unit);
     }
 
     /// A Ranged Attack outside the Unit's Activation (Overwatch): one Batch of loadout slot

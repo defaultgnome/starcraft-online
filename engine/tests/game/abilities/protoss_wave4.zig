@@ -635,3 +635,139 @@ test "Seek Bloodshed: a wiped out Unit is sought at the circle nearest the Slaye
     try expect(try s.command(0, .{ .react = react }) == .accepted);
     try expectEqual(at(1000, 1800), positionOf(&s, slayer));
 }
+
+fn useMicrofactory(r: *Reaver) !engine.StepResult {
+    return r.s.use(.{ .unit = r.reaver, .ability = .microfactory, .payment = &.{ 0, 1 } });
+}
+
+/// Round 1: Scarab, then it is gone. Round 2 begins with the Reaver's Turn.
+fn usedScarabLastRound(r: *Reaver) !void {
+    try r.s.deal(0, reaction_cards);
+    try expect(try r.summon(.scarab, .scarab) == .accepted);
+    try r.declineMove();
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    try r.s.destroy(scarab, &.{0}, true);
+    try r.s.apply(.round_cleaned_up);
+    try turn(&r.s, .movement, r.reaver);
+}
+
+test "Microfactory: Scarab is used again once, then used up again" {
+    var r = try Reaver.init(&.{});
+    defer r.s.deinit();
+    try usedScarabLastRound(&r);
+    try expectEqual(.ability_used_up, (try r.summon(.scarab, .scarab)).rejected);
+    try expect(try useMicrofactory(&r) == .accepted);
+    try expect(try r.summon(.scarab, .scarab) == .accepted);
+    try r.declineMove();
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    try r.s.destroy(scarab, &.{0}, true);
+    try r.s.apply(.round_cleaned_up);
+    try turn(&r.s, .movement, r.reaver);
+    try expectEqual(.ability_used_up, (try r.summon(.scarab, .scarab)).rejected);
+}
+
+test "Microfactory: does not reopen Solarite Scarab" {
+    var r = try Reaver.init(&.{.solarite_scarab});
+    defer r.s.deinit();
+    try r.s.deal(0, reaction_cards);
+    try expect(try r.summon(.solarite_scarab, .solarite_scarab) == .accepted);
+    try r.declineMove();
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    try r.s.destroy(scarab, &.{0}, true);
+    try r.s.apply(.round_cleaned_up);
+    try turn(&r.s, .movement, r.reaver);
+    try expect(try useMicrofactory(&r) == .accepted);
+    const again = try r.summon(.solarite_scarab, .solarite_scarab);
+    try expectEqual(.ability_used_up, again.rejected);
+}
+
+const token_radius = 50;
+const spot = at(2000, 1800);
+
+/// A Reaver with Shuttle in Reserves, player 0 to activate in the Movement Phase.
+fn shuttleStart(s: *GameScenario) !engine.UnitId {
+    s.sizeTokens(token_radius);
+    try zones(s);
+    const reaver = try s.unit(0, .reaver, 1, &.{.shuttle});
+    _ = try s.put(1, .marine, .{ .at = &.{at(5000, 3000)} });
+    return reaver;
+}
+
+fn shuttleUse(reaver: engine.UnitId, comptime where: Point) GameScenario.Use {
+    return .{ .unit = reaver, .ability = .shuttle, .targets = &.{.{ .point = where }} };
+}
+
+test "Shuttle: from Reserves sets a Faction Indicator and ends the Activation" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const reaver = try shuttleStart(&s);
+    try s.activation(.movement, 0);
+    try expect(try s.use(shuttleUse(reaver, spot)) == .accepted);
+    try expectEqual(1, s.view().tokens.len);
+    try expectEqual(.faction_indicator, s.view().tokens[0].kind);
+    try expectEqual(reaver, s.view().tokens[0].from_unit.?);
+    try expect(!s.unitOf(reaver).onBattlefield());
+    try expectEqual(1, s.view().decisionTop().?.activation.player);
+}
+
+test "Shuttle: refused within 10 inches of an Enemy Model, and without the upgrade" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const reaver = try shuttleStart(&s);
+    try s.activation(.movement, 0);
+    const reach = 1000 + token_radius + radiusOf(.marine);
+    _ = try s.put(1, .marine, .{ .at = &.{at(spot.x + reach, spot.y)} });
+    try expectEqual(.end_illegal, (try s.use(shuttleUse(reaver, spot))).rejected);
+    var plain = GameScenario.init(terran_support.table);
+    defer plain.deinit();
+    plain.sizeTokens(token_radius);
+    try zones(&plain);
+    const bare = try plain.unit(0, .reaver, 1, &.{});
+    try plain.activation(.movement, 0);
+    try expectEqual(.not_eligible_now, (try plain.use(shuttleUse(bare, spot))).rejected);
+}
+
+/// The Shuttle's indicator stands, and the Round ends with the player asked.
+fn shuttleAsked(s: *GameScenario, reaver: engine.UnitId) !void {
+    try s.apply(.{ .token_added = .{
+        .id = 0,
+        .kind = .faction_indicator,
+        .owner = 0,
+        .from_unit = reaver,
+        .circle = .{ .centre = spot, .radius = token_radius },
+        .ability = .shuttle,
+    } });
+    try s.activation(.combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    try expect(s.view().decisionTop().? == .ability_input);
+}
+
+test "Shuttle: at the End of the Round the Reaver deploys base-to-base with the indicator" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const reaver = try shuttleStart(&s);
+    try shuttleAsked(&s, reaver);
+    const other = try s.put(0, .zealot, .{ .at = &.{at(500, 500)} });
+    const beside = at(spot.x + token_radius + radiusOf(.reaver), spot.y);
+    const wrong = try s.command(0, .{ .ability_input = .{
+        .targets = &.{.{ .unit = other }},
+        .path = .{ .to = beside },
+    } });
+    try expectEqual(.target_illegal, wrong.rejected);
+    const deployed = try s.command(0, .{ .ability_input = .{
+        .targets = &.{.{ .unit = reaver }},
+        .path = .{ .to = beside },
+    } });
+    try expect(deployed == .accepted);
+    try expectEqual(beside, s.unitOf(reaver).models[0].position);
+}
+
+test "Shuttle: declining leaves the Reaver in Reserves and the indicator goes" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const reaver = try shuttleStart(&s);
+    try shuttleAsked(&s, reaver);
+    try expect((try s.command(0, .{ .ability_input = .{ .decline = true } })) == .accepted);
+    try expect(!s.unitOf(reaver).onBattlefield());
+    try expectEqual(0, s.view().tokens.len);
+}
