@@ -14,6 +14,8 @@ export function SidePanel(
     side: SideModel;
     tab: SideTab;
     paying?: string | null;
+    usableCards?: number[];
+    onCard?: (held: number) => void;
     onTab(tab: SideTab): void;
     /** Which side of the board: it folds towards it. */
     at: "left" | "right";
@@ -75,6 +77,8 @@ export function SidePanel(
             side={props.side}
             tab={props.tab}
             paying={props.paying}
+            usableCards={props.usableCards}
+            onCard={props.onCard}
             selected={props.selected}
             onSelect={props.onSelect}
             hovered={props.hovered}

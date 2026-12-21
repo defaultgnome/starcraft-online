@@ -560,13 +560,15 @@ function listMenu(
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => {
-        const { target_kind, takes_path } = listed;
-        const aimed = { target_kind: aimOf(target_kind), takes_path };
-        open({ mode: "use", unit, owner, ability, listed, ...aimed });
-      },
+      choose: () => open(useOpening(unit, listed)),
       fires: false as const,
     };
   });
   return { rows: [entries], note: "Pick an ability." };
+}
+
+/** Where aiming a listed ability starts. */
+export function useOpening(unit: number, listed: AbilityOption): Opening {
+  const { owner, ability, target_kind, takes_path } = listed;
+  return { mode: "use", unit, owner, ability, listed, target_kind: aimOf(target_kind), takes_path };
 }

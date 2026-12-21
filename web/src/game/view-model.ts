@@ -39,6 +39,8 @@ export interface CardModel {
   value: number | null;
   abilities: { name: string; text: string }[];
   status: "ready" | "active" | "spent";
+  /** Where the player holds it, the `card` of an ability's owner; null off a table. */
+  held: number | null;
 }
 
 export interface UnitModel {
@@ -250,11 +252,14 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
 
 // A List may hold two of a Tactical Card, so each state answers for one of them.
 function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
-  const left = [...held];
+  const taken = new Set<number>();
   return models.map((model) => {
-    const at = left.findIndex(({ card }) => Object.values(card)[0] === model.id);
-    const [state] = at < 0 ? [] : left.splice(at, 1);
-    return state?.exhausted ? { ...model, status: "spent" } : model;
+    const at = held.findIndex(
+      ({ card }, index) => !taken.has(index) && Object.values(card)[0] === model.id,
+    );
+    if (at < 0) return model;
+    taken.add(at);
+    return { ...model, held: at, status: held[at]?.exhausted ? "spent" : model.status };
   });
 }
 
@@ -269,6 +274,7 @@ function cardModel(
     value: resource?.value ?? null,
     abilities: card.abilities.map(({ name, text }) => ({ name, text })),
     status: "ready",
+    held: null,
   };
 }
 

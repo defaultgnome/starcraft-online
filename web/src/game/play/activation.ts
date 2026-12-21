@@ -1,7 +1,7 @@
 // An Activation being picked: the selected Unit, its Action and what the Action needs.
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { type Answer, answerOf } from "../../engine/answer";
-import type { ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engine";
+import type { AbilityOption, ActionKind, DecisionChargeMove, Point, Unit } from "../../gen/engine";
 import { byId } from "../../data/ids";
 import { selectableUnits } from "../board/battlefield";
 import type { LeadingModelDrag } from "../board/board-state";
@@ -11,6 +11,7 @@ import {
   createAbilityPick,
   sourceOf,
   sourcesOf,
+  useOpening,
   usableOf,
 } from "./ability-pick";
 import { isBuilt, isPath } from "./action-words";
@@ -35,7 +36,7 @@ export interface ActivationOptions extends PathPickOptions, EntryPickOptions, At
 export function createActivation(options: ActivationOptions) {
   const [action, setAction] = createSignal<ActionKind | null>(null, { ownedWrite: true });
   const picks = createPicks(options);
-  const { legalOf, legal, actions, sources } = createActionList(options);
+  const { legalOf, legal, actions, sources, abilityCards } = createActionList(options);
   const abilities = createAbilityList(options, picks);
 
   const drop = () => {
@@ -48,13 +49,14 @@ export function createActivation(options: ActivationOptions) {
     kind: ActionKind,
     leader = 0,
     from: AbilitySource | null = null,
+    card: number | null = null,
   ) => {
     if (!isBuilt(kind)) return;
     // Run after a drag keeps where the Move was going.
     if (isPath(kind) && picks.rekind(unit, kind)) return void setAction(kind);
     drop();
     setAction(kind);
-    if (kind === "ability") return abilities.list(unit, from);
+    if (kind === "ability") return abilities.list(unit, from, card);
     if (kind === "hold") return options.stage({ kind, unit });
     options.stage(null);
     picks.start(unit, kind, leader);
@@ -78,21 +80,23 @@ export function createActivation(options: ActivationOptions) {
     ...dragging,
     action,
     actions,
-    /** Where the selected Unit's usable abilities come from. */
+    /** Where the selected Unit's usable abilities come from, and the source armed. */
     abilitySources: sources,
-    /** The source of the armed Ability Action. */
     abilitySource: abilities.source,
+    abilityCard: abilities.card,
+    abilityCards,
     drop,
     select,
     /** Why the engine could not list the Actions. */
-    failure: () => {
-      const answer = legal();
-      return answer.kind === "failed" ? answer.message : null;
-    },
-    /** `from`: which abilities Ability lists; by default the source already armed. */
-    chooseAction(kind: ActionKind, from: AbilitySource | null = abilities.source()) {
+    failure: () => failureOf(legal()),
+    /** `from`: which abilities Ability lists; by default the source and card already armed. */
+    chooseAction(
+      kind: ActionKind,
+      from: AbilitySource | null = abilities.source(),
+      card: number | null = abilities.card(),
+    ) {
       const unit = options.board.selected();
-      if (unit !== null && actions().includes(kind)) choose(unit, kind, 0, from);
+      if (unit !== null && actions().includes(kind)) choose(unit, kind, 0, from, card);
     },
     /** The move a Charge owes, picked up where the declaration left it. */
     resumeCharge({ unit, distance }: DecisionChargeMove, declared: Declared) {
@@ -107,21 +111,35 @@ export function createActivation(options: ActivationOptions) {
   };
 }
 
+const failureOf = (answer: Answer<ActionKind[]>) =>
+  answer.kind === "failed" ? answer.message : null;
+
 /** The armed Ability Action's list: the Unit's own abilities, or the cards'. */
 function createAbilityList(options: ActivationOptions, picks: ReturnType<typeof createPicks>) {
   const [source, setSource] = createSignal<AbilitySource | null>(null, { ownedWrite: true });
+  const [card, setCard] = createSignal<number | null>(null, { ownedWrite: true });
   return {
     source,
-    forget: () => void setSource(null),
-    list(unit: number, from: AbilitySource | null) {
+    card,
+    forget() {
+      setSource(null);
+      setCard(null);
+    },
+    /** `card`: only the abilities of that held card; with just one, it opens straight away. */
+    list(unit: number, from: AbilitySource | null, held: number | null = null) {
       const usable = usableOf(options, unit);
       const picked = from ?? sourcesOf(usable)[0] ?? null;
-      setSource(picked);
-      options.stage(null);
-      picks.ability.list(
-        unit,
-        usable.filter((found) => sourceOf(found) === picked),
+      const found = usable.filter(
+        (each) => sourceOf(each) === picked && (held === null || cardOf(each) === held),
       );
+      setSource(picked);
+      setCard(held);
+      options.stage(null);
+      const [only, ...others] = found;
+      if (held !== null && only !== undefined && others.length === 0) {
+        return picks.ability.open(useOpening(unit, only));
+      }
+      picks.ability.list(unit, found);
     },
   };
 }
@@ -219,7 +237,8 @@ function createActionList(options: ActivationOptions) {
     return usable().length > 0 ? [...found, "ability"] : found;
   };
   const sources = () => sourcesOf(usable());
-  return { legalOf, legal, actions, sources };
+  const abilityCards = () => usable().flatMap(({ owner }) => ("card" in owner ? [owner.card] : []));
+  return { legalOf, legal, actions, sources, abilityCards };
 }
 
 function nextUnit(
@@ -331,3 +350,5 @@ function stepped(units: number[], selected: number | null, step: 1 | -1): number
   const next = at < 0 ? first : at + step;
   return units[(next + units.length) % units.length] ?? null;
 }
+
+const cardOf = ({ owner }: AbilityOption) => ("card" in owner ? owner.card : null);

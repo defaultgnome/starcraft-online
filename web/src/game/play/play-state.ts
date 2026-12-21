@@ -65,7 +65,7 @@ export type FireTarget =
   | { kind: "pass" }
   | { kind: "option"; option: number }
   | { kind: "action"; action: ActionKind }
-  | { kind: "ability"; source: AbilitySource }
+  | { kind: "ability"; source: AbilitySource; card?: number }
   | { kind: "entry"; entry: MenuEntry };
 
 export type Play = ReturnType<typeof createPlay>;
@@ -271,8 +271,8 @@ function glowAble(
 
 /** The selected Unit's Actions, and arming one. */
 function actionControlsOf(activation: Activation) {
-  const { action, actions, abilitySources, chooseAction, cycle } = activation;
-  return { action, actions, abilitySources, chooseAction, cycle };
+  const { action, actions, abilitySources, abilityCards, chooseAction, cycle } = activation;
+  return { action, actions, abilitySources, usableCards: abilityCards, chooseAction, cycle };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -391,7 +391,11 @@ function createFiring(parts: Firing) {
       case "action":
         return activation.action() === target.action;
       case "ability":
-        return activation.action() === "ability" && activation.abilitySource() === target.source;
+        return (
+          activation.action() === "ability" &&
+          activation.abilitySource() === target.source &&
+          (target.card === undefined || activation.abilityCard() === target.card)
+        );
       case "entry":
         return target.entry.selected && target.entry.fires !== false;
     }
@@ -405,7 +409,7 @@ function createFiring(parts: Firing) {
       case "action":
         return activation.chooseAction(target.action);
       case "ability":
-        return activation.chooseAction("ability", target.source);
+        return activation.chooseAction("ability", target.source, target.card ?? null);
       case "entry":
         return target.entry.choose();
     }

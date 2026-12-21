@@ -9,8 +9,19 @@ const statuses = {
   spent: { label: "Exhausted", pill: "st-lock", frame: "is-off" },
 };
 
-/** One line per card: value, name, status, ⓘ with what it is worth and its abilities. */
-export function CardsView(props: { cards: CardModel[]; paying?: string | null }) {
+/**
+ * One line per card: value, name, status, ⓘ with what it is worth and its abilities. A card in
+ * `usable` (by `held`) can be clicked to use its ability.
+ */
+export function CardsView(props: {
+  cards: CardModel[];
+  paying?: string | null;
+  usable?: number[];
+  onUse?: (held: number) => void;
+}) {
+  // While a payment is owed, the cards stay where the pick card's chips pay.
+  const usable = (card: CardModel) =>
+    !props.paying && card.held !== null && props.usable?.includes(card.held) === true;
   return (
     <div class={["flex flex-col gap-2", { "fr is-sel animate-pulse p-1.5": !!props.paying }]}>
       <Show when={props.paying}>
@@ -23,14 +34,22 @@ export function CardsView(props: { cards: CardModel[]; paying?: string | null })
             class={[
               "fr flex flex-none items-center gap-2 px-3 py-1.5",
               statuses[card.status].frame,
+              { "is-hover relative": usable(card) },
             ]}
           >
-            <Show when={card.value !== null}>
-              <span class="rt x flex-none text-xs">({card.value})</span>
+            <Show when={usable(card)} fallback={<Name card={card} />}>
+              <button
+                type="button"
+                title={`Use ${card.name}`}
+                class={[
+                  "flex min-w-0 flex-1 items-center gap-2 text-left",
+                  "after:absolute after:inset-0",
+                ]}
+                onClick={() => card.held !== null && props.onUse?.(card.held)}
+              >
+                <Name card={card} />
+              </button>
             </Show>
-            <span class="rt x min-w-0 flex-1 text-[10px]">
-              <For each={card.name.split(" ")}>{(word) => <span class="block">{word}</span>}</For>
-            </span>
             <span class={["pill", statuses[card.status].pill]}>{statuses[card.status].label}</span>
             <InfoPopover label={`${card.name} info`}>
               <h2 class="h2 mb-1 text-base">{card.name}</h2>
@@ -51,5 +70,18 @@ export function CardsView(props: { cards: CardModel[]; paying?: string | null })
         )}
       </For>
     </div>
+  );
+}
+
+function Name(props: { card: CardModel }) {
+  return (
+    <>
+      <Show when={props.card.value !== null}>
+        <span class="rt x flex-none text-xs">({props.card.value})</span>
+      </Show>
+      <span class="rt x min-w-0 flex-1 text-[10px]">
+        <For each={props.card.name.split(" ")}>{(word) => <span class="block">{word}</span>}</For>
+      </span>
+    </>
   );
 }
