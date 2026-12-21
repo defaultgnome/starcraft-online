@@ -136,6 +136,13 @@ fn nearEnough(
         },
         .near_token => |kind| {
             const held = reader.view.findToken(tokenOf(reader, move.unit, kind).?).?;
+            // ponytail: the Followers' spots are set around the Leading Model, but the engine
+            // measures their Coherency from the token, so off the centre they could be refused.
+            // Only the centre is shown for a Unit of several Models; the engine allows hand-set
+            // Followers elsewhere.
+            if (reader.unit(move.unit).models.len > 1) {
+                return std.meta.eql(move.to, held.circle.centre);
+            }
             const links = try followers_action.linkObstacles(
                 reader.arena,
                 &leader.obstacles,
