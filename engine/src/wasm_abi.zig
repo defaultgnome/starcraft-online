@@ -705,7 +705,7 @@ fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
 pub const typescript_exports = typescript_head ++ typescriptQueries() ++ "}\n";
 
 const typescript_head = std.fmt.comptimePrint(
-    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string; code?: "board_full" }};
+    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string }} | {{ board_full: string }};
     \\
     \\/**
     \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.

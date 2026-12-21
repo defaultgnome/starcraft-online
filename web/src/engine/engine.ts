@@ -42,10 +42,10 @@ import type {
   Trigger,
   UnitWeapon,
   ValidateListInput,
-  WasmResult,
 } from "../gen/engine";
 
-export type EngineResult<T> = WasmResult<T>;
+/** What the wasm sends, with a full board's `board_full` as a failure and its code. */
+export type EngineResult<T> = { ok: T } | { failure: string; code?: "board_full" };
 
 /** `previewMove`'s answer (engine/src/query/preview.zig `MovePreview`). */
 export interface MovePreviewCheck {

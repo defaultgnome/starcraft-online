@@ -5,6 +5,7 @@ import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { DeployCheck, DeployVia, DeployWay, GameView, Point } from "../../gen/engine";
 import type { BoardModel } from "../board/board-state";
+import { assert } from "../../maps/editor/assert";
 import { inchLabel } from "../board/ruler";
 import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
@@ -123,7 +124,8 @@ function createLeading(
   const judge = (spot: Point) => {
     const pick = stage.current();
     const via = ways.chosen();
-    if (pick === null || via === null) throw new Error("No Deploy to judge.");
+    assert(pick !== null, "a Deploy is judged on an open stage");
+    assert(via !== null, "a Deploy is judged with a way chosen");
     const found = checkOf(pick.unit, spot, via, pick.facing ?? 0);
     const ok = found.kind === "ok";
     return {
