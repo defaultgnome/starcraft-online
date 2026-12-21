@@ -167,7 +167,7 @@ test "two Standard lists build a Setup with each seat's Draft cards" {
         arena.allocator(),
         .{ first, second },
         .{ .scale = .standard },
-        .seed,
+        .hollowmere_divide,
         1,
     );
     const draft = setup.cards.draft;
@@ -181,21 +181,32 @@ test "two Standard lists build a Setup with each seat's Draft cards" {
     try std.testing.expectEqual(null, setup.minerals_max);
 }
 
-test "every Standard Deployment Card fits every shipped map" {
+test "every Deployment Card fits every shipped map of its size" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     for (data.deployment_cards) |card| {
-        if (card.engagement_scale != .standard) continue;
+        const standard = card.engagement_scale == .standard;
         const list = testList(
             .khalai,
             &test_units,
-            &.{ .supply_drop, .frontlines },
-            &.{ card.id, if (card.id == .typhoon) .gauntlet else .typhoon },
+            if (standard) &.{ .supply_drop, .frontlines } else &.{
+                .supply_drop_skirmish,
+                .frontlines_skirmish,
+            },
+            if (standard)
+                &.{ card.id, if (card.id == .typhoon) .gauntlet else .typhoon }
+            else
+                &.{ card.id, if (card.id == .frontier) .power_lines else .frontier },
         );
+        const limits: api.Limits = .{ .scale = card.engagement_scale };
+        var fitted: usize = 0;
         for (std.enums.values(api.MapId)) |map_id| {
-            const limits: api.Limits = .{ .scale = .standard };
+            const width = data.maps[@backingInt(map_id)].width;
+            if (width != @as(i32, card.battlefield_width_inches) * 100) continue;
             _ = try build(arena.allocator(), .{ list, list }, limits, map_id, 1);
+            fitted += 1;
         }
+        try std.testing.expect(fitted > 0);
     }
 }
 
@@ -209,12 +220,19 @@ test "the game is played on the table's map" {
         &.{ .typhoon, .gauntlet },
     );
     const limits: api.Limits = .{ .scale = .standard };
-    // Hollowmere Divide and the seed map are told apart by their first wall.
-    const chosen = [_]struct { api.MapId, i32 }{ .{ .hollowmere_divide, 1500 }, .{ .seed, 2400 } };
-    for (chosen) |case| {
-        const setup = try build(arena.allocator(), .{ list, list }, limits, case[0], 1);
-        try std.testing.expectEqual(case[1], setup.map.terrain[0].footprint[0].x);
-    }
+    const setup = try build(arena.allocator(), .{ list, list }, limits, .hollowmere_divide, 1);
+    try std.testing.expectEqual(1500, setup.map.terrain[0].footprint[0].x);
+
+    const skirmish_list = testList(
+        .khalai,
+        &test_units,
+        &.{ .supply_drop_skirmish, .frontlines_skirmish },
+        &.{ .frontier, .power_lines },
+    );
+    const skirmish_limits: api.Limits = .{ .scale = .skirmish };
+    const both = .{ skirmish_list, skirmish_list };
+    const small = try build(arena.allocator(), both, skirmish_limits, .default_skirmish, 1);
+    try std.testing.expectEqual(3600, small.map.width);
 }
 
 test "Skirmish cards do not fit a Standard map; a list short of cards cannot start" {
@@ -227,11 +245,13 @@ test "Skirmish cards do not fit a Standard map; a list short of cards cannot sta
         &.{ .frontier, .power_lines },
     );
     const limits: api.Limits = .{ .scale = .skirmish };
-    const refused = build(arena.allocator(), .{ skirmish, skirmish }, limits, .seed, 1);
+    const standard_map: api.MapId = .hollowmere_divide;
+    const both = .{ skirmish, skirmish };
+    const refused = build(arena.allocator(), both, limits, standard_map, 1);
     try std.testing.expectError(error.MapDoesNotFit, refused);
     var short = skirmish;
     short.mission_cards = &.{};
-    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, .seed, 1);
+    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, standard_map, 1);
     try std.testing.expectError(error.ListIncomplete, incomplete);
 }
 
@@ -246,7 +266,7 @@ test "a Custom table refuses Mission Cards that are not the map's scale" {
         &.{ .typhoon, .gauntlet },
     );
     const limits: api.Limits = .{ .custom = .{ .minerals_max = 1000, .gas_max = 100 } };
-    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .seed, 1);
+    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .hollowmere_divide, 1);
     try std.testing.expectError(error.MapDoesNotFit, refused);
 }
 

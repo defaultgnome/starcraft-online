@@ -162,18 +162,31 @@ function LiveScreen(props: LiveScreenProps) {
       onCard={(card) => play.fire({ kind: "ability", source: "card", card })}
       controls={
         <Show when={open() && feedback.ready()}>
-          <PlayControls
-            play={play}
-            view={props.held.view}
-            content={props.content}
-            names={names()}
-            you={props.info.seat}
-            selected={board.selected()}
-          />
+          <LiveControls {...props} play={play} board={board} names={names()} />
         </Show>
       }
       actions={<Actions {...props} names={names()} />}
       notice={<Notices {...props} names={names()} now_ms={now_ms()} settled={feedback.settled()} />}
+    />
+  );
+}
+
+/** The command controls shown while the Round is open. */
+function LiveControls(
+  props: LiveScreenProps & {
+    play: ReturnType<typeof createPlay>;
+    board: ReturnType<typeof createBoard>;
+    names: [string, string];
+  },
+) {
+  return (
+    <PlayControls
+      play={props.play}
+      view={props.held.view}
+      content={props.content}
+      names={props.names}
+      you={props.info.seat}
+      selected={props.board.selected()}
     />
   );
 }

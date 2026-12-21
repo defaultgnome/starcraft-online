@@ -244,11 +244,10 @@ test "followerReach counts a Model placed twice once" {
     try std.testing.expectEqual('#', cellAt(found.value.ok, 1000, 1400));
 }
 
-/// Marines at `starts` on Hollowmere Divide, whose platform 4 is 500..1700 by 500..1300.
+/// Marines at `starts` on the Standard map (`hollowmere_divide`), whose platform 4 is
+/// 500..1700 by 500..1300.
 fn hollowmereView(arena: std.mem.Allocator, starts: []const Point) !engine.GameView {
-    const map = for (data.maps) |each| {
-        if (std.mem.eql(u8, each.name, "Hollowmere Divide")) break each;
-    } else unreachable;
+    const map = data.maps[@backingInt(data.MapId.hollowmere_divide)];
     const models = try arena.alloc(engine.Model, starts.len);
     for (models, starts) |*model, at| {
         model.* = .{ .position = at, .base = .{ .circle = .{ .radius = 63 } }, .damage = 0 };
