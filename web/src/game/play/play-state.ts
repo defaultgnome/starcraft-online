@@ -394,7 +394,7 @@ function createFiring(parts: Firing) {
         return (
           activation.action() === "ability" &&
           activation.abilitySource() === target.source &&
-          (target.card === undefined || activation.abilityCard() === target.card)
+          activation.abilityCard() === (target.card ?? null)
         );
       case "entry":
         return target.entry.selected && target.entry.fires !== false;

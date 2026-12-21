@@ -263,6 +263,31 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("widens to every card when the Tactical cards petal follows a card click", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    act(() => play.fire({ kind: "ability", source: "card", card: 1 }));
+    expect(play.armed({ kind: "ability", source: "card" })).toBe(false);
+    act(() => play.fire({ kind: "ability", source: "card" }));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)", "comsat_station (Daelaam)"]);
+    dispose();
+  });
+
+  it("forgets the card filter when the Action is dropped", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    act(() => play.fire({ kind: "ability", source: "card", card: 1 }));
+    act(() => play.back());
+    act(() => play.back());
+    act(() => play.fire({ kind: "ability", source: "card" }));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)", "comsat_station (Daelaam)"]);
+    dispose();
+  });
+
   it("lists only that card's abilities when it has several", () => {
     const first = { ...daeuhl, payers: [], named: [] };
     const second = { ...comsat, payers: [], named: [] };
