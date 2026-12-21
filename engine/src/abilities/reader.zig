@@ -117,6 +117,29 @@ pub const Reader = struct {
         return reader.cardPrints(1 - reader.owner(id), ability);
     }
 
+    /// Growing Infestation, the one rule the offer and the command share: `ability` is a
+    /// Reaction of `player`'s, `using` the Unit that uses it and `named` the Units it names or
+    /// targets. An infested user bars it, and so does an infested Unit of `player`'s named.
+    /// Restoration is spared.
+    pub fn growingBars(
+        reader: *const Reader,
+        player: ids.PlayerId,
+        ability: data.AbilityId,
+        using: ?ids.UnitId,
+        named: []const ids.UnitId,
+    ) bool {
+        if (ability == .restoration) return false;
+        if (using) |id| {
+            if (reader.virusBars(id, .growing_infestation)) return true;
+        }
+        for (named) |id| {
+            if (reader.owner(id) == player and reader.virusBars(id, .growing_infestation)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     pub fn isUnique(reader: *const Reader, id: ids.UnitId) bool {
         return reader.profile(id).unique;
     }

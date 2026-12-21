@@ -140,11 +140,12 @@ pub fn handleReact(
 /// Growing Infestation: the Unit using a Reaction, or a Unit it targets, is the player's own and
 /// infested. Restoration is spared.
 fn growingRefusal(reader: *const Reader, player: ids.PlayerId, react: Command.React) ?Rejection {
-    if (react.ability == .restoration) return null;
-    if (reader.virusBars(react.unit, .growing_infestation)) return .not_eligible_now;
+    if (reader.growingBars(player, react.ability, react.unit, &.{})) return .not_eligible_now;
     for (react.targets) |target| {
-        if (target != .unit or reader.owner(target.unit) != player) continue;
-        if (reader.virusBars(target.unit, .growing_infestation)) return .target_illegal;
+        if (target != .unit) continue;
+        if (reader.growingBars(player, react.ability, null, &.{target.unit})) {
+            return .target_illegal;
+        }
     }
     return null;
 }
