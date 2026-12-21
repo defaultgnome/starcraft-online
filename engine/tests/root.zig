@@ -14,6 +14,7 @@ test {
     _ = @import("game/abilities/protoss_tactical_cards.zig");
     _ = @import("game/abilities/protoss_tassadar.zig");
     _ = @import("game/abilities/protoss_summoned.zig");
+    _ = @import("game/abilities/protoss_wave4.zig");
     _ = @import("game/abilities/protoss_who_acts.zig");
     _ = @import("game/abilities/protoss_zealot.zig");
     _ = @import("game/abilities/protoss_zeratul.zig");
