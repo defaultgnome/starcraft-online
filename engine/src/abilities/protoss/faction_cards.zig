@@ -83,8 +83,7 @@ pub const proxy_pylon: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Tal'darim Pylon is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .tal_darim_pylon, .rule = set_structure.rule } },
     .futile = proxyStanding,
     .check = proxyCheck,
     .resolve = proxyResolve,

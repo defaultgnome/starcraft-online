@@ -88,8 +88,7 @@ fn scarabAbility(comptime profile: data.UnitProfileId) Ability {
         .kind = .active,
         .open_aim = true,
         .takes_path = true,
-        // Judged only when used: SUMMON sets a new Unit.
-        .path_rule = .morph,
+        .path_rule = .{ .summon = profile },
         .gate = summonGate,
         .check = summonCheck,
         .resolve = made.resolve,

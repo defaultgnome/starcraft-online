@@ -70,8 +70,9 @@ pub const hostile_incubation: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Infested Missile Turret is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{
+        .set_unit = .{ .profile = .infested_missile_turret, .rule = set_structure.rule },
+    },
     .futile = incubationStanding,
     .check = incubationCheck,
     .resolve = incubationResolve,
