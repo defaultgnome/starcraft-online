@@ -14,13 +14,23 @@ type SideContentProps = UnitPicking & {
   side: SideModel;
   tab: SideTab;
   paying?: string | null;
+  /** The held cards that can be clicked to use, and the click. */
+  usableCards?: number[];
+  onCard?: (held: number) => void;
 };
 
 export function SideContent(props: SideContentProps) {
   return (
     <Show
       when={props.tab === "units"}
-      fallback={<CardsView cards={props.side.cards} paying={props.paying} />}
+      fallback={
+        <CardsView
+          cards={props.side.cards}
+          paying={props.paying}
+          usable={props.usableCards}
+          onUse={props.onCard}
+        />
+      }
     >
       <UnitsView
         groups={props.side.groups}

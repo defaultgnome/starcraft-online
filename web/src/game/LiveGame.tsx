@@ -153,6 +153,8 @@ function LiveScreen(props: LiveScreenProps) {
       onHover={board.setHovered}
       onUnit={play.select}
       paying={play.menu()?.pay ?? null}
+      usableCards={play.usableCards()}
+      onCard={(card) => play.fire({ kind: "ability", source: "card", card })}
       controls={
         <Show when={open()}>
           <PlayControls

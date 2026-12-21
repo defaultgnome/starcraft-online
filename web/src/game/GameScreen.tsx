@@ -57,6 +57,9 @@ export interface GameScreenProps {
   onHover?: (unit: number | null) => void;
   /** What the viewer still owes for the ability they aim, e.g. "2 CP". */
   paying?: string | null;
+  /** The viewer's held cards whose ability they may use now, and a click to use one. */
+  usableCards?: number[];
+  onCard?: (held: number) => void;
 }
 
 function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
@@ -89,7 +92,10 @@ function sideTabs(props: GameScreenProps) {
       swap(props.you, "cards");
     },
   );
-  return { tabs, swap, payingSeat };
+  // Only the viewer's own cards can be used.
+  const cardsSeat = (seat: Seat) =>
+    props.you === seat ? { usableCards: props.usableCards, onCard: props.onCard } : {};
+  return { tabs, swap, payingSeat, cardsSeat };
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -100,7 +106,7 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const { tabs, swap, payingSeat } = sideTabs(props);
+  const { tabs, swap, payingSeat, cardsSeat } = sideTabs(props);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
   const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
   const fold = (seat: Seat, collapsed: boolean) =>
@@ -118,6 +124,7 @@ export function GameScreen(props: GameScreenProps) {
         side={sides()[seat()]}
         tab={tabs()[seat()]}
         paying={payingSeat(seat())}
+        {...cardsSeat(seat())}
         onTab={(tab) => swap(seat(), tab)}
         collapsed={folded()[seat()]}
         onCollapse={(collapsed) => fold(seat(), collapsed)}
@@ -173,6 +180,7 @@ export function GameScreen(props: GameScreenProps) {
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
           paying={payingSeat(sheet() ?? 0)}
+          {...cardsSeat(sheet() ?? 0)}
           onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}
@@ -190,6 +198,8 @@ function PhoneSheet(
     side: SideModel;
     tab: SideTab;
     paying?: string | null;
+    usableCards?: number[];
+    onCard?: (held: number) => void;
     onTab(tab: SideTab): void;
     onClose(): void;
   },
@@ -202,6 +212,12 @@ function PhoneSheet(
         side={props.side}
         tab={props.tab}
         paying={props.paying}
+        usableCards={props.usableCards}
+        // The sheet covers the board, so using a card closes it.
+        onCard={(held) => {
+          props.onCard?.(held);
+          props.onClose();
+        }}
         selected={props.selected}
         onSelect={(unit) => {
           props.onSelect?.(unit);
