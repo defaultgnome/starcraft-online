@@ -117,7 +117,7 @@ export function createPlay(given: PlayOptions) {
     stage,
     pass,
     activation,
-    options,
+    board: options.board,
     ...restaging,
     confirmable,
     pending: sender.pending,
@@ -392,7 +392,7 @@ interface Firing {
   stage: (staged: Staged | null) => void;
   pass: () => void;
   activation: Activation;
-  options: PlayOptions;
+  board: BoardModel;
   restage: (top: Decision | null) => void;
   /** What `restage` stages under `top`. */
   opening: (top: Decision | null) => Staged | null;
@@ -403,8 +403,8 @@ interface Firing {
 
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
-  const { decision, yours, staged, activation, options, restage, confirmable } = parts;
-  const cancellable = () => cancellableOf(options.board, staged(), activation);
+  const { decision, yours, staged, activation, board, restage, confirmable } = parts;
+  const cancellable = () => cancellableOf(board, staged(), activation);
   const optionKind = () => {
     const top = decision();
     return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
@@ -458,7 +458,7 @@ function createFiring(parts: Firing) {
     /** A tap on the board; the staged target again sends it. */
     tap(unit: number | null, world: Point) {
       if (!again(unit)) {
-        tapOn(options.board, activation, unit, world, () => parts.pending() || restage(decision()));
+        tapOn(board, activation, unit, world, () => parts.pending() || restage(decision()));
       }
     },
     /** Armed and sendable: a second click sends. */
@@ -481,7 +481,7 @@ function createFiring(parts: Firing) {
         return restage(top);
       }
       if (activation.action() !== null) return restage(top);
-      if (options.board.selected() !== null) activation.select(null);
+      if (board.selected() !== null) activation.select(null);
     },
   };
 }
@@ -843,15 +843,15 @@ function closeRanksPreview(
 }
 
 /** An engine refusal of the preview: a Unit that would not fit on a full board reads so. */
-function refusedWords(message: string): Preview {
-  const full = /^There are too many (Units|Models)\.$/.test(message);
-  return { lines: [full ? "The board is full." : message], ready: false, lost: [], bad: true };
+function refusedWords(message: string, code?: "board_full"): Preview {
+  const lines = [code === "board_full" ? "The board is full." : message];
+  return { lines, ready: false, lost: [], bad: true };
 }
 
 /** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
-  if (answer.kind === "failed") return refusedWords(answer.message);
+  if (answer.kind === "failed") return refusedWords(answer.message, answer.code);
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
   const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;

@@ -42,10 +42,10 @@ import type {
   Trigger,
   UnitWeapon,
   ValidateListInput,
-  WasmResult,
 } from "../gen/engine";
 
-export type EngineResult<T> = WasmResult<T>;
+/** What the wasm sends, with a full board's `board_full` as a failure and its code. */
+export type EngineResult<T> = { ok: T } | { failure: string; code?: "board_full" };
 
 /** `previewMove`'s answer (engine/src/query/preview.zig `MovePreview`). */
 export interface MovePreviewCheck {
@@ -371,13 +371,17 @@ function call<I, O>(exports: EngineExports, fn: Export, input: I): EngineResult<
   }
 }
 
-// Exactly one of `ok` or `failure`, and a failure is a message.
+// Exactly one of `ok`, `failure` or `board_full`, and a failure is a message.
 function resultOf<O>(raw: unknown): EngineResult<O> {
   if (typeof raw === "object" && raw !== null) {
-    const has_ok = "ok" in raw;
-    if (has_ok !== "failure" in raw) {
-      if (has_ok) return raw as { ok: O };
-      if ("failure" in raw && typeof raw.failure === "string") return { failure: raw.failure };
+    const kinds = ["ok", "failure", "board_full"].filter((key) => key in raw);
+    if (kinds.length === 1) {
+      const kind = kinds[0] as string;
+      if (kind === "ok") return raw as { ok: O };
+      const text = (raw as Record<string, unknown>)[kind];
+      if (typeof text === "string") {
+        return kind === "board_full" ? { failure: text, code: "board_full" } : { failure: text };
+      }
     }
   }
   throw new EngineError("The engine result is bad.");

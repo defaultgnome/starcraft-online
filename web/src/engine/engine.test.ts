@@ -142,6 +142,15 @@ test("a result that is not JSON throws, and both buffers are still freed", () =>
   expectAllFreed(fake);
 });
 
+test("a board_full result is a failure with its code, through the real mapping", () => {
+  const fake = fakeExports(() => '{"board_full":"There are too many Units."}');
+  expect(engineFrom(fake.exports).tableLimits(settings)).toEqual({
+    failure: "There are too many Units.",
+    code: "board_full",
+  });
+  expectAllFreed(fake);
+});
+
 test.each([
   ["a number", "3"],
   ["null", "null"],

@@ -3,28 +3,21 @@
 // Reserves is held by the board as a stand-in while it arrives.
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type {
-  DeployCheck,
-  DeployReach,
-  DeployVia,
-  DeployWay,
-  GameView,
-  Point,
-} from "../../gen/engine";
-import type { BoardModel, LeadingModelDrag } from "../board/board-state";
+import type { DeployCheck, DeployVia, DeployWay, GameView, Point } from "../../gen/engine";
+import type { BoardModel } from "../board/board-state";
+import { assert } from "../../maps/editor/assert";
 import { inchLabel } from "../board/ruler";
 import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
 import { createHeld, type Menu } from "./menu";
-import { type PathPick, type PathStage, createPathStage } from "./path-stage";
+import { type PathStage, createPathStage } from "./path-stage";
+import { createArrivalLeader, deployReachOf } from "./arrival-leader";
 import { handRefusal } from "./action-words";
-import { createPathChanges, newPick } from "./path-gestures";
+import { newPick } from "./path-gestures";
 import { type Preview, withFollowers } from "./path-answer";
-import { autoCoherency, dragFollower, nearestOpen, tapPlace } from "./path-place";
-import { onMap } from "./path-shape";
+import { autoCoherency } from "./path-place";
 import { baseOfProfile, standIn } from "./reserve-base";
 import type { Staged } from "./staged";
-import { turned } from "./turn";
 
 const own_edge: DeployVia = { entry_edge: {} };
 
@@ -43,13 +36,13 @@ type StagedDeploy = Extract<Staged, { kind: "deploy" }>;
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
 export function createEntryPick(options: EntryPickOptions) {
-  const stage = createPathStage(options);
+  const stage = createPathStage({ ...options, lone: true });
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
   const ways = createWays(options);
   const { baseOf, checkOf } = deployLookups(options);
   const leading = createLeading(options, stage, ways, checkOf);
-  const { committed, aimLeader, turn } = leading;
+  const { committed, turn } = leading;
 
   const clear = () => {
     stage.drop();
@@ -98,18 +91,11 @@ export function createEntryPick(options: EntryPickOptions) {
       if (picked === null) return false;
       // With a way yet to be chosen a tap takes no spot, but it is not a tap on empty board.
       if (stage.current() === null) return true;
-      if (committed()) return tapPlace(stage, world);
-      aimLeader(onMap(options.view(), world));
-      return true;
+      return leading.tapEnd(world);
     },
-    draggable: (unit: { id: number }) => committed() && stage.current()?.unit === unit.id,
-    /** Only the other Models are dragged; the Leading Model is re-aimed by a tap, or X. */
+    draggable: (unit: { id: number }) => leading.draggable(unit.id),
     // ponytail: re-aim by tapping while one Model; with more, X starts over.
-    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
-      const pick = stage.current();
-      const set = pick !== null && pick.unit === unit && committed();
-      if (set && leading_model !== pick.leader) dragFollower(stage, phase, leading_model, to);
-    },
+    drag: leading.drag,
     turnable: stage.turnable,
     turn,
     autoCoherency: () => autoCoherency(stage),
@@ -124,21 +110,6 @@ function createLeading(
   ways: ReturnType<typeof createWays>,
   checkOf: ReturnType<typeof deployLookups>["checkOf"],
 ) {
-  /** The Leading Model is down on a legal spot and there are Models to set after it. */
-  const committed = () => {
-    const pick = stage.current();
-    const models =
-      pick === undefined || pick === null
-        ? 0
-        : (options.board.unitOf(pick.unit)?.models.length ?? 0);
-    return pick?.committed === true && models > 1;
-  };
-  const reachOf = (pick: PathPick, via: DeployVia): DeployReach => ({
-    unit: pick.unit,
-    via,
-    leader: pick.leader,
-    facing: pick.facing,
-  });
   /** The edges of the way chosen, and where the Leading Model may go: the engine shades it. */
   const shade = () => {
     const pick = stage.current();
@@ -146,34 +117,27 @@ function createLeading(
     const found = pick === null || via === null ? null : checkOf(pick.unit, { x: 0, y: 0 }, via);
     const edges = found?.kind === "ok" ? found.check.edges : [];
     options.board.setDeployPick(pick === null ? null : { edges });
-    const asking = pick !== null && via !== null && !committed();
-    options.board.setDeployReach(asking ? reachOf(pick, via) : null);
+    const asking = pick !== null && via !== null && !leader.committed();
+    options.board.setDeployReach(asking ? deployReachOf(pick) : null);
   };
-  /** The Leading Model goes to the nearest spot it may end on, from where the engine starts it. */
-  const aimLeader = (asked: Point) => {
+  /** The spot's own check says where the Leading Model ends and from where it starts. */
+  const judge = (spot: Point) => {
     const pick = stage.current();
     const via = ways.chosen();
-    if (pick === null || via === null) return;
-    const cells = options.engine()?.deployReach(options.view(), reachOf(pick, via));
-    const spot = (cells && "ok" in cells ? nearestOpen(cells.ok, asked) : null) ?? asked;
+    assert(pick !== null, "a Deploy is judged on an open stage");
+    assert(via !== null, "a Deploy is judged with a way chosen");
     const found = checkOf(pick.unit, spot, via, pick.facing ?? 0);
-    const to = found.kind === "ok" ? found.check.to : spot;
-    const from = found.kind === "ok" && !found.check.placed ? found.check.from : null;
-    pick.deploy = { via: found.kind === "ok" ? found.check.via : via, from };
-    stage.stageEnd(to, { commit: true });
-    shade();
+    const ok = found.kind === "ok";
+    return {
+      to: ok ? found.check.to : spot,
+      deploy: {
+        via: ok ? found.check.via : via,
+        from: ok && !found.check.placed ? found.check.from : null,
+      },
+    };
   };
-  const changes = createPathChanges(stage);
-  const turn = (step: number): boolean => {
-    const pick = stage.current();
-    if (pick === null || !stage.turnable()) return false;
-    if (pick.focus !== null) return changes.turn(step);
-    pick.facing = turned(stage.endFacing(), step);
-    if (pick.end === null) shade();
-    else aimLeader(pick.end);
-    return true;
-  };
-  return { committed, shade, aimLeader, turn };
+  const leader = createArrivalLeader(stage, options, shade, judge);
+  return { ...leader, shade };
 }
 
 /** The ways the Unit picked may Deploy, and the one chosen: the only one, or the player's. */

@@ -179,7 +179,6 @@ function indicatorMover(
   };
 }
 
-/** The answers that set a Unit: a Decoy, Nova's Surprise!, a Deep Tunnel or a Shade. */
 /** The engine's `surprisedNova`: the Decoy's own Nova on the battlefield, else the first. */
 export function surprisedNova(view: GameView, hologram: number): Unit | undefined {
   const decoy = byId(view.units, hologram);
@@ -192,6 +191,7 @@ export function surprisedNova(view: GameView, hologram: number): Unit | undefine
   return novas.find((other) => other.id === decoy?.summoned_by) ?? novas[0];
 }
 
+/** The answers that set a Unit: a Decoy, Nova's Surprise!, a Deep Tunnel or a Shade. */
 function answerMover(view: GameView, draft: Draft): PathMover | null {
   const { ability, unit } = draft;
   if (unit === null) return null;

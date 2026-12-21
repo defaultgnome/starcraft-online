@@ -22,6 +22,8 @@ export interface PathPickOptions {
   engine: () => Engine | null;
   board: BoardModel;
   stage: (staged: Staged | null) => void;
+  /** A Unit of one Model is never "down": it stays aimed by taps, with its shading (arrivals). */
+  lone?: boolean;
 }
 
 export interface PathPick {
@@ -88,7 +90,10 @@ export function createPathStage(options: PathPickOptions) {
     const placed = layout(options, pick, to, mode);
     // A Close Ranks' Followers are the engine's to place: every tap re-aims the Leading Model.
     const ranks = pick.kind === "close_ranks";
-    pick.committed = !ranks && (commit || pick.committed) && found.legal && pick.stuck === null;
+    const alone =
+      options.lone === true && (options.board.unitOf(pick.unit)?.models.length ?? 0) < 2;
+    const down = (commit || pick.committed) && found.legal && pick.stuck === null;
+    pick.committed = !ranks && !alone && down;
     pick.end = to;
     pick.placed = placed;
     setHanded(pick.hands.length);
