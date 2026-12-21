@@ -3,7 +3,16 @@
 const WeaponId = @import("weapon_id.zig").WeaponId;
 
 /// Rules 2.4.2 type tags.
-pub const CombatTag = enum { armoured, biological, light, mechanical, psionic, flying, ground };
+pub const CombatTag = enum {
+    armoured,
+    biological,
+    light,
+    mechanical,
+    psionic,
+    flying,
+    ground,
+    infested,
+};
 
 pub const Weapon = struct {
     id: WeaponId,

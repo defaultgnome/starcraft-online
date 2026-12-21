@@ -67,7 +67,7 @@ pub fn readyRefusal(
             const unique = content.tacticalCard(view.rules_version, id).unique;
             if (unique and which == .non_unique) return .target_illegal;
         },
-        .faction, .creep => return .target_illegal,
+        .faction, .creep, .virus => return .target_illegal,
     }
     return null;
 }

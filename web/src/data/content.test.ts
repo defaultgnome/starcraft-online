@@ -39,6 +39,7 @@ const arrays = {
   faction_cards: [],
   tactical_cards: [],
   creep_cards: [],
+  virus_cards: [],
   deployment_cards: [],
   mission_cards: [],
   maps: [],

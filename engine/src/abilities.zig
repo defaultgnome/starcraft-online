@@ -56,6 +56,7 @@ pub const ability_files = .{
     @import("abilities/zerg/ravager.zig"),
     @import("abilities/zerg/roach.zig"),
     @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/stukov.zig"),
     @import("abilities/zerg/summoned.zig"),
     @import("abilities/zerg/tactical_cards.zig"),
     @import("abilities/zerg/zagara.zig"),
@@ -395,6 +396,7 @@ comptime {
     for (cards.faction_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.tactical_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.creep_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
+    for (cards.virus_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
 }
 
 /// Calls `check` on every ability text of the current rules version.
@@ -407,6 +409,7 @@ fn eachText(check: *const fn (data.AbilityText) anyerror!void) !void {
     inline for (cards.faction_cards) |card| for (card.abilities) |text| try check(text);
     inline for (cards.tactical_cards) |card| for (card.abilities) |text| try check(text);
     inline for (cards.creep_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.virus_cards) |card| for (card.abilities) |text| try check(text);
 }
 
 fn impactAgreesWithText(text: data.AbilityText) !void {

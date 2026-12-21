@@ -1,0 +1,32 @@
+.{
+    .id = .stukovs_forces,
+    .name = "Stukov's Forces",
+    .faction = .zerg,
+    .wave = 4,
+    .slots = .{ .core = 4, .elite = 2, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .ashes_of_the_ued,
+            .name = "Ashes of the UED",
+            .phase = .any,
+            .kind = .passive,
+            .text = "During Army Building, you may include Units with the Terran Faction Tag and both Ground and Mechanical Combat Tags in your army. Those Units gain the Infested Combat Tag. Treat any CP cost for those Units' Special Abilities as BM. These Units cannot gain the BURROWED Status.",
+        },
+        .{
+            .id = .infestation,
+            .name = "Infestation",
+            .phase = .any,
+            .kind = .passive,
+            .text = "During Army Building, select exactly one Virus Card and add it to their Army List, paying its listed cost (if any).",
+        },
+        .{
+            .id = .hostile_incubation,
+            .name = "Hostile Incubation",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "If there is no Friendly Infested Missile Turret on the battlefield, set a Friendly Infested Missile Turret Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Infested Missile Turret is not eligible to use its Special Abilities (excluding Structure).",
+        },
+    },
+}

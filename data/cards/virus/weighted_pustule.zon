@@ -1,0 +1,21 @@
+.{
+    .id = .weighted_pustule,
+    .name = "Weighted Pustule",
+    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .abilities = .{
+        .{
+            .id = .fetid_touch,
+            .name = "Fetid Touch",
+            .phase = .any,
+            .kind = .passive,
+            .text = "While an Enemy Unit has the INFESTATION Status, it cannot resolve the PLACE and set effects and cannot be returned to Reserves.",
+        },
+        .{
+            .id = .stukovs_creep,
+            .name = "Stukov's Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield. Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+        },
+    },
+}
