@@ -10,6 +10,7 @@ const content = @import("../content.zig");
 const effect = @import("../effect.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const owners = @import("owner.zig");
 const rules_version = @import("../rules_version.zig");
 const loadout_file = @import("../rules/loadout.zig");
 const supply = @import("../rules/supply.zig");
@@ -81,7 +82,39 @@ pub const Reader = struct {
     }
 
     pub fn hasTag(reader: *const Reader, id: ids.UnitId, tag: data.CombatTag) bool {
-        return std.mem.findScalar(data.CombatTag, reader.profile(id).combat_tags, tag) != null;
+        if (std.mem.findScalar(data.CombatTag, reader.profile(id).combat_tags, tag) != null) {
+            return true;
+        }
+        return tag == .infested and reader.infestedByAshes(id);
+    }
+
+    /// ASHES OF THE UED: a Ground Mechanical Terran Unit of a list whose Faction Card prints it
+    /// has the Infested Combat Tag, and cannot gain BURROWED (`reserves.cannotBurrow`).
+    pub fn infestedByAshes(reader: *const Reader, id: ids.UnitId) bool {
+        const printed = reader.profile(id);
+        if (printed.faction != .terran) return false;
+        const tags = printed.combat_tags;
+        if (std.mem.findScalar(data.CombatTag, tags, .ground) == null) return false;
+        if (std.mem.findScalar(data.CombatTag, tags, .mechanical) == null) return false;
+        return reader.cardPrints(reader.owner(id), .ashes_of_the_ued);
+    }
+
+    /// Whether a card `player` holds prints `ability`.
+    pub fn cardPrints(reader: *const Reader, player: ids.PlayerId, ability: data.AbilityId) bool {
+        const version = reader.view.rules_version;
+        for (reader.view.players[player].cards) |held| {
+            for (owners.cardAbilities(version, held.card)) |text| {
+                if (text.id == ability) return true;
+            }
+        }
+        return false;
+    }
+
+    /// A Virus Card ability (Fetid Touch, Growing Infestation): the Unit has INFESTATION and the
+    /// other player holds the card that prints `ability`.
+    pub fn virusBars(reader: *const Reader, id: ids.UnitId, ability: data.AbilityId) bool {
+        if (!reader.hasStatus(id, .infestation)) return false;
+        return reader.cardPrints(1 - reader.owner(id), ability);
     }
 
     pub fn isUnique(reader: *const Reader, id: ids.UnitId) bool {
@@ -300,7 +333,7 @@ pub const Reader = struct {
         return !reader.hasStatus(target, .hidden) or nearAny(board, eye, target);
     }
 
-    fn isSourceOfCreep(reader: *const Reader, id: ids.UnitId) bool {
+    pub fn isSourceOfCreep(reader: *const Reader, id: ids.UnitId) bool {
         return reader.printsAbility(id, .source_of_creep) and !reader.setThisRound(id);
     }
 
@@ -308,7 +341,8 @@ pub const Reader = struct {
     /// Structure (and so Detection and Source of Creep, as the card reads) with them.
     pub fn setThisRound(reader: *const Reader, id: ids.UnitId) bool {
         return reader.findEffect(id, .pylon_warp_in) != null or
-            reader.findEffect(id, .omega_network) != null;
+            reader.findEffect(id, .omega_network) != null or
+            reader.findEffect(id, .hostile_incubation) != null;
     }
 
     /// Whether `player` has a `card` Unit on the battlefield.

@@ -286,6 +286,23 @@ test "Photon Overcharge: an enemy arriving other than from its Entry Edge suffer
     try expect(s.view().players[1].cards[0].exhausted);
 }
 
+test "Growing Infestation: a card Reaction is refused when its Unit is infested" {
+    var s = GameScenario.init(wide_ground);
+    defer s.deinit();
+    const nexus_user = try acropolis(&s);
+    const zealots = try s.put(0, .zealot, .{ .at = &.{ at(2000, 1200), at(2000, 1400) } });
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.deal(0, &.{.{ .card = .{ .virus = .hungering_infestation } }});
+    try s.apply(.{ .status_changed = .{ .unit = nexus_user, .status = .infestation, .on = true } });
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    _ = (try s.command(0, placedFrom(artanis, zealots, at(2000 - 2 * radius, 1200)))).accepted;
+    const used = try s.command(1, .{ .react = .{
+        .unit = nexus_user,
+        .ability = .photon_overcharge,
+    } });
+    try expectEqual(.not_eligible_now, used.rejected);
+}
+
 test "Photon Overcharge is not offered for a Deploy from the Unit's own Entry Edge" {
     var s = GameScenario.init(wide_ground);
     defer s.deinit();

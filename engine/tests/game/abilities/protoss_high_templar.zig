@@ -263,6 +263,20 @@ test "Bound by the Khala: a Destroyed Unit is measured from where it stood" {
     try expectEqual(null, window(&far));
 }
 
+test "Bound by the Khala is not offered when a friendly 0-Supply infested Unit is destroyed" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try s.put(0, .twilight_templar, .{ .at = &.{at(1000, 1000)} });
+    const trooper = try s.put(0, .infested_trooper, .{ .at = &.{at(1600, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3500, 1000)} });
+    try s.deal(0, &.{spentCard(gateway)});
+    try s.apply(.{ .status_changed = .{ .unit = trooper, .status = .infestation, .on = true } });
+    try s.activation(.movement, 1);
+    try s.destroy(trooper, &.{0}, false);
+    try expect(s.unitOf(trooper).destroyed);
+    try expectEqual(null, window(&s));
+}
+
 test "Farsight grants a friend within 12 inches an Evade Roll" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();

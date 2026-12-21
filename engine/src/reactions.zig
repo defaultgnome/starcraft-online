@@ -81,7 +81,7 @@ pub fn handleReact(
     }
     const waiting = resolving[resolving.len - 1].kind.reaction_offer;
     const trigger = waiting.triggers[waiting.trigger_index];
-    if (unitRefusal(view, player, react.unit)) |refused| return refused;
+    if (unitRefusal(view, player, react.unit, trigger)) |refused| return refused;
     if (view.players[player].reaction_used) return .reaction_used;
     const written = exec.state.lookup(react.ability);
     if (!written.implemented) return .ability_not_implemented;
@@ -96,6 +96,7 @@ pub fn handleReact(
     const acting = view.findUnit(react.unit).?;
     if (availability.usedUp(view, player, acting, owner, printed)) return .ability_used_up;
     if (use_file.targetsRefusal(view, player, react.targets)) |refused| return refused;
+    if (growingRefusal(&listing_reader, player, react)) |refused| return refused;
     const used_card = switch (owner) {
         .card => |index| index,
         .unit => null,
@@ -133,6 +134,18 @@ pub fn handleReact(
     // `price` refuses a card discount here, so there is no card to record.
     const discounts = try exec.arena.dupe(command.Discount, react.discounts);
     return use_file.payAndResolve(exec, use, react.unit, react.payment, discounts);
+}
+
+/// Growing Infestation: the Unit using a Reaction, or a Unit it targets, is the player's own and
+/// infested. Restoration is spared.
+fn growingRefusal(reader: *const Reader, player: ids.PlayerId, react: Command.React) ?Rejection {
+    if (react.ability == .restoration) return null;
+    if (reader.virusBars(react.unit, .growing_infestation)) return .not_eligible_now;
+    for (react.targets) |target| {
+        if (target != .unit or reader.owner(target.unit) != player) continue;
+        if (reader.virusBars(target.unit, .growing_infestation)) return .target_illegal;
+    }
+    return null;
 }
 
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
@@ -215,14 +228,19 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
     return kept;
 }
 
-fn unitRefusal(view: *const GameView, player: ids.PlayerId, id: ids.UnitId) ?Rejection {
+fn unitRefusal(
+    view: *const GameView,
+    player: ids.PlayerId,
+    id: ids.UnitId,
+    trigger: Trigger,
+) ?Rejection {
     const unit = view.findUnit(id) orelse return .unit_not_found;
     if (unit.owner != player) {
         // Saying it is not theirs would confirm a hidden Unit exists (ADR-0012).
         const hidden = view.roster == .closed and redaction.isHidden(unit);
         return if (hidden) .unit_not_found else .unit_not_yours;
     }
-    if (!unit.onBattlefield()) return .unit_in_reserves;
+    if (!listing.standsFor(unit, trigger)) return .unit_in_reserves;
     return null;
 }
 

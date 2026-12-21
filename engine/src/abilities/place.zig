@@ -36,6 +36,7 @@ pub fn place(
     rule: Rule,
 ) Ctx.Error!void {
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    if (fetid(ctx, unit)) return ctx.refuse(.not_eligible_now);
     const found = ctx.exec.view().findUnit(unit).?;
     assert(found.onBattlefield());
     assert(path.leader < found.models.len);
@@ -77,6 +78,7 @@ pub fn setAtTokenAs(
     const path: command.LeaderPath = named orelse .{ .to = centre };
     if (path.to.x != centre.x or path.to.y != centre.y) return ctx.refuse(.end_illegal);
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    if (fetid(ctx, unit)) return ctx.refuse(.not_eligible_now);
     const owner = ctx.exec.view().findUnit(unit).?.owner;
     const spared = try engageable(ctx.exec.arena, ctx.exec.view(), owner, path);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, token);
@@ -100,6 +102,7 @@ pub fn setNearToken(
     } else return ctx.refuse(.target_illegal);
     const path: command.LeaderPath = named orelse .{ .to = held.circle.centre };
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    if (fetid(ctx, unit)) return ctx.refuse(.not_eligible_now);
     const found = ctx.exec.view().findUnit(unit).?;
     // Followers left to the engine are set around the Leading Model, so it must stand on the
     // token for the token to be that Model's place.
@@ -121,6 +124,7 @@ pub fn setInCoherency(
     with: ids.UnitId,
 ) Ctx.Error!void {
     if (problem(ctx.exec, unit, path)) |why| return ctx.refuse(why);
+    if (fetid(ctx, unit)) return ctx.refuse(.not_eligible_now);
     const found = ctx.exec.view().findUnit(unit).?;
     // The Decoy may have gone since Surprise! was asked.
     const beside = ctx.exec.view().findUnit(with) orelse return;
@@ -134,6 +138,11 @@ pub fn setInCoherency(
     if (!near) return ctx.refuse(.target_out_of_range);
     const staged = try followers.stageSet(ctx.exec, unit, path.leader, null);
     if (try setDown(ctx.exec, &staged, path, &.{}, null)) |why| return ctx.refuse(why);
+}
+
+/// Fetid Touch: a Unit with INFESTATION "cannot resolve the PLACE and set effects".
+fn fetid(ctx: *Ctx, unit: ids.UnitId) bool {
+    return ctx.reader.virusBars(unit, .fetid_touch);
 }
 
 /// What the command's points must be before the geometry looks at them.

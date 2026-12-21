@@ -1289,6 +1289,7 @@ export interface TriggerDamage {
 export interface TriggerModelDestroyed {
   unit: number;
   position: Point;
+  together: number;
 }
 
 export interface TriggerAction {
@@ -1323,6 +1324,7 @@ export interface TriggerSupplyReduced {
   unit: number;
   owner: number;
   amount: number;
+  was_infested: boolean;
   stood: Circle[];
 }
 

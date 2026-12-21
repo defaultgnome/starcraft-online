@@ -145,6 +145,22 @@ pub const Ctx = struct {
         try statuses.remove(ctx.exec, unit, status);
     }
 
+    /// The Unit gains INFESTATION, "treated as a DEBUFF" for Special Abilities: a
+    /// `debuff_received` Trigger, which Restoration answers (`common.zig`).
+    pub fn infest(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        source: data.AbilityId,
+        from_unit: ?ids.UnitId,
+    ) Exec.Error!void {
+        try ctx.gainStatus(unit, .infestation);
+        try notify_file.fireFrom(ctx, .{ .debuff_received = .{
+            .unit = unit,
+            .source = source,
+            .from_unit = from_unit,
+        } });
+    }
+
     /// Dice the using player rolls; the faces live in the Exec's arena.
     pub fn rollD6(ctx: *Ctx, count: u8) Exec.Error![]const Event.DieFace {
         return ctx.exec.rollD6(count, ctx.player, .ability, null);
@@ -345,6 +361,16 @@ pub const Ctx = struct {
     /// Damage outside an attack.
     pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
         return attack_hooks.damage(ctx, unit, amount);
+    }
+
+    /// Damage outside an attack, after which the Unit loses `strips` if any of it landed.
+    pub fn damageStripping(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        amount: u16,
+        strips: effect.StatusKind,
+    ) Exec.Error!void {
+        return attack_hooks.damageStripping(ctx, unit, amount, strips);
     }
 
     /// NON-LETHAL DAMAGE the target may roll Evade against when `source` is an enemy.

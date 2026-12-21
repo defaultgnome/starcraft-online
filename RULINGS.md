@@ -611,6 +611,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them
   first would split the move command in two. (since v2026_12)
 
+- R-211: Where is Universal Carrier's 12" measured from? → From where the destroyed or reduced
+  Enemy Unit stood, not from where it is now: the Models it had when the Supply was reduced. A
+  Unit of 0 Supply that is Destroyed counts too. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
