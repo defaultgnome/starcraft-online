@@ -127,7 +127,7 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
-      cancel: armed !== null && props.play.endGhost() !== null,
+      cancel: armed !== null && props.play.cancellable(),
       placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
   const petals = createMemo(() => listed(armedPetal(props.play)));
