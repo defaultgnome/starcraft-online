@@ -9514,11 +9514,7 @@
       },
       "composition": [
         {
-          "models": 1,
-          "cost_minerals": 0
-        },
-        {
-          "models": 2,
+          "models": 3,
           "cost_minerals": 0
         }
       ],
