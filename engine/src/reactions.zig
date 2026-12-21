@@ -155,7 +155,8 @@ pub fn @"resume"(
     while (next.trigger_index < next.triggers.len) {
         const trigger = next.triggers[next.trigger_index];
         // Passives hear `activation_ended` last, once every window before it is answered (R-213).
-        if (trigger == .activation_ended and next.trigger_index + 1 < next.triggers.len) {
+        const later = next.triggers[next.trigger_index + 1 ..];
+        if (trigger == .activation_ended and endedBefore(later)) {
             const moved = try exec.arena.alloc(Trigger, next.triggers.len);
             const at = next.trigger_index;
             @memcpy(moved[0..at], next.triggers[0..at]);
@@ -180,6 +181,15 @@ pub fn @"resume"(
         next.trigger_index += 1;
         next.asked = 0;
     }
+}
+
+/// Whether something other than `activation_ended` still waits after it: moving it to the end
+/// only helps then, and two of them would swap forever.
+fn endedBefore(later: []const Trigger) bool {
+    for (later) |trigger| {
+        if (trigger != .activation_ended) return true;
+    }
+    return false;
 }
 
 /// The Trigger with its slices copied into `arena`, to be kept past the step.
