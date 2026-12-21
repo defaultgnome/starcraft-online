@@ -59,7 +59,7 @@
             .text = "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
         },
         .{
-            .id = .overwatch,
+            .id = .pylon_overwatch,
             .name = "Overwatch",
             .phase = .assault,
             .kind = .reaction,

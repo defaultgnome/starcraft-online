@@ -16,6 +16,7 @@ pub const khalai_ingenuity: Ability = .{
     .aura = true,
     .answer = ingenuityAnswer,
 };
+pub const pylon_overwatch: Ability = Ability.todo(.reaction);
 pub const pylon_warp_conduit: Ability = .{ .kind = .passive, .arrive = conduitArrive };
 
 pub const bloodshard_monument: Ability = Ability.todo(.passive);

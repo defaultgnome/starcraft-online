@@ -4,7 +4,7 @@
     .faction = .protoss,
     .wave = 4,
     .slots = .{ .core = 4, .elite = 1, .hero = 1 },
-    .resource = 0, // ponytail: resource not printed, asked on #42
+    .resource = 1,
     .abilities = .{
         .{
             .id = .chain_of_ascension,

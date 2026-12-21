@@ -339,15 +339,21 @@ test "a Unit returned to Reserves counts as destroyed at the end" {
     try expectEqual([2]u16{ 1, 0 }, points(&s));
 }
 
-test "Media Blitz pays a neutral Marker 3 in Round 3 and 2 in Round 4" {
-    const expected = [_]u16{ 3, 2 };
-    for ([_]u8{ 3, 4 }, expected) |round, vp| {
-        var s = try begin(open_ground, .media_blitz, round);
+test "Media Blitz pays own, opponent and neutral Markers by Round, and nothing in Round 1" {
+    // Red holds Marker 1 (red), 2 (blue) and 5 (neutral): 1 + 2 + 3, then 0 + 1 + 2, then none.
+    const expected = [_]struct { round: u8, vp: u16 }{
+        .{ .round = 3, .vp = 6 },
+        .{ .round = 4, .vp = 3 },
+        .{ .round = 1, .vp = 0 },
+    };
+    for (expected) |row| {
+        var s = try begin(open_ground, .media_blitz, row.round);
         defer s.deinit();
-        try marker(&s, 4, .{ .position = centre });
-        _ = try deployed(&s, 0, .marine, 6, .{ .x = 3000, .y = 1800 });
+        try marker(&s, 0, .{ .position = .{ .x = 1000, .y = 1800 }, .controller = 0 });
+        try marker(&s, 1, .{ .position = .{ .x = 2000, .y = 1800 }, .controller = 0 });
+        try marker(&s, 4, .{ .position = .{ .x = 3000, .y = 1800 }, .controller = 0 });
         try bystanders(&s);
         try score(&s);
-        try expectEqual([2]u16{ vp, 0 }, points(&s));
+        try expectEqual([2]u16{ row.vp, 0 }, points(&s));
     }
 }

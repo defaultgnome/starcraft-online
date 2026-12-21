@@ -178,6 +178,7 @@ pub const AbilityId = enum {
     psionic_presence,
     psionic_storm,
     psionic_transfer,
+    pylon_overwatch,
     pylon_warp_conduit,
     pylon_warp_in,
     quick_strikes,

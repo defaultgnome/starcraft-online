@@ -8054,7 +8054,7 @@
       "summoned": false,
       "unique": true,
       "variant_of": null,
-      "faction_card_required": "tal_darim",
+      "faction_card_required": null,
       "exclusive_with": null,
       "speed_inches": 7,
       "speed_alone_inches": null,
@@ -8098,6 +8098,7 @@
           },
           "hit": 2,
           "surge_tags": [
+            "light",
             "armoured"
           ],
           "surge_dice": "d3_plus_1",
@@ -8299,7 +8300,7 @@
           "options": []
         },
         {
-          "id": "overwatch",
+          "id": "pylon_overwatch",
           "name": "Overwatch",
           "phase": "assault",
           "kind": "reaction",
@@ -9417,7 +9418,7 @@
         "hero": 1,
         "rockstar": 0
       },
-      "resource": 0,
+      "resource": 1,
       "abilities": [
         {
           "id": "chain_of_ascension",
