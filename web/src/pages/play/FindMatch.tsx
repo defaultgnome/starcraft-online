@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import { useSession } from "../../data/session";
 import { online_count } from "../../data/lobby-channel";
 import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
@@ -83,7 +84,11 @@ function ListRow(props: ListChoice) {
 
 function MatchOptions() {
   const [timer, setTimer] = createSignal<"none" | "long" | "short">("none");
-  const [mode, setMode] = createSignal<"casual" | "ranked" | "any">("ranked");
+  const session = useSession();
+  const guest = () => session.user()?.guest ?? false;
+  const [chosen, setMode] = createSignal<"casual" | "ranked" | "any">("ranked");
+  // A guest cannot play ranked, so casual only.
+  const mode = () => (guest() ? "casual" : chosen());
   const [size, setSize] = createSignal<"1k" | "2k">("1k");
   return (
     <>
@@ -105,8 +110,8 @@ function MatchOptions() {
         onChange={setMode}
         options={[
           { value: "casual", label: "Casual" },
-          { value: "ranked", label: "Ranked" },
-          { value: "any", label: "Any" },
+          { value: "ranked", label: "Ranked", disabled: guest() },
+          { value: "any", label: "Any", disabled: guest() },
         ]}
       />
       <ChipGroup

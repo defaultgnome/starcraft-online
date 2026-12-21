@@ -350,3 +350,18 @@ test "a guest cannot host, sit at, or be seated into a ranked table" {
     try expectEqual(200, (try visitor.post(solo_join, no_code)).status);
     try expectEqual(403, (try solo.put(solo_path, ranked)).status);
 }
+
+test "a guest hosting a casual table cannot make it ranked" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    var visitor = try Client.guest(fixture.app, arena);
+    const created = try visitor.post("/api/tables", table_request);
+    try expectEqual(201, created.status);
+    const table = try created.json(api.Table, arena);
+    const path = try std.fmt.allocPrint(arena, "/api/tables/{d}", .{table.id});
+    var ranked = table_request;
+    ranked.settings.ranked = true;
+    try expectEqual(403, (try visitor.put(path, ranked)).status);
+}

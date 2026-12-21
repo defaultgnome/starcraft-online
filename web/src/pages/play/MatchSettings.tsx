@@ -23,13 +23,15 @@ interface Props {
   settings: TableSettings;
   /** Only the host changes settings, and nobody once a player is ready. */
   locked: boolean;
+  /** A guest holds a seat at this table. */
+  guestSeated: boolean;
   onChange: (change: Partial<TableSettings>) => void;
 }
 
 export function MatchSettings(props: Props) {
   const content = useContentData();
   const session = useSession();
-  const guest = () => session.user()?.guest ?? false;
+  const noRanked = () => props.guestSeated || (session.user()?.guest ?? false);
   // A new size takes the table to a map that fits it.
   const changeSize = (change: Partial<TableSettings>) => {
     const data = content.isSuccess ? content.data : undefined;
@@ -47,11 +49,11 @@ export function MatchSettings(props: Props) {
         value={props.settings.ranked ? "ranked" : "casual"}
         options={[
           { value: "casual", label: "Casual", disabled: props.locked },
-          { value: "ranked", label: "Ranked", disabled: props.locked || guest() },
+          { value: "ranked", label: "Ranked", disabled: props.locked || noRanked() },
         ]}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
-      <Show when={guest()}>
+      <Show when={noRanked()}>
         <p class="tl text-[13px]">Ranked tables need an account.</p>
       </Show>
       <SizeSetting {...props} onChange={changeSize} />

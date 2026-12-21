@@ -88,6 +88,7 @@ function TablePanel(props: { me: Me; table: Table | null }) {
           <MatchSettings
             settings={state.options().settings}
             locked={lock().locked}
+            guestSeated={props.table.seats.some((seat) => seat?.user.guest)}
             onChange={(settings) => state.change({ settings })}
           />
           <StartSection
