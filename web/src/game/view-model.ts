@@ -243,7 +243,7 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
   const models = [
     ...[...faction, ...tactical].map(resourceCardModel),
-    ...creep.map((card) => cardModel(card, null, null)),
+    ...creep.map((card) => cardModel(card)),
   ];
   return withStatus(models, held);
 }
@@ -260,21 +260,20 @@ function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
 
 function cardModel(
   card: { id: string; name: string; abilities: AbilityText[] },
-  worth: string | null,
-  value: number | null,
+  resource?: { value: number; name: string },
 ): CardModel {
   return {
     id: card.id,
     name: card.name,
-    worth,
-    value,
+    worth: resource ? `${resource.value} ${resource.name}` : null,
+    value: resource?.value ?? null,
     abilities: card.abilities.map(({ name, text }) => ({ name, text })),
     status: "ready",
   };
 }
 
 function resourceCardModel(card: FactionCard | TacticalCard): CardModel {
-  return cardModel(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`, card.resource);
+  return cardModel(card, { value: card.resource, name: RESOURCE_NAMES[card.faction] });
 }
 
 /** Every Faction, Tactical and Creep Card of the Content Data, for the `/dev/cards` preview. */
@@ -282,7 +281,7 @@ export function allCardModels(content: ContentData): CardModel[] {
   return [
     ...content.faction_cards.map(resourceCardModel),
     ...content.tactical_cards.map(resourceCardModel),
-    ...content.creep_cards.map((card) => cardModel(card, null, null)),
+    ...content.creep_cards.map((card) => cardModel(card)),
   ];
 }
 

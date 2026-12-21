@@ -25,7 +25,7 @@ export function CardsView(props: { cards: CardModel[] }) {
             <Show when={card.value !== null}>
               <span class="rt x flex-none text-xs">({card.value})</span>
             </Show>
-            <span class="rt x min-w-0 flex-1 text-xs" title={card.name}>
+            <span class="rt x min-w-0 flex-1 text-[10px]">
               <For each={card.name.split(" ")}>{(word) => <span class="block">{word}</span>}</For>
             </span>
             <span class={["pill", statuses[card.status].pill]}>{statuses[card.status].label}</span>
