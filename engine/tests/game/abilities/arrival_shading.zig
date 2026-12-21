@@ -20,6 +20,8 @@ const Case = struct {
     ability: data.AbilityId,
     /// Given the Followers' spots the preview found, as the web sends them.
     accepts: *const fn (*GameScenario, engine.UnitId, Point, []const Point) anyerror!bool,
+    /// Only the token's centre is allowed, and any tap snaps to it: closed cells confirm too.
+    centre_only: bool = false,
 };
 
 fn cellCentre(shading: engine.query.Shading, index: usize) Point {
@@ -73,7 +75,7 @@ fn agree(case: Case) !void {
         seen += 1;
         // Open cells are rare in a ring; check a spread of them, and a spread of the closed.
         if (is_open and open % 7 != 1) continue;
-        if (!is_open and seen % 211 != 0) continue;
+        if (!is_open and (case.centre_only or seen % 211 != 0)) continue;
         try std.testing.expectEqual(is_open, try confirms(case, index, shading));
     }
     try expect(open > 0);
@@ -207,18 +209,53 @@ test "Psionic Transfer: '#' only on the Shade's centre, as the answer is accepte
     try agree(.{ .setup = transferSetup, .ability = .psionic_transfer, .accepts = answerAccepts });
 }
 
-/// Two Ravagers asked whether they come up at their token at (1500, 500).
-fn tunnelTwoSetup(s: *GameScenario) !engine.UnitId {
+/// Two Ravagers asked whether they come up at their token at `token`.
+fn tunnelTwoAt(s: *GameScenario, token: Point) !engine.UnitId {
     const ravager = try s.put(0, .ravager, .{ .at = &.{ at(500, 500), at(500, 800) } });
     _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
-    _ = try zerg_support.setToken(s, .ravager_burrow, .deep_tunnel, 0, ravager, at(1500, 500));
+    _ = try zerg_support.setToken(s, .ravager_burrow, .deep_tunnel, 0, ravager, token);
     try zerg_support.beginBileTurn(s, .combat, 0);
     try expect((try s.command(0, .pass)) == .accepted);
     return ravager;
 }
 
+fn tunnelTwoSetup(s: *GameScenario) !engine.UnitId {
+    return tunnelTwoAt(s, at(1500, 500));
+}
+
+/// Off every cell's centre: only a snap reaches the token's centre.
+const off_grid = at(1517, 503);
+
+fn tunnelTwoOffGridSetup(s: *GameScenario) !engine.UnitId {
+    return tunnelTwoAt(s, off_grid);
+}
+
 test "Deep Tunnel: two Models, '#' round the token, answered with the previewed Followers" {
-    try agree(.{ .setup = tunnelTwoSetup, .ability = .deep_tunnel, .accepts = answerAccepts });
+    try agree(.{
+        .setup = tunnelTwoSetup,
+        .ability = .deep_tunnel,
+        .accepts = answerAccepts,
+        .centre_only = true,
+    });
+}
+
+test "Deep Tunnel: two Models at a token off the grid, a tap snaps to its centre" {
+    try agree(.{
+        .setup = tunnelTwoOffGridSetup,
+        .ability = .deep_tunnel,
+        .accepts = answerAccepts,
+        .centre_only = true,
+    });
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const unit = try tunnelTwoOffGridSetup(&s);
+    const preview = try engine.query.previewMove(s.arena.allocator(), s.view(), .{
+        .unit = unit,
+        .leader = 0,
+        .to = at(1540, 480),
+        .ability = .deep_tunnel,
+    }, &.{}, null);
+    try expectEqual(off_grid, preview.snapped.?);
 }
 
 const khalai: engine.CardState = .{ .card = .{ .faction = .khalai } };

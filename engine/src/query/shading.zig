@@ -233,8 +233,8 @@ fn setUnitShading(
 }
 
 /// Where an answer may set the Unit: on its token, near it, or near the Unit that owns the
-/// ability. A token's centre is one point, thinner than a cell: a cell within a step of it is
-/// open when the centre is legal.
+/// ability. A token's centre is one point, thinner than a cell: where only the centre is allowed
+/// (`place_query.centreOnly`), a cell within a step of it is open when the centre is legal.
 // ponytail: one judge per cell, links and Engagement rule built each time; cache them if this
 // shows in a profile.
 fn answerShading(
@@ -249,10 +249,11 @@ fn answerShading(
     const box = try answerBox(reader, move, way);
     const mover = leader.obstacles.mover;
     const grid = try Grid.init(reader.arena, map, box.low, box.high, box.span + mover.reach());
+    const centre_only = place_query.centreOnly(reader, move.unit, way);
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         move.to = at;
-        if (way == .at_token) {
+        if (centre_only) {
             const centre = box.low;
             if (geometry.int_math.lengthFloor(at, centre) > cell_step) continue;
             move.to = centre;

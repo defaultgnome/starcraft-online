@@ -198,9 +198,14 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
             const setting: summon_query.Setting = try .init(reader, &leader, move, way);
             return summon_query.nearest(setting, move.to);
         },
-        .at_token => |kind| return place_query.tokenCentre(reader, move.unit, kind),
-        // Every cell centre is a legal point, so the shading is what a tap snaps to.
-        .set_unit, .near_token, .near_owner => return null,
+        .at_token, .near_token => |kind| {
+            if (place_query.centreOnly(reader, move.unit, way)) {
+                return place_query.tokenCentre(reader, move.unit, kind);
+            }
+            // Every cell centre is a legal point, so the shading is what a tap snaps to.
+            return null;
+        },
+        .set_unit, .near_owner => return null,
         .ordinary, .move => {},
         .no_path => unreachable,
     }

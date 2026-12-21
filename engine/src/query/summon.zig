@@ -213,13 +213,20 @@ pub fn spanOf(setting: Setting) i32 {
 /// farthest touch. Cheap, so the scan keeps its `allows` for the ring.
 fn mayTouch(setting: Setting, own: geometry.Base, from: Point, to: Point) bool {
     const mover = setting.leader.obstacles.mover;
-    const inner = (switch (own) {
-        .circle => |plain| plain.radius,
-        .oval, .cross => |capsule| capsule.radius,
-    }) + mover.radius;
+    // Not `mover.radius`: that is a cross's reach (`Base.pathRadius`), past its closest touch.
+    const narrow = if (mover.base) |base| narrowest(base) else mover.radius;
+    const inner = narrowest(own) + narrow;
     const outer = own.reach() + mover.reach() + geometry.limits.base_contact_gap_max;
     const away = geometry.int_math.distanceSquared(from, to);
     return away >= @as(i64, inner) * inner and away <= @as(i64, outer) * outer;
+}
+
+/// The centre's nearest edge, whichever way the Base faces.
+fn narrowest(base: geometry.Base) i32 {
+    return switch (base) {
+        .circle => |plain| plain.radius,
+        .oval, .cross => |capsule| capsule.radius,
+    };
 }
 
 /// Every point, to 1/100 inch, the new Model may be set on.

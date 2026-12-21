@@ -88,6 +88,16 @@ pub fn tokenCentre(reader: *const Reader, unit: ids.UnitId, kind: Token.Kind) ?P
     return (held orelse return null).circle.centre;
 }
 
+/// Whether the answer sets the Leading Model on the token's centre alone: at the token, or near
+/// it for a Unit of several Models (see `nearEnough`).
+pub fn centreOnly(reader: *const Reader, unit: ids.UnitId, way: movement.Way) bool {
+    return switch (way) {
+        .at_token => true,
+        .near_token => reader.unit(unit).models.len > 1,
+        else => false,
+    };
+}
+
 /// The id of the token of `kind` the Unit made, if it has one.
 pub fn tokenOf(reader: *const Reader, unit: ids.UnitId, kind: Token.Kind) ?u16 {
     return tokens.madeBy(reader.view, kind, unit);
@@ -140,7 +150,7 @@ fn nearEnough(
             // measures their Coherency from the token, so off the centre they could be refused.
             // Only the centre is shown for a Unit of several Models; the engine allows hand-set
             // Followers elsewhere.
-            if (reader.unit(move.unit).models.len > 1) {
+            if (centreOnly(reader, move.unit, way)) {
                 return std.meta.eql(move.to, held.circle.centre);
             }
             const links = try followers_action.linkObstacles(
