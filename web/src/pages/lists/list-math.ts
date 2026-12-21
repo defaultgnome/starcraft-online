@@ -55,6 +55,7 @@ export function listTotals(
     units: draft.units,
     tactical_cards: draft.tactical_cards,
     creep_card: draft.creep_card,
+    virus_card: draft.virus_card,
   });
   return result && "ok" in result ? result.ok : null;
 }
@@ -75,6 +76,7 @@ export function listCheck(
       faction_card: draft.faction_card,
       tactical_cards: draft.tactical_cards,
       creep_card: draft.creep_card,
+      virus_card: draft.virus_card,
       units: draft.units,
       mission_cards: draft.mission_cards,
       deployment_cards: draft.deployment_cards,

@@ -9,12 +9,14 @@ import { CatalogPanel, SectionHead } from "./CatalogPanel";
 import { matches, unlocked } from "./catalog";
 import { slotsLine } from "./list-math";
 
-/** One Faction Card, and the Creep Card when that card's ability asks for one. */
+/** One Faction Card, and the Creep or Virus Card when that card's ability asks for one. */
 export function FactionStep(props: {
   content: ContentData;
   draft: ListInput;
   /** The engine's answer for the chosen Faction Card (R-012). */
   creep_card_wanted: boolean;
+  /** The engine's answer for the chosen Faction Card (INFESTATION). */
+  virus_card_wanted: boolean;
   onFactionCard: (id: FactionCardId) => void;
   onChange: (patch: Partial<ListInput>) => void;
 }) {
@@ -22,7 +24,7 @@ export function FactionStep(props: {
     props.content.faction_cards.filter((card) => card.faction === props.draft.faction);
   const toggleFaction = (id: FactionCardId) =>
     props.draft.faction_card === id
-      ? props.onChange({ faction_card: null, creep_card: null })
+      ? props.onChange({ faction_card: null, creep_card: null, virus_card: null })
       : props.onFactionCard(id);
   const creeps = () =>
     props.content.creep_cards.filter((card) => unlocked(card, props.draft.faction_card));
@@ -57,6 +59,25 @@ export function FactionStep(props: {
                   onToggle={() =>
                     props.onChange({
                       creep_card: props.draft.creep_card === card.id ? null : card.id,
+                    })
+                  }
+                >
+                  <Abilities abilities={card.abilities} faction="zerg" />
+                </Pick>
+              )}
+            </For>
+          </Show>
+          <Show when={props.virus_card_wanted}>
+            <SectionHead title="Virus card" note="Choose 1" />
+            <For each={props.content.virus_cards.filter((card) => matches(card.name, search()))}>
+              {(card) => (
+                <Pick
+                  name={card.name}
+                  line={`${card.cost_gas} gas`}
+                  chosen={props.draft.virus_card === card.id}
+                  onToggle={() =>
+                    props.onChange({
+                      virus_card: props.draft.virus_card === card.id ? null : card.id,
                     })
                   }
                 >

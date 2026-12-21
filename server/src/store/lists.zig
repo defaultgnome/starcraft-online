@@ -185,6 +185,7 @@ const Stored = struct {
     faction_card: ?api.FactionCardId = null,
     tactical_cards: []const api.TacticalCardId = &.{},
     creep_card: ?api.CreepCardId = null,
+    virus_card: ?api.VirusCardId = null,
     mission_cards: []const api.MissionCardId = &.{},
     deployment_cards: []const api.DeploymentCardId = &.{},
 
@@ -197,6 +198,7 @@ const Stored = struct {
             .faction_card = stored.faction_card,
             .tactical_cards = stored.tactical_cards,
             .creep_card = stored.creep_card,
+            .virus_card = stored.virus_card,
             .mission_cards = stored.mission_cards,
             .deployment_cards = stored.deployment_cards,
         };
@@ -228,6 +230,7 @@ fn unplayable(
         .faction_card = null,
         .tactical_cards = &.{},
         .creep_card = null,
+        .virus_card = null,
         .mission_cards = &.{},
         .deployment_cards = &.{},
         .minerals = 0,
@@ -269,6 +272,7 @@ fn armyList(
         .faction_card = input.faction_card,
         .tactical_cards = input.tactical_cards,
         .creep_card = input.creep_card,
+        .virus_card = input.virus_card,
         .mission_cards = input.mission_cards,
         .deployment_cards = input.deployment_cards,
         .minerals = minerals(input.units),

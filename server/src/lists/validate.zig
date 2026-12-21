@@ -51,7 +51,7 @@ pub fn check(input_list: api.ListInput) ?Problem {
     }
     for (input_list.units) |unit| {
         const card = data.units[@backingInt(unit.profile)];
-        if (card.faction != input_list.faction) {
+        if (card.faction != input_list.faction and !infestedTerran(input_list, card)) {
             return .{ .message = "Every unit must be of the list's faction.", .field = "units" };
         }
         if (cost(unit) == null) {
@@ -62,6 +62,12 @@ pub fn check(input_list: api.ListInput) ?Problem {
         }
     }
     return checkCards(input_list);
+}
+
+/// ASHES OF THE UED: the list's Faction Card lets in this Terran Unit.
+fn infestedTerran(list: api.ListInput, card: data.UnitProfile) bool {
+    const id = list.faction_card orelse return false;
+    return engine.lists.infestedTerran(&data.faction_cards[@backingInt(id)], &card);
 }
 
 fn checkCards(list: api.ListInput) ?Problem {
@@ -86,6 +92,9 @@ fn checkCards(list: api.ListInput) ?Problem {
     }
     if (list.creep_card != null and list.faction != .zerg) {
         return .{ .message = "Only Zerg lists take a Creep Card.", .field = "creep_card" };
+    }
+    if (list.virus_card != null and list.faction != .zerg) {
+        return .{ .message = "Only Zerg lists take a Virus Card.", .field = "virus_card" };
     }
     // Fewer than 2 may be saved: the builder saves drafts. `legality` asks for exactly 2.
     const cards_max = engine.lists.draft_cards_per_kind;
@@ -231,6 +240,17 @@ test "inputs are refused by field" {
     }
 }
 
+test "ASHES OF THE UED: a Zerg list with Stukov's Forces takes a Goliath" {
+    const goliath = [_]api.ListUnit{.{ .profile = .goliath, .models = 1 }};
+    var list = input("A", .zerg, &goliath);
+    try std.testing.expectEqualStrings("units", check(list).?.field);
+    list.faction_card = .stukovs_forces;
+    try std.testing.expectEqual(null, check(list));
+    const marine = [_]api.ListUnit{.{ .profile = .marine, .models = 6 }};
+    list.units = &marine;
+    try std.testing.expectEqualStrings("units", check(list).?.field);
+}
+
 fn input(name: []const u8, faction: api.Faction, units: []const api.ListUnit) api.ListInput {
     return .{ .name = name, .faction = faction, .limits = .{ .scale = .skirmish }, .units = units };
 }
@@ -245,6 +265,7 @@ fn armyList(limits: api.Limits) api.ArmyList {
         .faction_card = .terran_armed_forces,
         .tactical_cards = &.{},
         .creep_card = null,
+        .virus_card = null,
         .mission_cards = &.{ .supply_drop_skirmish, .frontlines_skirmish },
         .deployment_cards = &.{ .frontier, .power_lines },
         .minerals = 170,
@@ -395,6 +416,9 @@ test "upgrades and cards must exist for what holds them" {
     wrong = list;
     wrong.creep_card = .malignant_creep;
     try std.testing.expectEqualStrings("creep_card", check(wrong).?.field);
+    wrong = list;
+    wrong.virus_card = .healing_pathogen;
+    try std.testing.expectEqualStrings("virus_card", check(wrong).?.field);
 }
 
 test "minerals is the sum of the units' costs" {

@@ -1,0 +1,27 @@
+.{
+    .id = .infested_command_center,
+    .name = "Infested Command Center",
+    .faction = .zerg,
+    .wave = 4,
+    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .unique = true,
+    .faction_card_required = .stukovs_forces,
+    .slots = .{ .elite = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .parasitic_bio_toxins,
+            .name = "Parasitic Bio-Toxins",
+            .phase = .movement,
+            .kind = .reaction,
+            .text = "Immediately after a Friendly Infested Unit ends their action Within 8\" of an Enemy Unit. That Enemy Unit gains the INFESTATION Status, this effect is treated as a DEBUFF.",
+        },
+        .{
+            .id = .scanner_sweep,
+            .name = "Scanner Sweep",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose the HIDDEN Status.",
+        },
+    },
+}
