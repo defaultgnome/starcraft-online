@@ -4,6 +4,8 @@ import type { Engine, HandPlaced } from "../../engine/engine";
 import type {
   Base,
   FollowersCheck,
+  DeployReach,
+  Deploying,
   FollowersCheckProblem,
   GameView,
   Measure,
@@ -67,9 +69,21 @@ export function shadingOf(
   return { kind: "ok", value: grownShading(answer.value, answer.value.base ?? model.base, facing) };
 }
 
+/** Where the Leading Model of a Unit in Reserves may end its Deploy. */
+export function deployShadingOf(
+  engine: Engine | null,
+  view: GameView,
+  reach: DeployReach,
+): Answer<Shading> {
+  if (engine === null) return waiting;
+  return answerOf(engine.deployReach(view, reach));
+}
+
 /** Where a Follower may be set after a legal move: what the board shades for it. */
 export interface FollowerAim {
   move: Move;
+  /** The move is a Deploy of a Unit in Reserves. */
+  deploy?: Deploying;
   /** The Followers already put down, without `model`. */
   placed: HandPlaced[];
   model: number;
@@ -78,10 +92,10 @@ export interface FollowerAim {
 export function followerShadingOf(
   engine: Engine | null,
   view: GameView,
-  { move, placed, model }: FollowerAim,
+  { move, placed, model, deploy }: FollowerAim,
 ): Answer<Shading> {
   if (engine === null) return waiting;
-  return answerOf(engine.followerReach(view, move, placed, model));
+  return answerOf(engine.followerReach(view, move, placed, model, deploy));
 }
 
 export function pointShadingOf(
@@ -116,9 +130,10 @@ export function judgedEnd(
   view: GameView,
   move: Move,
   held = false,
+  deploy: Deploying | null = null,
 ): { to: Point; legal: boolean } {
   if (engine === null) return { to: move.to, legal: true };
-  const found = engine.previewMove(view, move, []);
+  const found = engine.previewMove(view, move, [], deploy ?? undefined);
   if ("failure" in found) return { to: move.to, legal: false };
   const { snapped } = found.ok;
   if (held && snapped) {
@@ -133,9 +148,10 @@ export function previewOf(
   view: GameView,
   move: Move | null,
   placed: HandPlaced[] = [],
+  deploy: Deploying | null = null,
 ): Answer<MovePreview> {
   if (engine === null || move === null) return waiting;
-  const answer = answerOf(engine.previewMove(view, move, placed));
+  const answer = answerOf(engine.previewMove(view, move, placed, deploy ?? undefined));
   if (answer.kind !== "ok") return answer;
   const { spots, followers_check, reach, snapped, summoned } = answer.value;
   // A snapped answer judges another end: why `move.to` itself is refused is asked apart (#89).
@@ -160,9 +176,9 @@ export function previewOf(
   const automatic = { ...value, followers: spots, lost };
   // The engine checks the hand placement once it covers every lost Model (R-081).
   if (followers_check === null) return { kind: "ok", value: automatic };
-  // A Charge's and an ability's Followers are the engine's to place, hands over its spots; in
-  // every other move they stand until moved.
-  if (move.kind !== "charge" && move.ability === null) {
+  // A Charge's, a Deploy's and an ability's Followers are the engine's to place, hands over its
+  // spots; in every other move they stand until moved.
+  if (move.kind !== "charge" && move.ability === null && deploy === null) {
     return { kind: "ok", value: standing(value, spots, followers_check) };
   }
   if (followers_check.problem !== null) {

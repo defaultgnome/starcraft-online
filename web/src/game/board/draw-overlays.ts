@@ -175,7 +175,7 @@ export function drawDeployPick(
   camera: Viewport,
   palette: BoardPalette,
   view: GameView,
-  { edges, reach, zones, ghost: spot }: DeployPick,
+  { edges, reach, zones }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;
@@ -205,15 +205,6 @@ export function drawDeployPick(
     ctx.fill();
     ctx.restore();
   }
-  if (spot === null) return;
-  const colour = spot.ok ? palette.ok : palette.bad;
-  ctx.strokeStyle = colour;
-  ctx.lineWidth = 2;
-  ctx.setLineDash(dash_px);
-  linePath(ctx, camera, [spot.from, spot.at]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, colour);
 }
 
 /** Keeps what is drawn next out of each of `zones`. */

@@ -59,7 +59,10 @@ export function drawBoard(
   if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.view, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;
-    const unit = byId(scene.view.units, preview.move.unit);
+    const unit =
+      scene.arriving?.id === preview.move.unit
+        ? scene.arriving
+        : byId(scene.view.units, preview.move.unit);
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
     const leader = unit?.models[preview.move.leader];
     const radius = leader === undefined ? undefined : baseReach(leader.base);

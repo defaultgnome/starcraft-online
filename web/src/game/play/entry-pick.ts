@@ -1,18 +1,31 @@
-// The Deploy being picked: the Entry Edges it may come over and the spot it goes to.
-import { createSignal } from "solid-js";
+// The Deploy being picked: the Entry Edges it may come over and the spot it goes to. The Leading
+// Model and then the other Models are set as a Move's are, on the same stage; the Unit in
+// Reserves is held by the board as a stand-in while it arrives.
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
-import type { DeployCheck, DeployVia, DeployWay, GameView, Point, Zone } from "../../gen/engine";
-import type { BoardModel, DeployPick } from "../board/board-state";
+import type {
+  DeployCheck,
+  DeployReach,
+  DeployVia,
+  DeployWay,
+  GameView,
+  Point,
+  Zone,
+} from "../../gen/engine";
+import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
 import { createHeld, type Menu } from "./menu";
-import type { Preview } from "./path-pick";
+import { type PathPick, type PathStage, createPathStage } from "./path-stage";
+import { handRefusal } from "./action-words";
+import { createPathChanges, newPick } from "./path-gestures";
+import { type Preview, withFollowers } from "./path-answer";
+import { autoCoherency, dragFollower, nearestOpen, tapPlace } from "./path-place";
 import { onMap } from "./path-shape";
-import { baseOfProfile } from "./reserve-base";
+import { baseOfProfile, standIn } from "./reserve-base";
 import type { Staged } from "./staged";
-import { turnable, turned } from "./turn";
+import { turned } from "./turn";
 
 const own_edge: DeployVia = { entry_edge: {} };
 
@@ -25,11 +38,13 @@ export interface EntryPickOptions {
   stage: (staged: Staged | null) => void;
 }
 
+type StagedDeploy = Extract<Staged, { kind: "deploy" }>;
+
 /** What the engine says of a Deploy to a spot, or why it could not. */
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
 
 /** The Entry Edges of a Deploy and the ground its Leading Model may be set on. */
-export function deployArea(check: DeployCheck): Omit<DeployPick, "ghost"> {
+export function deployArea(check: DeployCheck): DeployPick {
   const { edges, starts, reach, range, placed, radius } = check;
   const zones = check.zones.map((zone) => grown(zone, radius));
   // A Model set down is drawn its PLACE's range; one moved in, its Speed.
@@ -40,91 +55,137 @@ export function deployArea(check: DeployCheck): Omit<DeployPick, "ghost"> {
 }
 
 export function createEntryPick(options: EntryPickOptions) {
+  const stage = createPathStage(options);
   // A plain value: a tap in the tick the Deploy was chosen must see it.
   let picked: number | null = null;
-  const { opened, bump } = createBump();
-  // The way the Leading Model ends facing (R-192), and the spot last aimed.
-  let facing = 0;
-  let aimed: Point | null = null;
   const ways = createWays(options);
-  const { baseOf, checkOf, pickOf } = deployLookups(options);
-  const turns = (unit: number) => {
-    const base = baseOf(unit);
-    return base !== null && turnable(base);
-  };
+  const { baseOf, checkOf } = deployLookups(options);
+  const leading = createLeading(options, stage, ways, checkOf);
+  const { committed, aimLeader, turn } = leading;
 
-  const aim = (to: Point) => {
-    const via = ways.chosen();
-    if (picked === null || via === null) return;
-    aimed = to;
-    const { pick, sent } = pickOf(picked, to, facing, via);
-    options.board.setDeployPick(pick);
-    options.stage({
-      kind: "deploy",
-      unit: picked,
-      leader: 0,
-      from: pick.ghost === null || sent.placed ? null : pick.ghost.from,
-      to: sent.to,
-      ...(facing === 0 ? {} : { facing }),
-      ...("entry_edge" in sent.via ? {} : { via: sent.via }),
-    });
+  const clear = () => {
+    stage.drop();
+    options.board.setArriving(null);
+    options.board.setDeployReach(null);
+    options.board.setDeployPick(null);
   };
-  /** The edges and reach of the way chosen, before any spot; nothing while it is asked. */
-  const show = () => {
-    const via = ways.chosen();
-    const shown = picked === null || via === null ? null : pickOf(picked, null, facing, via);
-    options.board.setDeployPick(shown?.pick ?? null);
-  };
-  const choose = (via: DeployVia) => {
-    ways.choose(via);
-    aimed = null;
+  /** The way chosen puts the Unit on the stage; with none chosen, there is nothing to aim. */
+  const open = () => {
+    clear();
     options.stage(null);
-    show();
+    const via = ways.chosen();
+    const reserve = picked === null ? undefined : options.board.unitOf(picked);
+    const base = picked === null ? null : baseOf(picked);
+    if (via === null || reserve === undefined || base === null) return;
+    options.board.setArriving(standIn(reserve, base));
+    const start = { unit: reserve.id, kind: "move", leader: 0, stuck: null } as const;
+    const pick = newPick({ ...start, distance: null, targets: [] });
+    stage.begin({ ...pick, chosen: true, deploy: { via, from: null } });
+    leading.shade();
   };
-
   return {
-    preview: ({ unit, to, via, facing }: Extract<Staged, { kind: "deploy" }>): Preview =>
-      deployPreview(checkOf(unit, to, via ?? own_edge, facing)),
-    menu: (): Menu | null => ways.menu(choose),
+    preview: (staged: StagedDeploy): Preview => {
+      const { unit, to, via, facing } = staged;
+      return deployPreview(checkOf(unit, to, via ?? own_edge, facing), options.board, staged);
+    },
+    menu: (): Menu | null =>
+      ways.menu((via) => {
+        ways.choose(via);
+        open();
+      }),
     start(unit: number) {
       picked = unit;
-      bump();
-      facing = 0;
-      aimed = null;
       ways.list(unit);
-      show();
+      open();
     },
     drop() {
       picked = null;
-      bump();
-      aimed = null;
       ways.drop();
-      options.board.setDeployPick(null);
+      clear();
     },
-    /** A tap on empty board says where the Leading Model goes, when a Deploy is being picked. */
+    owns: (unit: number) => stage.current()?.unit === unit,
+    committed,
+    /** A tap says where the Leading Model goes, then places or selects the others. */
     tapEnd(world: Point): boolean {
       if (picked === null) return false;
-      aim(onMap(options.view(), world));
+      // With a way yet to be chosen a tap takes no spot, but it is not a tap on empty board.
+      if (stage.current() === null) return true;
+      if (committed()) return tapPlace(stage, world);
+      aimLeader(onMap(options.view(), world));
       return true;
     },
-    turnable: () => {
-      opened();
-      return picked !== null && turns(picked);
+    draggable: (unit: { id: number }) => committed() && stage.current()?.unit === unit.id,
+    /** Only the other Models are dragged; the Leading Model is re-aimed by a tap, or X. */
+    // ponytail: re-aim by tapping while one Model; with more, X starts over.
+    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
+      const pick = stage.current();
+      const set = pick !== null && pick.unit === unit && committed();
+      if (set && leading_model !== pick.leader) dragFollower(stage, phase, leading_model, to);
     },
-    /** Turns the Leading Model where it will be set; false where it is round. */
-    turn(step: number): boolean {
-      if (picked === null || !turns(picked)) return false;
-      facing = turned(facing, step);
-      if (aimed !== null) aim(aimed);
-      return true;
-    },
+    turnable: stage.turnable,
+    turn,
+    autoCoherency: () => autoCoherency(stage),
+    withFollowers: (staged: StagedDeploy) => withFollowers(options, stage.current(), staged),
   };
 }
 
-/** Bumped as a Deploy opens or closes, which the plain value cannot say. */
-function createBump() {
-  const [opened, setOpened] = createSignal(0, { ownedWrite: true });
-  return { opened, bump: () => void setOpened((count) => count + 1) };
+/** The Leading Model's end: its shading and the nearest spot a tap snaps to. */
+function createLeading(
+  options: EntryPickOptions,
+  stage: PathStage,
+  ways: ReturnType<typeof createWays>,
+  checkOf: ReturnType<typeof deployLookups>["checkOf"],
+) {
+  /** The Leading Model is down on a legal spot and there are Models to set after it. */
+  const committed = () => {
+    const pick = stage.current();
+    const models =
+      pick === undefined || pick === null
+        ? 0
+        : (options.board.unitOf(pick.unit)?.models.length ?? 0);
+    return pick?.committed === true && models > 1;
+  };
+  const reachOf = (pick: PathPick, via: DeployVia): DeployReach => ({
+    unit: pick.unit,
+    via,
+    leader: pick.leader,
+    facing: pick.facing,
+  });
+  /** The edges of the way chosen, and where the Leading Model may go: the engine shades it. */
+  const shade = () => {
+    const pick = stage.current();
+    const via = ways.chosen();
+    const found = pick === null || via === null ? null : checkOf(pick.unit, { x: 0, y: 0 }, via);
+    const edges = found?.kind === "ok" ? found.check.edges : [];
+    options.board.setDeployPick(pick === null ? null : { edges, reach: null, zones: [] });
+    const asking = pick !== null && via !== null && !committed();
+    options.board.setDeployReach(asking ? reachOf(pick, via) : null);
+  };
+  /** The Leading Model goes to the nearest spot it may end on, from where the engine starts it. */
+  const aimLeader = (asked: Point) => {
+    const pick = stage.current();
+    const via = ways.chosen();
+    if (pick === null || via === null) return;
+    const cells = options.engine()?.deployReach(options.view(), reachOf(pick, via));
+    const spot = (cells && "ok" in cells ? nearestOpen(cells.ok, asked) : null) ?? asked;
+    const found = checkOf(pick.unit, spot, via, pick.facing ?? 0);
+    const to = found.kind === "ok" ? found.check.to : spot;
+    const from = found.kind === "ok" && !found.check.placed ? found.check.from : null;
+    pick.deploy = { via: found.kind === "ok" ? found.check.via : via, from };
+    stage.stageEnd(to, { commit: true });
+    shade();
+  };
+  const changes = createPathChanges(stage);
+  const turn = (step: number): boolean => {
+    const pick = stage.current();
+    if (pick === null || !stage.turnable()) return false;
+    if (pick.focus !== null) return changes.turn(step);
+    pick.facing = turned(stage.endFacing(), step);
+    if (pick.end === null) shade();
+    else aimLeader(pick.end);
+    return true;
+  };
+  return { committed, shade, aimLeader, turn };
 }
 
 /** The ways the Unit picked may Deploy, and the one chosen: the only one, or the player's. */
@@ -169,30 +230,7 @@ function deployLookups(options: EntryPickOptions) {
       ? { kind: "failed", message: answer.failure }
       : { kind: "ok", check: answer.ok };
   };
-  /**
-   * The edges, how far a Leading Model gets from where it starts on them, and what the command
-   * sends for the spot. The engine moves the start lines out by the Base's reach, whichever way it
-   * ends up facing, so an oval or cross starts off the table by its full length.
-   */
-  const pickOf = (unit: number, to: Point | null, facing: number, via: DeployVia) => {
-    // The edges and the reach do not depend on the spot: any one tells them.
-    const spot = to ?? { x: 0, y: 0 };
-    const found = checkOf(unit, spot, via, facing);
-    const base = baseOf(unit);
-    const sent = { via, to: spot, placed: false };
-    const none: DeployPick = { edges: [], reach: null, zones: [], ghost: null };
-    if (found.kind !== "ok") return { pick: none, sent };
-    const { from, within, placed, in_zone } = found.check;
-    // A Model set down has no way in: its ghost draws no line.
-    const start = placed ? found.check.to : from;
-    const ghost =
-      to === null || start === null || base === null
-        ? null
-        : { at: found.check.to, from: start, base, facing, ok: within && !in_zone };
-    const pick: DeployPick = { ...deployArea(found.check), ghost };
-    return { pick, sent: { via: found.check.via, to: found.check.to, placed } };
-  };
-  return { baseOf, checkOf, pickOf };
+  return { baseOf, checkOf };
 }
 
 /**
@@ -201,12 +239,40 @@ function deployLookups(options: EntryPickOptions) {
  * Confirm. A Deploy never removes Models for Coherency: the engine refuses it instead (rules
  * 8.5.5), so it has no warning.
  */
-function deployPreview(checked: Checked): Preview {
+function deployPreview(checked: Checked, board: BoardModel, staged: StagedDeploy): Preview {
+  const reached = reachedPreview(checked);
+  return reached.ready ? placedPreview(reached, board, staged) : reached;
+}
+
+function reachedPreview(checked: Checked): Preview {
   if (checked.kind === "failed") return { lines: [checked.message], ready: false, lost: [] };
   const preview = reachPreview(checked.check);
   if (!checked.check.in_zone) return preview;
   const lines = [...preview.lines, rejectionMessage({ engine: "in_zone_of_influence" })];
   return { ...preview, lines, ready: false };
+}
+
+/** The other Models as the engine judges them at the spot: a Deploy is refused, not thinned. */
+function placedPreview(preview: Preview, board: BoardModel, { unit, to }: StagedDeploy): Preview {
+  const answer = board.preview();
+  // Not ready until the engine has judged the other Models too.
+  const unjudged: Preview = { ...preview, ready: false };
+  if (answer.kind === "failed") return { ...unjudged, lines: [...preview.lines, answer.message] };
+  if (answer.kind !== "ok") return unjudged;
+  const { move, hand_problem, lost } = answer.value;
+  // An answer about an earlier drag frame says nothing of this one.
+  if (move.unit !== unit || move.to.x !== to.x || move.to.y !== to.y) return unjudged;
+  if (hand_problem !== null) {
+    return {
+      lines: [...preview.lines, handRefusal(hand_problem)],
+      ready: false,
+      lost: [],
+      bad: true,
+    };
+  }
+  if (lost.length === 0) return preview;
+  const lines = [...preview.lines, "Place every Model In Coherency."];
+  return { lines, ready: false, lost: [], bad: true };
 }
 
 /** `zone` grown by a Base's `radius`: where that Base's centre would put it in the zone. */

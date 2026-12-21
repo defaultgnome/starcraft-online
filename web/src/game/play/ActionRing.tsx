@@ -87,7 +87,7 @@ function armedPetal(play: Play): Petal | null {
 function canCohere(play: Play): boolean {
   const action = play.action();
   if (!play.cohering() || action === null) return false;
-  return action === "ability" || (play.formationShown() && isPath(action));
+  return action === "ability" || action === "deploy" || (play.formationShown() && isPath(action));
 }
 
 /** What the ring shows and where, from the play state and the camera. */
@@ -113,7 +113,7 @@ function ringState(props: RingProps) {
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
     deployAnchor(last ?? null, {
       unit: props.board.selected(),
-      ghost: props.board.deployPick()?.ghost ?? props.play.endGhost(),
+      ghost: props.play.endGhost(),
       passing: props.play.armed({ kind: "pass" }),
     }),
   );

@@ -136,7 +136,7 @@ function arrivalArea(options: AbilityPickOptions, draft: Draft): DeployPick | nu
   // The area does not depend on the spot: any one tells it.
   const check = arrivalCheck(options, draft, draft.path?.to ?? { x: 0, y: 0 });
   // No Entry Edge at an indicator, and `arrivalGhosts` draws the ghost.
-  return check && { ...deployArea(check), edges: [], ghost: null };
+  return check && { ...deployArea(check), edges: [] };
 }
 
 /** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
@@ -197,7 +197,7 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   const free = edgesOf(options);
   const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
   const shown = chosen.length > 0 ? chosen : free;
-  return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
+  return { edges: shown.map(({ line }) => line), reach: null, zones: [] };
 }
 
 /**
