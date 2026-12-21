@@ -137,7 +137,7 @@ test "Holo Decoy: a tap off Base contact snaps to a spot the summon accepts" {
         .leader = 0,
         .to = at(n.beside.x + 120, 1530),
         .ability = .holo_decoy,
-    }, &.{});
+    }, &.{}, null);
     try expectEqual(null, found.check.problem);
     try expectEqual(radiusOf(.holo_decoy), found.summoned.?.reach());
     n.beside = found.snapped.?;

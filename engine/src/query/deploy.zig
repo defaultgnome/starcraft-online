@@ -16,9 +16,11 @@ const DeployVia = command.DeployVia;
 const EdgeRef = @import("../player.zig").EdgeRef;
 const Reader = reader_file.Reader;
 const Battlefield = @import("../battlefield.zig").Battlefield;
+const Token = @import("../token.zig").Token;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const movement = @import("../actions/movement.zig");
+const deploy_reach = @import("deploy_reach.zig");
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
 const Point = geometry.Point;
@@ -179,7 +181,7 @@ pub fn checkDeployOf(
     };
     if (place) |distance| {
         try placedCheck(reader, unit, distance, &check);
-    } else try movedCheck(reader, unit, &check);
+    } else try movedCheck(reader, unit, facing, &check);
     try zoneCheck(reader.arena, view, unit, facing, &check);
     return check;
 }
@@ -196,7 +198,7 @@ fn zoneCheck(
     check.in_zone = geometry.movement_rules.withinAnyZone(check.zones, base);
 }
 
-fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
+pub fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
     const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
     if (unit.deployed or unit.destroyed) return error.UnknownUnit;
     return unit;
@@ -254,10 +256,23 @@ fn indicatorCheck(
     check.starts = try reader.arena.dupe(geometry.Segment, &.{.{ .a = centre, .b = centre }});
     const apart = token.circle.reach() + check.radius + geometry.limits.base_contact_gap_max;
     check.range = @intCast(apart);
-    const clear = touching(token.circle, check.radius, check.to);
-    const base = arrival.baseAt(view, unit.id, clear, facing);
-    check.to = drawnIn(token.circle, base);
+    check.to = indicatorSpot(view, unit, token.*, check.radius, facing, check.to);
     check.within = token.kind == .faction_indicator and token.owner == unit.owner;
+}
+
+/// Where the Leading Model sits at the Faction Indicator `token`: touching it, as near `asked` as
+/// that allows.
+pub fn indicatorSpot(
+    view: *const GameView,
+    unit: *const Unit,
+    token: Token,
+    radius: i32,
+    facing: ?geometry.Facing,
+    asked: Point,
+) Point {
+    const clear = touching(token.circle, radius, asked);
+    const base = arrival.baseAt(view, unit.id, clear, facing);
+    return drawnIn(token.circle, base);
 }
 
 // ponytail: range only; a full legal-spot snap needs the Deploy staging of actions/movement.zig.
@@ -365,7 +380,7 @@ fn nearestModel(anchor: *const Unit, to: Point) ?geometry.Circle {
 }
 
 /// The point nearest `to` where a Base of `radius` is wholly on the battlefield.
-fn inset(map: *const Battlefield, radius: i32, to: Point) Point {
+pub fn inset(map: *const Battlefield, radius: i32, to: Point) Point {
     return .{
         .x = std.math.clamp(to.x, radius, map.width - radius),
         .y = std.math.clamp(to.y, radius, map.height - radius),
@@ -380,7 +395,12 @@ fn pulled(from: Point, to: Point, length_max: i64) Point {
 }
 
 /// A way that moves the Unit in, from an edge or from a Unit's Base.
-fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) Allocator.Error!void {
+fn movedCheck(
+    reader: *const Reader,
+    unit: *const Unit,
+    facing: ?geometry.Facing,
+    check: *DeployCheck,
+) Error!void {
     const view = reader.view;
     const speed = characteristics.speedInReserves(reader, unit.id);
     switch (check.via) {
@@ -399,18 +419,15 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
     const asked = check.to;
     // Where the Base would hang off the battlefield, the nearest spot it does not.
     check.to = inset(&view.map, check.radius, asked);
+    const line = nearestLine(starts, check.to);
     const start = switch (check.via) {
         .entry_unit => |from| contact(view.findUnit(from.unit).?, check.radius, check.to),
-        else => nearest(starts, check.to) orelse return,
+        else => onLine(starts[line orelse return], check.to),
     };
     check.from = start;
     if (check.via == .table_edge) {
         const free = try freeStretches(reader.arena, view, unit.owner);
-        for (starts, free) |line, edge| {
-            if (!std.meta.eql(nearest(&.{line}, check.to).?, start)) continue;
-            check.via.table_edge.edge = edge;
-            break;
-        }
+        check.via.table_edge.edge = free[line.?];
     }
     check.within = true;
     if (geometry.int_math.lengthFloor(start, check.to) > check.reach) {
@@ -423,13 +440,48 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
         }
     }
     check.length = geometry.int_math.lengthFloor(start, check.to);
+    if (check.within and check.via != .entry_unit) {
+        try startRoundWall(reader, unit, facing, check, line.?);
+    }
+}
+
+/// A straight way from `check.from` is blocked: the start of the shortest way round, over any of
+/// the stretches, in its place.
+fn startRoundWall(
+    reader: *const Reader,
+    unit: *const Unit,
+    facing: ?geometry.Facing,
+    check: *DeployCheck,
+    index: usize,
+) Error!void {
+    const start = check.from.?;
+    const blocked = try deploy_reach.straightBlocked(
+        reader,
+        unit.id,
+        check.edges[index],
+        start,
+        check.to,
+        facing,
+    );
+    if (!blocked) return;
+    const found = try deploy_reach.edgeStart(reader, unit.id, check.edges, check.to, facing) orelse
+        return;
+    check.from = found.from;
+    check.length = found.length;
+    if (check.via != .table_edge) return;
+    const free = try freeStretches(reader.arena, reader.view, unit.owner);
+    for (check.edges, free) |edge, stretch| {
+        if (!std.meta.eql(edge, found.stretch)) continue;
+        check.via.table_edge.edge = stretch;
+        return;
+    }
 }
 
 /// The point nearest `to` where a Base of `radius` touches a Model of `anchor` and overlaps none
 /// of its others.
 // ponytail: the Bases taken as round at their reach; an oval or cross may miss contact, and the
 // Deploy is then refused on Confirm.
-fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
+pub fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
     var best: Point = to;
     var best_distance: i64 = std.math.maxInt(i64);
     for (anchor.models) |model| {
@@ -446,7 +498,7 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
 
 /// The centre of `base`, set clear of `circle`, moved toward it until it touches: a Base that is
 /// not round reaches less far side-on than `touching` allows for.
-fn drawnIn(circle: geometry.Circle, base: geometry.Circle) Point {
+pub fn drawnIn(circle: geometry.Circle, base: geometry.Circle) Point {
     const centre = circle.centre;
     const clear = base.centre;
     // Steps of about 1/100 inch: at `low` the two overlap, at `high` they do not.
@@ -472,7 +524,7 @@ fn between(from: Point, to: Point, step: i64, steps: i64) Point {
 }
 
 /// The centre of a Base of `radius` touching `circle` on the side nearest `to`.
-fn touching(circle: geometry.Circle, radius: i32, to: Point) Point {
+pub fn touching(circle: geometry.Circle, radius: i32, to: Point) Point {
     const centre = circle.centre;
     // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
     const apart: i64 = circle.reach() + radius + geometry.limits.base_contact_gap_max;
@@ -498,7 +550,7 @@ fn overlapsAny(anchor: *const Unit, circle: geometry.Circle) bool {
 
 /// The stretches of table edge that are no player's Entry Edge and not denied to `player`
 /// (R-113).
-fn freeStretches(
+pub fn freeStretches(
     arena: Allocator,
     view: *const GameView,
     player: ids.PlayerId,
@@ -536,7 +588,7 @@ fn freeStretches(
 }
 
 /// `freeStretches` as segments of the battlefield's edge, in the same order.
-fn segmentsOf(
+pub fn segmentsOf(
     arena: Allocator,
     view: *const GameView,
     player: ids.PlayerId,
@@ -548,7 +600,7 @@ fn segmentsOf(
 }
 
 /// The owner's Entry Edge stretches; none before the cards and Colours are set.
-fn edgesOf(
+pub fn edgesOf(
     arena: Allocator,
     view: *const GameView,
     owner: ids.PlayerId,
@@ -564,20 +616,29 @@ fn edgesOf(
     return edges.items;
 }
 
-/// The point of the start lines nearest `to`.
-fn nearest(starts: []const geometry.Segment, to: Point) ?Point {
-    var best: ?Point = null;
+/// The point of `line` nearest `to`.
+fn onLine(line: geometry.Segment, to: Point) Point {
+    return .{
+        .x = std.math.clamp(to.x, line.a.x, line.b.x),
+        .y = std.math.clamp(to.y, line.a.y, line.b.y),
+    };
+}
+
+/// The index of the start line nearest `to`.
+fn nearestLine(starts: []const geometry.Segment, to: Point) ?usize {
+    var best: ?usize = null;
     var best_distance: i64 = std.math.maxInt(i64);
-    for (starts) |line| {
-        const start: Point = .{
-            .x = std.math.clamp(to.x, line.a.x, line.b.x),
-            .y = std.math.clamp(to.y, line.a.y, line.b.y),
-        };
-        const distance = geometry.int_math.distanceSquared(start, to);
+    for (starts, 0..) |line, index| {
+        const distance = geometry.int_math.distanceSquared(onLine(line, to), to);
         if (distance < best_distance) {
-            best = start;
+            best = index;
             best_distance = distance;
         }
     }
     return best;
+}
+
+/// The point of the start lines nearest `to`.
+fn nearest(starts: []const geometry.Segment, to: Point) ?Point {
+    return onLine(starts[nearestLine(starts, to) orelse return null], to);
 }

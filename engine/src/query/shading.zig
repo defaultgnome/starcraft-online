@@ -18,6 +18,7 @@ const movement = @import("movement.zig");
 const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
+const deploy_reach = @import("deploy_reach.zig");
 const followers_action = @import("../actions/followers.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
@@ -25,10 +26,10 @@ const Point = geometry.Point;
 
 /// The spacing of the cells, in 1/100 inch. Deliberately its own number: it sets how fine the
 /// preview is, not the grid the rules search for a legal spot (`limits.grid_step_hundredths`).
-const cell_step = 25;
+pub const cell_step = 25;
 /// Soft limit, in 1/100 inch: the furthest move that is shaded, which keeps the cells and the
 /// time they take within reason.
-const shading_distance_max = 3000;
+pub const shading_distance_max = 3000;
 
 pub const Error = movement.Error || error{CardOutOfRange};
 
@@ -228,11 +229,15 @@ pub fn followerReach(
     move: movement.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+    deploy: ?deploy_reach.Deploying,
 ) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try movement.judged(&reader, move);
+    const found = if (deploy) |deploying|
+        try deploy_reach.judged(&reader, move, deploying)
+    else
+        try movement.judged(&reader, move);
     try scratch.check();
     const legal = found.legal orelse return error.IllegalMove;
     const count = legal.leader.unit.models.len;
@@ -347,13 +352,13 @@ fn othersOf(
     return .{ .linking = linking.items, .taken = taken };
 }
 
-const Grid = struct {
+pub const Grid = struct {
     x: Axis,
     y: Axis,
     cells: []u8,
 
     /// Every cell '.', covering `span` round the box from `low` to `high`.
-    fn init(
+    pub fn init(
         arena: Allocator,
         battlefield: *const Battlefield,
         low: Point,
@@ -367,14 +372,14 @@ const Grid = struct {
         return .{ .x = x, .y = y, .cells = cells };
     }
 
-    fn centre(grid: Grid, index: usize) Point {
+    pub fn centre(grid: Grid, index: usize) Point {
         return .{
             .x = grid.x.first + @as(i32, @intCast(index % grid.x.count)) * cell_step,
             .y = grid.y.first + @as(i32, @intCast(index / grid.x.count)) * cell_step,
         };
     }
 
-    fn shading(grid: Grid) Shading {
+    pub fn shading(grid: Grid) Shading {
         return .{
             .first = .{ .x = grid.x.first, .y = grid.y.first },
             .step = cell_step,

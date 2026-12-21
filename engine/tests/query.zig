@@ -272,7 +272,7 @@ test "followerReach shades no HIGH GROUND that a Coherency Link cannot reach" {
     const starts = [_]Point{ .{ .x = 1300, .y = 1600 }, .{ .x = 1150, .y = 1600 } };
     const view = try hollowmereView(arena, &starts);
     const move: engine.query.Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1300, .y = 1400 } };
-    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1);
+    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1, null);
     // On the platform, within the Coherency distance: the link crosses its solid edge.
     try std.testing.expectEqual('.', cellAt(shading, 1300, 1200));
     try std.testing.expectEqual('#', cellAt(shading, 1150, 1400));
@@ -712,4 +712,19 @@ test "usableAbilities says which paths can be shaded" {
     const view = try std.mem.replaceOwned(u8, gpa, stalker, "\"decisions\":[]", players);
     defer gpa.free(view);
     try expectContains(abi.usableAbilitiesJson, view, "\"unit\":1", "\"shaded\":true");
+}
+
+test "deployReach and previewMove of a Deploy cross the JSON boundary" {
+    const units_end = comptime std.mem.indexOf(u8, view_json, "],\n\"decisions\"").?;
+    const reserve_json = view_json[0..units_end] ++
+        \\,{"id":3,"owner":0,"profile":"marine","deployed":false,"models":[
+        \\{"position":{"x":0,"y":0},"base":{"circle":{"radius":63}},"damage":0}]}],"decisions":[]}
+    ;
+    try expectContains(abi.queryJson("deployReach"), reserve_json,
+        \\"reach":{"unit":3,"via":{"entry_edge":{}}}
+    , "\"ok\":{\"first\"");
+    try expectContains(abi.queryJson("previewMove"), reserve_json,
+        \\"move":{"unit":3,"leader":0,"to":{"x":700,"y":200}},"placed":[],
+        \\"deploy":{"via":{"entry_edge":{}},"from":null}
+    , "\"ok\":");
 }

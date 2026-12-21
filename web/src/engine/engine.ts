@@ -20,6 +20,8 @@ import type {
   ListTotalsInput,
   Measure,
   DeployCheck,
+  DeployReach,
+  Deploying,
   Discount,
   DeployVia,
   DeployWay,
@@ -128,29 +130,47 @@ export interface Engine {
   chargeOptions(view: GameView, unit: number, targets: number[]): EngineResult<ChargeOption[]>;
   /** Where a Leading Model may end a Move, Run or Disengage. */
   moveReach(view: GameView, reach: Reach): EngineResult<Shading>;
+  /**
+   * Where the Leading Model of a Unit in Reserves may end its Deploy by `reach.via`: '#' where
+   * Confirm accepts it. Send the spot to `checkDeploy` for the command's `from` and `to`.
+   */
+  deployReach(view: GameView, reach: DeployReach): EngineResult<Shading>;
   /** Whether a move of the Leading Model is legal, as its Action judges it, and its path. */
   checkMove(view: GameView, move: Move): EngineResult<MoveCheck>;
   /**
    * Whether a move is legal and its path; for a legal one, where the other Models go
    * (auto-coherency); and once `placed` is not empty and covers every Model with no place,
-   * whether that hand placement is legal (R-081).
+   * whether that hand placement is legal (R-081). With `deploy`, `move.unit` is in Reserves
+   * and `move` is its Deploy: judged as Confirm judges one, with no snap.
    */
-  previewMove(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<MovePreviewCheck>;
+  previewMove(
+    view: GameView,
+    move: Move,
+    placed: HandPlaced[],
+    deploy?: Deploying,
+  ): EngineResult<MovePreviewCheck>;
   /**
    * Where the Follower `model` may be set In Coherency range after a legal move, clear of the
-   * other Models of `placed`. Coherency Links are not judged.
+   * other Models of `placed`. Coherency Links are not judged. `deploy` as for `previewMove`.
    */
   followerReach(
     view: GameView,
     move: Move,
     placed: HandPlaced[],
     model: number,
+    deploy?: Deploying,
   ): EngineResult<Shading>;
   /**
    * Every Follower In Coherency after a legal move: each Model of `placed` (all of them, where
-   * they are now) that may stay does, and the others are set around those.
+   * they are now) that may stay does, and the others are set around those. With `deploy`, a
+   * Deploy with no room for them gives `in_coherency` false and no spots: place them by hand.
    */
-  autoCoherency(view: GameView, move: Move, placed: HandPlaced[]): EngineResult<AutoCoherency>;
+  autoCoherency(
+    view: GameView,
+    move: Move,
+    placed: HandPlaced[],
+    deploy?: Deploying,
+  ): EngineResult<AutoCoherency>;
   /**
    * Where a Unit in Reserves starts a Deploy to a spot by a way, and whether the spot is in
    * reach. `facing` turns the Leading Model at a Faction Indicator.
@@ -233,10 +253,13 @@ export function engineFrom(exports: EngineExports): Engine {
     chargeOptions: (view, unit, targets) => ask("chargeOptions", view, { unit, targets }),
     moveReach: (view, reach) => ask("moveReach", view, { reach }),
     checkMove: (view, move) => ask("checkMove", view, { move }),
-    previewMove: (view, move, placed) => ask("previewMove", view, { move, placed }),
-    followerReach: (view, move, placed, model) =>
-      ask("followerReach", view, { move, placed, model }),
-    autoCoherency: (view, move, placed) => ask("autoCoherency", view, { move, placed }),
+    deployReach: (view, reach) => ask("deployReach", view, { reach }),
+    previewMove: (view, move, placed, deploy) =>
+      ask("previewMove", view, { move, placed, deploy: deploy ?? null }),
+    followerReach: (view, move, placed, model, deploy) =>
+      ask("followerReach", view, { move, placed, model, deploy: deploy ?? null }),
+    autoCoherency: (view, move, placed, deploy) =>
+      ask("autoCoherency", view, { move, placed, deploy: deploy ?? null }),
     checkDeploy: (view, unit, to, via, facing = null) =>
       ask("checkDeploy", view, { unit, to, via, facing }),
     pointTargets: (view, aim) => ask("pointTargets", view, { aim }),

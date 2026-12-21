@@ -18,6 +18,9 @@ const reactions = @import("../reactions.zig");
 const statuses = @import("../statuses.zig");
 const ActionKind = @import("../action.zig").ActionKind;
 const Exec = @import("../exec.zig").Exec;
+const Scratch = @import("../query/Scratch.zig");
+const RulesVersion = @import("../rules_version.zig").RulesVersion;
+const Allocator = std.mem.Allocator;
 const Reader = @import("../abilities/reader.zig").Reader;
 const GameView = @import("../game_view.zig").GameView;
 const Rejection = @import("../rejection.zig").Rejection;
@@ -222,27 +225,45 @@ fn stageOn(
     entry: ?Entry,
     rules: Rules,
 ) Exec.Error!Staged {
+    return stageIn(exec.arena, &exec.scratch, view, staging, leader, entry, rules) catch |err|
+        switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            // The server's own view always loads.
+            else => unreachable,
+        };
+}
+
+/// `stageOn` without an Exec, for a query: the same staging of the Unit.
+pub fn stageIn(
+    arena: Allocator,
+    scratch: *Scratch,
+    view: *GameView,
+    staging: Unit,
+    leader: ids.ModelIndex,
+    entry: ?Entry,
+    rules: Rules,
+) (Allocator.Error || scene.Error)!Staged {
     var unit = staging;
     if (entry) |deploy| {
         unit.statuses.hidden = false;
         // Only a first arrival: a Unit back from Reserves keeps its Models, and a lost Shield.
         const profile = content.unitProfile(view.rules_version, unit.profile);
         if (unit.models.len == 0) unit.statuses.shielded = profile.shield != null;
-        unit.models = try modelsAt(exec, &unit, deploy.from);
+        unit.models = try modelsAt(arena, &unit, view.rules_version, deploy.from);
     }
     assert(leader < unit.models.len);
-    view.units = try replaced(exec, view.units, unit);
-    const whole = try boardOf(exec, view, if (entry != null) &unit else null);
-    const crushing = try scene.crushingBoard(exec.scratch.arena, whole, rules);
+    view.units = try replaced(arena, view.units, unit);
+    const whole = try boardOf(scratch, view, if (entry != null) &unit else null);
+    const crushing = try scene.crushingBoard(scratch.arena, whole, rules);
     const board = crushing.board;
     const removable = crushing.removable;
     const body = scene.bodyOf(view.rules_version, &unit, leader);
     const mover = scene.moverOf(body, rules);
     const edge = if (entry) |deploy| deploy.edge else null;
     const obstacles: Obstacles = if (edge) |crossed|
-        try .buildFromEntryEdge(exec.arena, board, mover, crossed)
+        try .buildFromEntryEdge(arena, board, mover, crossed)
     else
-        try .build(exec.arena, board, mover, &.{});
+        try .build(arena, board, mover, &.{});
     return .{
         .unit = unit,
         .leader = leader,
@@ -314,9 +335,14 @@ pub fn endMove(
     try notify.notify(exec, ended);
 }
 
-fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Model {
-    const profile = content.unitProfile(exec.view().rules_version, unit.profile);
-    const models = try exec.arena.alloc(Model, unit.modelCount());
+fn modelsAt(
+    arena: Allocator,
+    unit: *const Unit,
+    version: RulesVersion,
+    from: Point,
+) Allocator.Error![]const Model {
+    const profile = content.unitProfile(version, unit.profile);
+    const models = try arena.alloc(Model, unit.modelCount());
     @memset(models, .{
         .position = from,
         .base = base_size.baseOf(profile),
@@ -325,8 +351,8 @@ fn modelsAt(exec: *Exec, unit: *const Unit, from: Point) Exec.Error![]const Mode
     return models;
 }
 
-fn replaced(exec: *Exec, units: []const Unit, unit: Unit) Exec.Error![]const Unit {
-    const copy = try exec.arena.dupe(Unit, units);
+fn replaced(arena: Allocator, units: []const Unit, unit: Unit) Allocator.Error![]const Unit {
+    const copy = try arena.dupe(Unit, units);
     for (copy) |*held| {
         if (held.id == unit.id) held.* = unit;
     }
@@ -334,14 +360,14 @@ fn replaced(exec: *Exec, units: []const Unit, unit: Unit) Exec.Error![]const Uni
 }
 
 /// The view's board, with the Models of a Deploying Unit, which is not on it yet.
-fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Error!*const Board {
-    const board = exec.scratch.boardOf(view) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        // The server's own view always loads.
-        else => unreachable,
-    };
+fn boardOf(
+    scratch: *Scratch,
+    view: *const GameView,
+    arriving: ?*const Unit,
+) (Allocator.Error || scene.Error)!*const Board {
+    const board = try scratch.boardOf(view);
     const unit = arriving orelse return board;
-    const bodies = try exec.scratch.arena.alloc(
+    const bodies = try scratch.arena.alloc(
         geometry.Body,
         board.bodies.len + unit.models.len,
     );
@@ -349,7 +375,7 @@ fn boardOf(exec: *Exec, view: *const GameView, arriving: ?*const Unit) Exec.Erro
     for (bodies[board.bodies.len..], 0..) |*body, index| {
         body.* = scene.bodyOf(view.rules_version, unit, @intCast(index));
     }
-    const whole = try exec.scratch.arena.create(Board);
+    const whole = try scratch.arena.create(Board);
     const models: Board = .init(board.battlefield, board.present, bodies);
     whole.* = models.withTokens(board.tokens);
     return whole;
