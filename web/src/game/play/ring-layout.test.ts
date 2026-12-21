@@ -188,6 +188,19 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("adds X after Auto coherency once a Leading Model is down", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    expect(petalsOf({ ...from, armed: move, coherency: true, cancel: true })).toEqual([
+      move,
+      { kind: "coherency" },
+      { kind: "cancel" },
+      { kind: "info" },
+    ]);
+    expect(petalsOf({ ...from, cancel: true }).some((petal) => petal.kind === "cancel")).toBe(
+      false,
+    );
+  });
+
   it("shows no petals while the armed Deploy waits for its spot", () => {
     const armed = { kind: "action", action: "deploy" } as const;
     const from = { ...base, actions: ["deploy" as const], acting: true, picking: null, armed };

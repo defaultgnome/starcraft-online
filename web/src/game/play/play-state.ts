@@ -117,7 +117,7 @@ export function createPlay(given: PlayOptions) {
     stage,
     pass,
     activation,
-    board: options.board,
+    options,
     ...restaging,
     confirmable,
     pending: sender.pending,
@@ -322,6 +322,11 @@ function pathControlsOf(
   };
 }
 
+/** A Leading Model is down under an armed Action: the X petal shows, and Esc is X. */
+function cancellableOf(view: GameView, staged: Staged | null, activation: Activation): boolean {
+  return endGhostOf(view, staged) !== null && activation.action() !== null;
+}
+
 /** Where a staged move ends, for the ring to go round, clear of where the others may go. */
 function endGhostOf(view: GameView, staged: Staged | null) {
   const path = staged === null ? null : pathOfStaged(staged);
@@ -379,7 +384,7 @@ interface Firing {
   stage: (staged: Staged | null) => void;
   pass: () => void;
   activation: Activation;
-  board: BoardModel;
+  options: PlayOptions;
   restage: (top: Decision | null) => void;
   /** What `restage` stages under `top`. */
   opening: (top: Decision | null) => Staged | null;
@@ -390,7 +395,8 @@ interface Firing {
 
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
-  const { decision, yours, staged, activation, board, restage, confirmable } = parts;
+  const { decision, yours, staged, activation, options, restage, confirmable } = parts;
+  const cancellable = () => cancellableOf(options.view(), staged(), activation);
   const optionKind = () => {
     const top = decision();
     return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
@@ -444,18 +450,21 @@ function createFiring(parts: Firing) {
     /** A tap on the board; the staged target again sends it. */
     tap(unit: number | null, world: Point) {
       if (!again(unit)) {
-        tapOn(board, activation, unit, world, () => parts.pending() || restage(decision()));
+        tapOn(options.board, activation, unit, world, () => parts.pending() || restage(decision()));
       }
     },
     /** Armed and sendable: a second click sends. */
     ready: (target: FireTarget) => armed(target) && confirmable(),
     fire,
+    cancellable,
+    cancelStaged: () => yours() && !parts.pending() && restage(decision()),
     /** Esc: unstage, else disarm the Action, else deselect the Unit. */
     back() {
       if (parts.pending()) return;
       const top = decision();
       const picked = staged();
       if (yours() && picked !== null && !isDefault(picked, parts.opening(top))) {
+        if (cancellable()) return restage(top);
         const action = activation.action();
         // The same Action again, with a fresh pick.
         if (action !== null && action !== "hold" && picked.kind !== "pass") {
@@ -464,7 +473,7 @@ function createFiring(parts: Firing) {
         return restage(top);
       }
       if (activation.action() !== null) return restage(top);
-      if (board.selected() !== null) activation.select(null);
+      if (options.board.selected() !== null) activation.select(null);
     },
   };
 }

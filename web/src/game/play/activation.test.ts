@@ -1032,6 +1032,24 @@ describe("moving by dragging", () => {
     dispose();
   });
 
+  it("drops leader and followers on cancel and on Esc, once the Leading Model is down", () => {
+    for (const drop of ["cancelStaged", "back"] as const) {
+      const { play, board, act, dispose } = setup({ crew });
+      act(() => play.chooseAction("move"));
+      expect(play.cancellable()).toBe(false);
+      act(() => play.drag(drag(600)));
+      act(() => play.drag(drag(650, 1)));
+      expect(play.cancellable()).toBe(true);
+      act(play[drop]);
+      expect(play.cancellable()).toBe(false);
+      expect(play.action()).toBeNull();
+      expect(play.staged()).toBeNull();
+      expect(play.hasPlaced()).toBe(false);
+      expect(board.selected()).toBe(5);
+      dispose();
+    }
+  });
+
   it("keeps the shape in Keep shape mode, and puts it back on Reset", () => {
     const { play, board, act, dispose } = setup({ crew });
     try {
