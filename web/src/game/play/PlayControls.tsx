@@ -74,7 +74,7 @@ export function PlayControls(props: Strip) {
 
 /** The Unit's Actions and picks are the ring's; the card keeps the questions. */
 function showsCard(props: Strip, decision: Decision): boolean {
-  if (asksAction(decision) || asksBesideColumns(decision)) return false;
+  if (asksAction(decision)) return false;
   return (
     asksQuestion(decision) ||
     props.play.menu() !== null ||
@@ -185,6 +185,8 @@ function Card(props: Strip & { decision: Decision }) {
       class={[
         "panel pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col",
         "gap-2 overflow-y-auto",
+        // Beside the columns from `md` up; the card asks only where there are none.
+        { "md:hidden": asksBesideColumns(props.decision) },
         centred()
           ? [
               "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] p-5",
