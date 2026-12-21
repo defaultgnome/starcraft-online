@@ -121,6 +121,7 @@ fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const templar = occasion.owner.unitOrNull() orelse return false;
     const reduced = occasion.trigger.supply_reduced;
     if (reduced.unit == templar or reduced.owner != occasion.player) return false;
+    if (reduced.amount == 0) return false;
     if (!stoodWithin(reader, templar, reduced.stood)) return false;
     return cards.nthNonUnique(reader.view, occasion.player, 0) != null;
 }
