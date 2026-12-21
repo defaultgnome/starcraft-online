@@ -232,6 +232,8 @@ pub fn WasmResult(comptime T: type) type {
     return union(enum) {
         ok: T,
         failure: []const u8,
+        /// A failure the board has no room for: the web switches on this, not on the words.
+        board_full: []const u8,
     };
 }
 
@@ -536,6 +538,14 @@ fn legalActions(arena: Allocator, input: LegalActionsInput) RunError![]const Act
 const too_large = "Input is larger than the engine accepts.";
 const unreadable = "The engine could not read that input.";
 
+/// A refused call as a result: a full board is told apart from the rest.
+fn failed(comptime T: type, err: RunError) WasmResult(T) {
+    return switch (err) {
+        error.TooManyUnits, error.TooManyModels => .{ .board_full = message(err) },
+        else => .{ .failure = message(err) },
+    };
+}
+
 /// The one human message of a refused call.
 fn message(err: RunError) []const u8 {
     return switch (err) {
@@ -602,7 +612,7 @@ fn call(
             else => break :result .{ .failure = unreadable },
         };
         const output = runWhole(entry.Input, entry.run, arena, input) catch |err| {
-            break :result .{ .failure = message(err) };
+            break :result failed(OutputOf(entry.run), err);
         };
         break :result .{ .ok = output };
     };
@@ -695,7 +705,7 @@ fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
 pub const typescript_exports = typescript_head ++ typescriptQueries() ++ "}\n";
 
 const typescript_head = std.fmt.comptimePrint(
-    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string }};
+    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string; code?: "board_full" }};
     \\
     \\/**
     \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
@@ -807,6 +817,16 @@ test "applyEvents turns refused events and bad JSON into failures" {
     const malformed = try queryJson("applyEvents")(gpa, "{\"view\":3}");
     defer gpa.free(malformed);
     try expectResult(unreadable_result, malformed);
+}
+
+test "a full board is a board_full result, any other refusal a failure" {
+    const gpa = std.testing.allocator;
+    const full = try encode(gpa, failed(u8, error.TooManyModels));
+    defer gpa.free(full);
+    try expectResult("{\"board_full\":\"There are too many Models.\"}", full);
+    const other = try encode(gpa, failed(u8, error.UnknownUnit));
+    defer gpa.free(other);
+    try expectResult("{\"failure\":\"There is no such Unit.\"}", other);
 }
 
 test "legalActions accepts input up to input_len_max bytes" {

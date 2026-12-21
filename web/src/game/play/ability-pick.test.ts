@@ -607,7 +607,8 @@ describe("aiming an ability", () => {
     const made = setup(activation(), [], false, [{ ...blink, arrives, payers: [], named: [] }]);
     made.board.preview.mockReturnValue({
       kind: "failed",
-      message: "There are too many Units.",
+      message: "wording is not switched on",
+      code: "board_full",
     } as never);
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(() => made.play.chooseAction("ability"));

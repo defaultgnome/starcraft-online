@@ -1496,7 +1496,7 @@ export interface WeaponKeywordPierce {
 
 export type CombatTag = "armoured" | "biological" | "light" | "mechanical" | "psionic" | "flying" | "ground";
 
-export type WasmResult<T> = { ok: T } | { failure: string };
+export type WasmResult<T> = { ok: T } | { failure: string; code?: "board_full" };
 
 /**
  * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.

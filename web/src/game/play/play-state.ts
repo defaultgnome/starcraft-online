@@ -843,15 +843,15 @@ function closeRanksPreview(
 }
 
 /** An engine refusal of the preview: a Unit that would not fit on a full board reads so. */
-function refusedWords(message: string): Preview {
-  const full = /^There are too many (Units|Models)\.$/.test(message);
-  return { lines: [full ? "The board is full." : message], ready: false, lost: [], bad: true };
+function refusedWords(message: string, code?: "board_full"): Preview {
+  const lines = [code === "board_full" ? "The board is full." : message];
+  return { lines, ready: false, lost: [], bad: true };
 }
 
 /** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
-  if (answer.kind === "failed") return refusedWords(answer.message);
+  if (answer.kind === "failed") return refusedWords(answer.message, answer.code);
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
   const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
