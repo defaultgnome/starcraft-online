@@ -1,5 +1,6 @@
 //! The Draft of Colour, Mission and Deployment before Round 1, then the First Player Marker
-//! (rules 9.2). With cards agreed beforehand only the Marker is left. A card option is a
+//! (rules 9.2, house rule R-202: the Roll-Off winner takes it). With cards agreed beforehand only
+//! the Marker is left. A card option is a
 //! position in the Decision's `options`, never a name: two copies of a card are two cards (FAQ).
 
 const std = @import("std");
@@ -74,7 +75,7 @@ pub fn handlePick(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rej
     return null;
 }
 
-/// `step` sends it the Colour, Draft control and First Player Marker Choices.
+/// `step` sends it the Colour and Draft control Choices.
 pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?Rejection {
     const asked = exec.view().decisionTop().?.choice;
     assert(asked.player == player);
@@ -94,12 +95,6 @@ pub fn handleChoose(exec: *Exec, player: ids.PlayerId, option: u8) Exec.Error!?R
         .draft_control => {
             const draft = try stack.answer(exec, .draft);
             try askMissionRemoval(exec, draft, if (option == 0) player else 1 - player);
-        },
-        .first_player_marker => {
-            try stack.dismiss(exec);
-            try exec.emit(.{ .first_player_set = .{ .player = @intCast(option) } });
-            try exec.emit(.{ .stage_changed = .playing });
-            try phases.startRound(exec);
         },
         else => unreachable,
     }
@@ -190,17 +185,14 @@ fn cardOptions(
     return options;
 }
 
-/// A Roll-Off whose winner gives the Marker to either player, by default themself.
+/// A Roll-Off whose winner takes the Marker (R-202), then Round 1 begins.
 fn askFirstPlayer(exec: *Exec) Exec.Error!void {
     try missions.beforeInitiative(exec, exec.view().round);
     const winner = try dice.rollOff(exec, .roll_off);
     assert(winner < ids.player_count);
-    try stack.ask(exec, .{ .choice = .{
-        .player = winner,
-        .option_count = ids.player_count,
-        .option_default = winner,
-        .kind = .first_player_marker,
-    } }, .nothing);
+    try exec.emit(.{ .first_player_set = .{ .player = winner } });
+    try exec.emit(.{ .stage_changed = .playing });
+    try phases.startRound(exec);
 }
 
 test "FAQ Supply Drop activates a Marker before the first Roll-Off of the game" {

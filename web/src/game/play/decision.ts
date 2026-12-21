@@ -6,7 +6,6 @@ import { unitName } from "../unit-name";
 const choice_waits: Record<ChoiceKind, string> = {
   generic: "make a choice",
   first_activation: "choose who activates first",
-  first_player_marker: "give the First Player Marker",
   effect_order: "order the effects",
   colour: "choose a Colour",
   draft_control: "choose a Draft",

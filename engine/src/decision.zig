@@ -10,7 +10,6 @@ const Trigger = @import("trigger.zig").Trigger;
 pub const ChoiceKind = enum {
     generic,
     first_activation,
-    first_player_marker,
     effect_order,
     colour,
     draft_control,

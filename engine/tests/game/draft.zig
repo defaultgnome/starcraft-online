@@ -114,12 +114,11 @@ test "setup from lists puts every Unit in Reserves with no Models, seat 0's firs
     try expectEqual(.closed, setup.roster);
 }
 
-test "fixed cards start at the First Player roll-off, then Round 1" {
+test "fixed cards go straight to Round 1, the roll-off winner holding the Marker" {
     var game: Game = .{};
     defer game.arena.deinit();
     try game.start(fixed, .open);
     const view = &game.state.public;
-    try expectEqual(.draft, view.stage);
     try expectEqual(.frontlines, view.mission.?);
     try expectEqual(.breach, view.deployment.?);
     try expectEqual(1800, view.markers[0].position.x);
@@ -130,22 +129,12 @@ test "fixed cards start at the First Player roll-off, then Round 1" {
     try expectEqual(.barracks, view.players[0].cards[1].card.tactical);
     try expectEqual(.accelerating_creep, view.players[1].cards[1].card.creep);
 
-    const asked = game.top().choice;
-    try expectEqual(.first_player_marker, asked.kind);
-    try expectEqual(2, asked.option_count);
-    try expectEqual(asked.player, asked.option_default);
-    const refused = try game.send(.{ .choose = .{ .option = 2 } });
-    try expectEqual(.wrong_decision, refused.rejected);
-
-    // The winner may hand the Marker over.
-    const other = 1 - asked.player;
-    try game.choose(other);
+    // House rule R-202: the Roll-Off winner takes the Marker; no Choice is asked.
     try expectEqual(.playing, view.stage);
-    try expectEqual(other, view.first_player);
     try expectEqual(1, view.round);
     try expectEqual(.movement, view.phase);
     try expectEqual(.first_activation, game.top().choice.kind);
-    try expectEqual(other, game.top().player());
+    try expectEqual(view.first_player, game.top().player());
 }
 
 test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
@@ -189,11 +178,8 @@ test "the Draft: Colour, Draft control, then two removals and a pick, twice" {
     try game.expectOptions(winner, .pick_deployment, &[_]Deployment{ .breach, .breach });
     try game.pick(1);
     try expectEqual(.breach, view.deployment.?);
-    try expectEqual(.first_player_marker, game.top().choice.kind);
-
-    game.state.forced_dice = &.{};
-    try game.choose(game.top().choice.option_default);
     try expectEqual(.playing, view.stage);
+    try expectEqual(.first_activation, game.top().choice.kind);
 }
 
 test "timeouts finish the Draft, and the events rebuild a Closed Lists view" {
@@ -282,7 +268,7 @@ test "newGame returns the events that led to the first Decision" {
     try expect(rolls >= 2);
     try expectEqual(.colour_set, std.meta.activeTag(game.opening[0]));
     const last = game.opening[game.opening.len - 1];
-    try expectEqual(.first_player_marker, last.decision_pushed.choice.kind);
+    try expectEqual(.first_activation, last.decision_pushed.choice.kind);
 }
 
 test "newGame refuses Units that are not the lists'" {

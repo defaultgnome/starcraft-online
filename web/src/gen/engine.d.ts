@@ -1202,7 +1202,7 @@ export type EventStatusChangedStatus = "burrowed" | "hidden" | "siege_mode" | "s
 
 export type DeploymentCardSide = "top" | "bottom" | "left" | "right";
 
-export type ChoiceKind = "generic" | "first_activation" | "first_player_marker" | "effect_order" | "colour" | "draft_control" | "claim_marker";
+export type ChoiceKind = "generic" | "first_activation" | "effect_order" | "colour" | "draft_control" | "claim_marker";
 
 export type DecisionUnitTurnStage = "before_action" | "in_action" | "after_action";
 
