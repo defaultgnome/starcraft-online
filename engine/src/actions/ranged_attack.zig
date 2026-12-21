@@ -49,17 +49,9 @@ pub fn batch(
     }
     if (attack.flamers.len > 0) {
         if (targeting.isBlast(slot)) return .target_illegal;
-        const flaming = try targeting.flamerSpec(
-            &reader,
-            spec,
-            attack.flamers,
-            aim.acting_models,
-            aim.casualtyRule(),
-            true,
-        );
-        spec = switch (flaming) {
+        spec = switch (try flamed(&reader, attack, aim, spec)) {
             .refused => |why| return why,
-            .spec => |flamed| flamed,
+            .spec => |flaming| flaming,
         };
     }
     const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
@@ -93,6 +85,19 @@ pub fn batch(
     }
     try offerSpillover(exec, spec);
     return null;
+}
+
+fn flamed(
+    reader: *const Reader,
+    attack: Command.Attack,
+    aim: targeting.Aim,
+    spec: sequence.AttackSpec,
+) Exec.Error!targeting.BlastSpec {
+    const wanted = attack.target_model;
+    const far = aim.long_range_models;
+    const rule = aim.casualtyRule();
+    const acting = aim.acting_models;
+    return targeting.flamerSpec(reader, spec, attack.flamers, wanted, far, acting, rule, true);
 }
 
 /// R-135: `attack_declared` for each Unit under a Blast Template besides the target, in pool

@@ -86,6 +86,8 @@ pub const AttackSpec = struct {
         covered: [pool_count_max]u8 = @splat(0),
         /// The pools from here on are Spillover: dice for the Models under the template alone.
         spill_from: u8 = 1,
+        /// Of `covered`, the dice a Flamer Template Model at Long Range rolls.
+        covered_far: [pool_count_max]u8 = @splat(0),
         /// A Flamer Template: one bit per attacking Model whose dice are the Models its
         /// template lies over, in place of its Rate of Attack (R-207).
         flamer_models: u32 = 0,
@@ -624,10 +626,14 @@ fn hitDice(
         if (far) rolled.long_range +|= rate else rolled.normal +|= rate;
     }
     if (spec.template) |held| {
-        // The Models under it, once, with the first acting Model's Range.
+        // A Blast Template: the Models under it, once, with the first acting Model's Range; a
+        // Flamer Template: each flaming Model's own.
         const far = actors.refs.len > 0 and isFar(actors.long_range_models, actors.refs[0].model);
         const under = held.covered[index];
-        if (far) rolled.long_range +|= under else rolled.normal +|= under;
+        const flamed = held.flamer_models != 0;
+        const far_dice = if (flamed) held.covered_far[index] else if (far) under else 0;
+        rolled.long_range +|= far_dice;
+        rolled.normal +|= under - far_dice;
     }
     return rolled;
 }

@@ -135,6 +135,8 @@ pub fn coverShape(
     var found: std.ArrayList(Covered) = .empty;
     for (board.bodies) |body| {
         if (!overlaps(shape, body.circle)) continue;
+        // 8.7.6: "every other model": a flaming Model is not under its own template.
+        if (isFlamerModel(body, mode)) continue;
         if (!affected(reader, board, .{ .aimed = aimed, .origin = origin }, body, mode)) continue;
         const bit = @as(u32, 1) << @intCast(body.model);
         for (found.items) |*held| {
@@ -201,8 +203,10 @@ fn affected(
     body: geometry.Body,
     mode: Mode,
 ) bool {
-    // The Model the template is centred on is always under it.
-    if (isPrimary(body, mode)) return true;
+    // The Model a Blast Template is centred on is always under it; a Flamer Template's aimed
+    // Model must be seen like any other (8.7.6 step 3).
+    const flamed = mode == .weapon and mode.weapon.from != null;
+    if (isPrimary(body, mode) and !flamed) return true;
     if (mode == .weapon) {
         // A weapon that cannot hit Flying spares them; one that can only hit Flying spares
         // the Ground Models.
@@ -216,6 +220,12 @@ fn affected(
     if (at.elevation != there.elevation) return false;
     const from = geometry.standing(board, sight.origin.circle, sight.origin.flying);
     return !blocked(board, from, there, sight.origin.circle, body.circle);
+}
+
+fn isFlamerModel(body: geometry.Body, mode: Mode) bool {
+    if (mode != .weapon) return false;
+    const from = mode.weapon.from orelse return false;
+    return body.unit == from.unit and body.model == from.model;
 }
 
 fn shareTag(reader: *const Reader, a: ids.UnitId, b: ids.UnitId) bool {

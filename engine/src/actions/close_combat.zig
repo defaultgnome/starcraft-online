@@ -178,7 +178,16 @@ fn declare(
     if (flaming.items.len > 0) {
         const acting = pools[0].acting_models;
         const items = flaming.items;
-        const flamed = try targeting.flamerSpec(&reader, spec, items, acting, .engaged, true);
+        const flamed = try targeting.flamerSpec(
+            &reader,
+            spec,
+            items,
+            null,
+            0,
+            acting,
+            .engaged,
+            true,
+        );
         if (flamed == .spec) spec = flamed.spec;
     }
     try sequence.start(exec, spec);

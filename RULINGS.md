@@ -583,8 +583,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 - R-204: Does a Fire Wall stop the IMPACT of a Terran Charge? → No. It only takes away the IMPACT
   of the Unit that burns on it, so the Terran Charge IMPACT (1) 4+ a Biological Unit rolls after
-  its successful Charge is still rolled by a Unit the wall did not burn. The Unit it burns rolls
-  none from either source. (since v2026_12)
+  its successful Charge is still rolled by a Unit the wall burned: only the printed IMPACT is
+  lost. (since v2026_12)
 
 - R-205: How is Surge worked out for an attack with a Flamer Template? → By the weapon's own
   Surge Die, as for any attack with it: one die, once per Batch. The template adds no Surge. (since
@@ -598,9 +598,18 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Unit it strikes, which the template must reach. In place of its Rate of Attack it rolls one die
   for each Model the template lies over, those it can see: a Unit it strikes takes the dice for
   its own Models, any other Unit under it is Spillover (R-135) with one die for each Model under
-  it, as under a Blast Template. Two Models flame only at Current Supply Value 2; a Model may
+  it, as under a Blast Template. A flaming Model is never under its own template. The aimed
+  Model is the one the command names (`target_model`), else the nearest; it must be seen and not
+  hidden behind Size 2 terrain, or the attack is refused as an illegal target. Each flaming
+  Model's dice roll at its own Range. Two Models flame only at Current Supply Value 2; a Model may
   not flame twice. Wanting more than the card gives is refused; in Close Combat it is left out.
   (since v2026_12)
+
+- R-208: When do a Fire Wall's HITS land? → Right after the move that burned it, not before it.
+  The card says before; the engine checks the whole move first (path and end point), removes the
+  token, and queues HITS 5 (1) on the burned Unit, which resolve once the move is placed. So
+  Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them
+  first would split the move command in two. (since v2026_12)
 
 ## Numbers not in use
 

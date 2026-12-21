@@ -581,6 +581,10 @@ pub fn flamerSpec(
     reader: *const Reader,
     spec: sequence.AttackSpec,
     flamers: []const ids.ModelIndex,
+    /// The Model of the target the player aims at; null: the nearest to the flamer.
+    wanted: ?ids.ModelIndex,
+    /// One bit per Model of the attacker: at Long Range.
+    long_range_models: u32,
     /// What each Spillover pool is given.
     spill_acting: []const Event.ModelRef,
     spill_rule: casualties.Rule,
@@ -603,8 +607,11 @@ pub fn flamerSpec(
         const target = poolTargetOf(spec, model) orelse return .{ .refused = .target_illegal };
         held.flamer_models |= @as(u32, 1) << @intCast(model);
         const ref: Event.ModelRef = .{ .unit = spec.attacker.?, .model = model };
-        const under = try flamerCover(reader, ref, target, slot.weapon.target) orelse
-            return .{ .refused = .template_misplaced };
+        const aimed = if (target == spec.target) wanted else null;
+        const under = try flamerCover(reader, ref, target, aimed, slot.weapon.target) orelse
+            return .{ .refused = .target_illegal };
+        const far = model < limits.unit_model_count_max and
+            long_range_models >> @intCast(model) & 1 == 1;
         for (under) |covered| {
             const pool = poolOf(spec, split.items, covered.unit) orelse blk: {
                 if (split.items.len + 1 >= sequence.pool_count_max) {
@@ -622,6 +629,7 @@ pub fn flamerSpec(
                 break :blk split.items.len;
             };
             held.covered[pool] +|= covered.count;
+            if (far) held.covered_far[pool] +|= covered.count;
         }
     }
     flaming.pools_for = split.items;
@@ -659,6 +667,7 @@ fn flamerCover(
     reader: *const Reader,
     model: Event.ModelRef,
     target: ids.UnitId,
+    wanted: ?ids.ModelIndex,
     reaches: @TypeOf(@as(loadout.WeaponSlot, undefined).weapon.target),
 ) Allocator.Error!?[]const template.Covered {
     const board = reader.loadBoard();
@@ -669,19 +678,26 @@ fn flamerCover(
     var nearest: i64 = std.math.maxInt(i64);
     for (board.bodies) |body| {
         if (body.unit != target) continue;
+        if (wanted) |chosen| {
+            if (body.model != chosen) continue;
+        }
         const dx: i64 = @as(i64, body.circle.centre.x) - own.centre.x;
         const dy: i64 = @as(i64, body.circle.centre.y) - own.centre.y;
         if (dx * dx + dy * dy >= nearest) continue;
         nearest = dx * dx + dy * dy;
         at = body.circle.centre;
     }
+    if (!reader.modelVisible(model, target)) return null;
     const quad = template.flamer(own, at orelse return null) orelse return null;
+    const aimed = nearestModel(board, target, at.?);
     const under = try template.coverShape(reader, .{ .flamer = quad }, .{ .weapon = .{
-        .primary = .{ .unit = target, .model = nearestModel(board, target, at.?) },
+        .primary = .{ .unit = target, .model = aimed },
         .target = reaches,
         .from = model,
     } });
+    // The aimed Model itself must be under it, seen and not blocked.
     if (under.len == 0 or under[0].unit != target) return null;
+    if (under[0].models >> @intCast(aimed) & 1 == 0) return null;
     return under;
 }
 

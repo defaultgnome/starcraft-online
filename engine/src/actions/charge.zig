@@ -181,16 +181,21 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
 /// A Charge that has arrived rolls no IMPACT (Incinerator Gauntlets): nothing if `unit` is not
 /// in the middle of one.
 pub fn dropImpact(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
+    const index = arrivedIndex(exec, unit) orelse return;
+    const resolving = try stack.writable(exec);
+    resolving[index].kind.charge.impact = false;
+}
+
+/// The topmost Charge of `unit` that has arrived, on the stack.
+fn arrivedIndex(exec: *const Exec, unit: ids.UnitId) ?usize {
     var index = exec.state.resolving.len;
     while (index > 0) {
         index -= 1;
         const kind = exec.state.resolving[index].kind;
         if (kind != .charge or kind.charge.unit != unit) continue;
-        if (kind.charge.stage != .arrived) continue;
-        const resolving = try stack.writable(exec);
-        resolving[index].kind.charge.impact = false;
-        return;
+        if (kind.charge.stage == .arrived) return index;
     }
+    return null;
 }
 
 pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection {
@@ -371,7 +376,12 @@ fn arrive(
         .placed => {},
         .rejected => |rejection| return rejection,
     }
-    if (try allocationRefusal(exec, &charge, arrival.allocation)) |refused| return refused;
+    // A Fire Wall burn during the move cleared IMPACT on the stacked Charge, not on this copy.
+    var now = charge;
+    if (arrivedIndex(exec, charge.unit)) |index| {
+        now.impact = exec.state.resolving[index].kind.charge.impact;
+    }
+    if (try allocationRefusal(exec, &now, arrival.allocation)) |refused| return refused;
     try followers.moveEnded(exec, charge.unit, charge.leader, .charge);
     return null;
 }

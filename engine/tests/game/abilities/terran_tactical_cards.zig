@@ -698,3 +698,19 @@ test "Terran Charge: not for a Mechanical Unit" {
     _ = try chargeAndArrive(&s, goliath, enemy);
     try expect(!windowOpen(&s));
 }
+
+test "Terran Charge: not for an Enemy's Charge" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1000, 1000)} });
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1500, 1000)} });
+    try s.deal(0, &.{reactor});
+    try s.activation(.assault, 1);
+    try s.forceDice(&.{6});
+    const targets = try s.arena.allocator().dupe(engine.UnitId, &.{marine});
+    _ = try accepted(&s, 1, .{ .declare_charge = .{ .unit = enemy, .targets = targets } });
+    try s.forceDice(&ones);
+    const touching = s.unitOf(enemy).models[0].base.circle.radius + radius;
+    _ = try accepted(&s, 1, .{ .charge_move = .{ .to = at(1500 - touching, 1000) } });
+    try expect(!windowOpen(&s));
+}

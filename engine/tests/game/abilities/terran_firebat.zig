@@ -156,19 +156,28 @@ const Flaming = struct {
     s: GameScenario,
     firebat: engine.UnitId,
     enemy: engine.UnitId,
+    aimed: ?engine.ModelIndex = null,
 
     /// `firebats` Firebats in a row at x 1000; three Marines in a row from 1400, covered by a
     /// template pointed straight at them.
     fn init(firebats: usize, upgrades: []const data.UpgradeId) !Flaming {
-        var s = GameScenario.init(open_ground);
+        const row: []const Point = &.{ at(1400, 1500), at(1400, 1620), at(1600, 1500) };
+        return initOn(open_ground, row, firebats, upgrades);
+    }
+
+    fn initOn(
+        map: engine.Battlefield,
+        enemy_at: []const Point,
+        firebats: usize,
+        upgrades: []const data.UpgradeId,
+    ) !Flaming {
+        var s = GameScenario.init(map);
         errdefer s.deinit();
         const positions = [_]Point{ at(1000, 1500), at(1000, 1700), at(1000, 1900) } ++
             [_]Point{ at(1000, 2100), at(1000, 2300) };
         const at_all = positions[0..firebats];
         const firebat = try s.put(0, .firebat, .{ .at = at_all, .upgrades = upgrades });
-        const enemy = try s.put(1, .marine, .{
-            .at = &.{ at(1400, 1500), at(1400, 1620), at(1600, 1500) },
-        });
+        const enemy = try s.put(1, .marine, .{ .at = enemy_at });
         try s.activation(.assault, 0);
         return .{ .s = s, .firebat = firebat, .enemy = enemy };
     }
@@ -181,6 +190,7 @@ const Flaming = struct {
             .weapon = slot,
             .target = f.enemy,
             .flamers = flamers,
+            .target_model = f.aimed,
         } });
     }
 };
@@ -265,4 +275,85 @@ test "Need a Light?: a Close Combat Flamer Template rolls a die for each Model u
         try expect(result == .accepted);
         try expectEqual(case.dice, rolled(result.accepted, .hit));
     }
+}
+
+test "Fire It Up: the aimed Model must be seen past Size 2 terrain" {
+    const post: []const Point = &.{
+        .{ .x = 1200, .y = 1300 }, .{ .x = 1240, .y = 1300 },
+        .{ .x = 1240, .y = 1700 }, .{ .x = 1200, .y = 1700 },
+    };
+    for ([_]struct { model: ?engine.ModelIndex, ok: bool }{
+        .{ .model = 0, .ok = false },
+        .{ .model = null, .ok = false },
+        .{ .model = 1, .ok = true },
+    }) |case| {
+        var map = open_ground;
+        map.terrain = &.{.{ .kind = .wall, .size = 2, .footprint = post }};
+        var f = try Flaming.initOn(map, &.{ at(1400, 1500), at(1400, 2000) }, 1, &.{});
+        defer f.s.deinit();
+        f.aimed = case.model;
+        const result = try f.fire(&.{0});
+        if (case.ok) {
+            try expect(result == .accepted);
+        } else {
+            try expectEqual(.target_illegal, result.rejected);
+        }
+    }
+}
+
+/// Player 1's `charger` at (2000, 1700) charges a Marine of player 0 at (2000, 400) across the
+/// Fire Wall at (2000, 1000).
+fn chargeAcross(
+    w: *Wall,
+    charger: engine.UnitId,
+    impact: []const u16,
+) !engine.StepResult {
+    const x = w.s.unitOf(charger).models[0].position.x;
+    const target = try w.s.put(0, .marine, .{ .at = &.{at(x, 400)} });
+    try w.s.activation(.assault, 1);
+    try w.s.forceDice(&.{6});
+    const targets = try w.s.arena.allocator().dupe(engine.UnitId, &.{target});
+    _ = try accepted(&w.s, 1, .{ .declare_charge = .{ .unit = charger, .targets = targets } });
+    try w.s.forceDice(&sixes);
+    return w.s.command(1, .{ .charge_move = .{ .to = at(x, 400 + 126), .impact = impact } });
+}
+
+test "Fire Wall: IMPACT dice named for a Charge it burned are refused" {
+    var w = try Wall.init();
+    defer w.s.deinit();
+    const zealot = try w.s.put(1, .zealot, .{ .at = &.{at(2000, 1700)} });
+    const result = try chargeAcross(&w, zealot, &.{3});
+    try expectEqual(.target_illegal, result.rejected);
+}
+
+test "Fire Wall: the same IMPACT dice are legal where no wall lies on the way" {
+    var w = try Wall.init();
+    defer w.s.deinit();
+    const zealot = try w.s.put(1, .zealot, .{ .at = &.{at(2600, 1700)} });
+    const result = try chargeAcross(&w, zealot, &.{3});
+    try expect(result == .accepted);
+}
+
+test "Fire Wall: a Flying Unit burns too" {
+    var w = try Wall.init();
+    defer w.s.deinit();
+    const raven = try w.s.put(1, .raven, .{ .at = &.{at(2000, 1600)} });
+    try w.s.activation(.movement, 1);
+    const events = try move(&w.s, 1, raven, at(2000, 1200));
+    try expectEqual(0, w.standing());
+    try expectEqual(5, rolled(events, .armour));
+}
+
+test "Fire Wall: a Biological Unit it burns on a Charge is still offered Terran Charge" {
+    var w = try Wall.init();
+    defer w.s.deinit();
+    const marine = try w.s.put(1, .marine, .{ .at = &.{at(2000, 1700)} });
+    try w.s.deal(1, &.{.{ .card = .{ .tactical = .barracks_reactor } }});
+    const result = try chargeAcross(&w, marine, &.{});
+    try expect(result == .accepted);
+    try expectEqual(0, w.standing());
+    try expect(terran_support.windowOpen(&w.s));
+    try w.s.forceDice(&sixes);
+    const react: engine.Command = .{ .react = .{ .unit = marine, .ability = .terran_charge } };
+    try expectEqual(1, rolled(try accepted(&w.s, 1, react), .impact));
 }
