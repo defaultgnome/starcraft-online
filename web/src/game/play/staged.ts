@@ -68,6 +68,9 @@ interface StagedDeploy {
   facing?: number;
   /** The way, where it is not the player's own Entry Edge. */
   via?: DeployVia;
+  /** Where the player put every Model after the Leading Model by hand; absent: the engine does. */
+  followers?: Point[];
+  follower_facings?: number[];
 }
 
 export type Staged =

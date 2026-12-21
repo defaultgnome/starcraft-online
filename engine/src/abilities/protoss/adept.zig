@@ -39,6 +39,7 @@ pub const psionic_transfer_written: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = psionicTransferCheck,
+    .answer_path = .{ .at_token = .shade },
     .target_kind = .point,
     .resolve = psionicTransferResolve,
     .triggers = &.{.round_ending},

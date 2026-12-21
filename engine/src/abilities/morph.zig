@@ -25,7 +25,7 @@ const limits = geometry.limits;
 const barred_values: [2]u32 = @splat(std.math.maxInt(u32));
 
 /// The new Model cannot be set within this of any Enemy Unit, in 1/100 inch.
-const enemy_distance = 100;
+pub const enemy_distance = 100;
 
 pub const Morph = struct {
     unit: ids.UnitId,

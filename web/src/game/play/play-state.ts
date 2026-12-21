@@ -310,7 +310,7 @@ function pathControlsOf(
     autoCoherency: () => void activation.autoCoherency(),
     /** The Leading Model is down, so Auto coherency has something to do. */
     cohering: () => staged() !== null && activation.cohering(),
-    endGhost: () => endGhostOf(options.view(), staged()),
+    endGhost: () => endGhostOf(options.board, staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
       const unit = activation.pathUnit();
@@ -322,11 +322,18 @@ function pathControlsOf(
   };
 }
 
+/** A Leading Model is down under an armed Action: the X petal shows, and Esc is X. */
+function cancellableOf(board: BoardModel, staged: Staged | null, activation: Activation): boolean {
+  const asked = activation.action() !== null || staged?.kind === "ability_input";
+  return endGhostOf(board, staged) !== null && asked;
+}
+
 /** Where a staged move ends, for the ring to go round, clear of where the others may go. */
-function endGhostOf(view: GameView, staged: Staged | null) {
-  const path = staged === null ? null : pathOfStaged(staged);
+function endGhostOf(board: BoardModel, staged: Staged | null) {
+  const path = staged === null ? null : pathOfStaged(board, staged);
   if (path === null) return null;
-  const models = byId(view.units, path.unit)?.models ?? [];
+  // A Unit coming in from Reserves has its Models on the board's stand-in.
+  const models = board.unitOf(path.unit)?.models ?? [];
   const base = models[path.leader]?.base;
   if (base === undefined) return null;
   const clear = models.length > 1 ? coherency_clear_world : 0;
@@ -334,10 +341,16 @@ function endGhostOf(view: GameView, staged: Staged | null) {
 }
 
 /** Who goes where: a staged path's own, or the one a staged ability moves. */
-function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point } | null {
-  if (isPathStaged(staged)) return staged;
-  if (staged.kind !== "use_ability" || staged.path === null) return null;
-  return { unit: staged.unit, leader: staged.path.leader, to: staged.path.to };
+function pathOfStaged(
+  board: BoardModel,
+  staged: Staged,
+): { unit: number; leader: number; to: Point } | null {
+  if (isPathStaged(staged) || staged.kind === "deploy") return staged;
+  if (staged.kind !== "use_ability" && staged.kind !== "ability_input") return null;
+  if (staged.path === null) return null;
+  // The Unit the stage holds is the one that moves or arrives: the board's draft names it.
+  const unit = board.draft()?.unit ?? (staged.kind === "use_ability" ? staged.unit : null);
+  return unit === null ? null : { unit, leader: staged.path.leader, to: staged.path.to };
 }
 
 /** What is drawn beside the ghost of a staged path: its words, red when it is refused. */
@@ -391,6 +404,7 @@ interface Firing {
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
   const { decision, yours, staged, activation, board, restage, confirmable } = parts;
+  const cancellable = () => cancellableOf(board, staged(), activation);
   const optionKind = () => {
     const top = decision();
     return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
@@ -454,12 +468,15 @@ function createFiring(parts: Firing) {
     /** Armed and sendable: a second click sends. */
     ready: (target: FireTarget) => armed(target) && confirmable(),
     fire,
+    cancellable,
+    cancelStaged: () => yours() && !parts.pending() && restage(decision()),
     /** Esc: unstage, else disarm the Action, else deselect the Unit. */
     back() {
       if (parts.pending()) return;
       const top = decision();
       const picked = staged();
       if (yours() && picked !== null && !isDefault(picked, parts.opening(top))) {
+        if (cancellable()) return restage(top);
         const action = activation.action();
         // The same Action again, with a fresh pick.
         if (action !== null && action !== "hold" && picked.kind !== "pass") {
@@ -630,7 +647,10 @@ function createRestaging(options: PlayOptions, parts: Restaging) {
     const own = top !== null && isYours(top, options.seat());
     setStaged(own ? openingStaged(options, top) : null);
     if (own && "ability_input" in top) {
-      activation.openAbility(inputOpening(top.ability_input, options.view()));
+      const opening = inputOpening(top.ability_input);
+      // The Unit answering is ringed, so the ring can show.
+      if (opening.unit !== null) options.board.select(opening.unit);
+      activation.openAbility(opening);
     }
     if (own && "charge_move" in top) {
       const move = top.charge_move;
@@ -793,8 +813,6 @@ function previewOf(
   const failure = activation.failure();
   const lines = failure === null ? [] : [failure];
   if (staged !== null && "path" in staged && staged.path !== null) {
-    const refusal = activation.abilityRefusal();
-    if (refusal !== null) return { lines: [...lines, refusal], ready: false, lost: [], bad: true };
     const verdict = abilityPreview(board, staged.path, sendable);
     return { ...verdict, lines: [...lines, ...verdict.lines] };
   }
@@ -828,9 +846,16 @@ function closeRanksPreview(
   return { ...found, ready: found.ready && sendable && attack !== null };
 }
 
+/** An engine refusal of the preview: a Unit that would not fit on a full board reads so. */
+function refusedWords(message: string, code?: "board_full"): Preview {
+  const lines = [code === "board_full" ? "The board is full." : message];
+  return { lines, ready: false, lost: [], bad: true };
+}
+
 /** The verdict on an ability's path, by the ability's own rule (the board asked the engine). */
 function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean): Preview {
   const answer = board.preview();
+  if (answer.kind === "failed") return refusedWords(answer.message, answer.code);
   if (answer.kind !== "ok") return { lines: [], ready: sendable, lost: [] };
   const { move, check, lost, hand_problem, placed, manual } = answer.value;
   const same = move.leader === path.leader && move.to.x === path.to.x && move.to.y === path.to.y;
@@ -849,9 +874,6 @@ function abilityPreview(board: BoardModel, path: LeaderPath, sendable: boolean):
   if (problem === null) return { lines: [], ready: sendable, lost, mover: move.unit };
   // A Unit in Reserves has nothing on the board to preview; its use sets it.
   if (problem === "in_reserves") return { lines: [], ready: sendable, lost: [] };
-  if (problem === "not_previewed") {
-    return { lines: [problem_words[problem]], ready: sendable, lost: [] };
-  }
   const words = ability_problem_words[problem] ?? problem_words[problem];
   return { lines: [words], ready: false, lost: [] };
 }

@@ -49,7 +49,7 @@ pub fn deploy(
     if (deployProblem(exec, unit, path)) |rejection| return rejection;
     if (path.via != .entry_edge) return arrival.arrive(exec, unit, path);
     const found = exec.view().findUnit(unit).?;
-    const refused = try deployMove(exec, unit, path, entryOf(exec, found, path.from));
+    const refused = try deployMove(exec, unit, path, entryOf(exec.view(), found, path.from));
     if (refused) |rejection| return rejection;
     try arrival.entered(exec, unit, path.via);
     return null;
@@ -246,6 +246,17 @@ pub fn leaderPath(
     rule: movement_rules.EndRule,
     budget: u32,
 ) Exec.Error!Route {
+    return leaderPathIn(exec.arena, staged, command, rule, budget);
+}
+
+/// `leaderPath` without an Exec, for a query.
+pub fn leaderPathIn(
+    arena: std.mem.Allocator,
+    staged: *const followers.Staged,
+    command: Command.UnitPath,
+    rule: movement_rules.EndRule,
+    budget: u32,
+) std.mem.Allocator.Error!Route {
     const obstacles = &staged.obstacles;
     const start = staged.start();
     // R-040: only the end must stand clear of walls; the way there may cross low ones.
@@ -261,12 +272,12 @@ pub fn leaderPath(
             .ok => |length| if (length > budget) return .{ .rejected = .path_too_long },
         }
         const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
-        return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
+        return .{ .path = try std.mem.concat(arena, Point, parts) };
     }
     // R-080: with no waypoints, the shortest path from `start` is used (a Deploy's start is the
     // point the command names, touching the Entry Edge).
     const found = geometry.paths.shortestPath(
-        exec.arena,
+        arena,
         obstacles,
         start,
         command.to,
@@ -365,8 +376,7 @@ pub fn enemyZones(
 }
 
 /// The own Entry Edge a Base centred on `from` touches from outside (R-033).
-fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry {
-    const view = exec.view();
+pub fn entryOf(view: *const GameView, unit: *const Unit, from: ?Point) ?followers.Entry {
     const point = from orelse return null;
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[unit.owner].colour orelse return null;

@@ -74,6 +74,7 @@ function TableRows(props: { all: Table[]; shown: Table[] }) {
   const join = useJoinTable();
   const navigate = useNavigate();
   const mine = () => tableOf(props.all, session.user()?.id ?? null);
+  const guest = () => session.user()?.guest ?? false;
   const enter = async (table: Table) => {
     if (mine()?.id !== table.id) {
       const joined = await join
@@ -99,6 +100,7 @@ function TableRows(props: { all: Table[]; shown: Table[] }) {
             table={table}
             mine={mine()?.id === table.id}
             blocked={join.isPending || (mine() !== null && mine()?.id !== table.id)}
+            noGuests={guest() && table.settings.ranked}
             onEnter={() => enter(table)}
           />
         )}
@@ -107,7 +109,14 @@ function TableRows(props: { all: Table[]; shown: Table[] }) {
   );
 }
 
-function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: () => void }) {
+function Row(props: {
+  table: Table;
+  mine: boolean;
+  blocked: boolean;
+  /** A guest cannot sit at a ranked table. */
+  noGuests: boolean;
+  onEnter: () => void;
+}) {
   const seated = () => props.table.seats.filter(Boolean).length;
   const full = () => seated() === 2;
   const status = () => (full() ? "Full" : "Looking for 1 more");
@@ -122,6 +131,9 @@ function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: ()
         <span class={["text-[13px]", props.table.settings.ranked ? "text-chi" : "tl"]}>
           {mode()}
         </span>
+        <Show when={props.noGuests}>
+          <span class="tl text-[13px]">Ranked tables need an account.</span>
+        </Show>
         <span class={["text-[13px] md:hidden", full() ? "td" : "st-ok"]}>
           {status()} · {seated()}/2
         </span>
@@ -131,7 +143,7 @@ function Row(props: { table: Table; mine: boolean; blocked: boolean; onEnter: ()
       <Button
         size="small"
         class="w-[84px] self-center"
-        disabled={!props.mine && (full() || props.blocked)}
+        disabled={!props.mine && (full() || props.blocked || props.noGuests)}
         onClick={props.onEnter}
       >
         {props.mine ? "Open" : "Join"}

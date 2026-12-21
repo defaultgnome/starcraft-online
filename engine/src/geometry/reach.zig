@@ -109,6 +109,39 @@ pub fn reachPath(
     return null;
 }
 
+/// Where on the line a Deploy's way to `end` starts, the shortest one: the point of the line a
+/// Deploying Base touches the edge at. Null when there is no way within the budget. Only for a
+/// Reach from a line.
+pub fn reachStart(reach: *const Reach, end: Point) ?Point {
+    const graph = &reach.graph;
+    assert(graph.source == .line);
+    const origin = graph.source.origin(end);
+    if (int_math.lengthFloor(origin, end) > graph.budget) return null;
+    if (traverse.legClear(&graph.obstacles, origin, end)) return origin;
+    for (candidatesTo(reach, end)) |candidate| {
+        if (!traverse.legClear(&graph.obstacles, graph.nodes[candidate.node], end)) continue;
+        return rootOf(reach, candidate.node);
+    }
+    return null;
+}
+
+/// The point of the line the way to `node` leaves from.
+fn rootOf(reach: *const Reach, from: u32) Point {
+    const graph = &reach.graph;
+    var index = from;
+    // A way visits no node twice.
+    for (0..graph.nodes.len) |_| {
+        const node = graph.nodes[index];
+        const origin = graph.source.origin(node);
+        const direct = int_math.lengthFloor(origin, node);
+        const leaves = graph.distances[index] == direct and
+            traverse.legClear(&graph.obstacles, origin, node);
+        if (leaves) return origin;
+        index = graph.previous[index];
+    }
+    unreachable;
+}
+
 const Candidate = struct {
     /// The length of the way through the node.
     length: u32,

@@ -1,5 +1,4 @@
 // An ability being picked: which one, then what it is aimed at, by chips and taps on the board.
-import { rejectionMessage } from "../room-status";
 import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
@@ -15,16 +14,13 @@ import type {
   GameView,
   Point,
   PointAim,
-  Reach,
   TargetKind,
   TokenKind,
   Unit,
 } from "../../gen/engine";
-import { judgedEnd } from "../board/board-queries";
 import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { modelAt, tap_slop_world } from "../board/hit";
 import { nearestEdge } from "./ability-aim";
-import { deployArea } from "./entry-pick";
 import {
   type Aim,
   aimed,
@@ -32,24 +28,13 @@ import {
   draftOf,
   type Edit,
   edit,
-  moveOf,
-  moverOf,
   type Opening,
   stagedOf,
   token_abilities,
 } from "./ability-draft";
 import { ownDeployed, ownerName, resourceAt, resourceNameOf, textOf } from "./ability-info";
 import { abilityMenu, costs } from "./ability-menu";
-import {
-  cohered,
-  downMove,
-  followerAim,
-  putFollower,
-  standsStill,
-  tapDown,
-  withFollowers,
-} from "./ability-place";
-import { baseOfProfile } from "./reserve-base";
+import { createAbilityPath } from "./ability-path";
 import { createHeld, type Menu } from "./menu";
 import { nearestOpen } from "./path-place";
 import { onMap } from "./path-shape";
@@ -62,15 +47,6 @@ const template_abilities: ReadonlySet<AbilityId> = new Set([
   "psionic_gale",
   "plague",
 ]);
-
-/** The abilities answered at a token they set earlier: its kind. */
-const emerge_tokens: Readonly<Partial<Record<AbilityId, TokenKind>>> = {
-  deep_tunnel: "ravager_burrow",
-  psionic_transfer: "shade",
-};
-
-/** The abilities whose path is where a new Unit is summoned, not where the acting Unit goes. */
-const summon_abilities: ReadonlySet<AbilityId> = new Set(["holo_decoy"]);
 
 export interface AbilityPickOptions {
   view: () => GameView;
@@ -89,74 +65,6 @@ interface Listed {
 }
 
 type Held = { listed: Listed } | { draft: Draft };
-
-/** Where the Leading Model may go by the ability's path, for the board to shade. */
-function reachOf(options: AbilityPickOptions, draft: Draft): Reach | null {
-  const { aim, mode, ability, listed, path } = draft;
-  if (aim !== "path" || mode === "input" || !listed?.shaded) return null;
-  const view = options.view();
-  const mover = moverOf(view, draft);
-  if (mover === null || !byId(view.units, mover)?.models.length) return null;
-  const leader = path?.leader ?? 0;
-  const facing = path?.facing ?? null;
-  return { unit: mover, leader, distance: null, facing, ability, close_ranks: false };
-}
-
-/** The Unit in Reserves an input Deploys at its Faction Indicator, once it is named. */
-function arrivingAt(view: GameView, draft: Draft) {
-  const unit = draft.indicator == null ? null : moverOf(view, draft);
-  return unit === null || draft.indicator == null ? null : { unit, token: draft.indicator };
-}
-
-type ArrivalCheck = ReturnType<Engine["checkDeploy"]>;
-const arrival_checks = new WeakMap<AbilityPickOptions, { asked: unknown[]; found: ArrivalCheck }>();
-
-/**
- * The engine's check of the Unit arriving at its Faction Indicator, going to `to`; null where none
- * arrives. The last answer is kept: a pointer move asks for the same spot several times.
- */
-function arrivalCheck(options: AbilityPickOptions, draft: Draft, to: Point) {
-  const view = options.view();
-  const arriving = arrivingAt(view, draft);
-  const engine = options.engine();
-  if (arriving === null || engine === null) return null;
-  const facing = draft.path?.facing ?? null;
-  const asked = [engine, view, arriving.unit, arriving.token, to.x, to.y, facing];
-  let last = arrival_checks.get(options);
-  if (last === undefined || !asked.every((part, index) => part === last?.asked[index])) {
-    const via = { faction_indicator: { token: arriving.token } };
-    last = { asked, found: engine.checkDeploy(view, arriving.unit, to, via, facing) };
-    arrival_checks.set(options, last);
-  }
-  return "ok" in last.found ? last.found.ok : null;
-}
-
-/** Where the Unit arriving at its Faction Indicator may be set, for the board to shade. */
-function arrivalArea(options: AbilityPickOptions, draft: Draft): DeployPick | null {
-  // The area does not depend on the spot: any one tells it.
-  const check = arrivalCheck(options, draft, draft.path?.to ?? { x: 0, y: 0 });
-  // No Entry Edge at an indicator, and `arrivalGhosts` draws the ghost.
-  return check && { ...deployArea(check), edges: [], ghost: null };
-}
-
-/** Why the Unit arriving at its Faction Indicator cannot be set where the path ends. */
-function arrivalRefusal(options: AbilityPickOptions, draft: Draft): string | null {
-  if (draft.path === null || !arrivalCheck(options, draft, draft.path.to)?.in_zone) return null;
-  return rejectionMessage({ engine: "in_zone_of_influence" });
-}
-
-/** An illegal end of the path snaps to the nearest legal one, as a move's does (#79). */
-function snapped(options: AbilityPickOptions, draft: Draft, held: boolean): Draft {
-  if (draft.path !== null && arrivingAt(options.view(), draft) !== null) {
-    const check = arrivalCheck(options, draft, draft.path.to);
-    return check === null ? draft : { ...draft, path: { ...draft.path, to: check.to } };
-  }
-  const move = moveOf(options.view(), draft);
-  // A Leading Model only named stays on its own spot: snapped off it, it would count as down.
-  if (move === null || draft.path === null || standsStill(options.view(), move)) return draft;
-  const { to } = judgedEnd(options.engine(), options.view(), move, held);
-  return { ...draft, path: { ...draft.path, to } };
-}
 
 /** What the board shades while the draft's next point is picked. */
 function pointAimOf(options: AbilityPickOptions, draft: Draft): PointAim | null {
@@ -197,7 +105,7 @@ function edgePick(options: AbilityPickOptions, draft: Draft): DeployPick | null 
   const free = edgesOf(options);
   const chosen = free.filter(({ edge }) => JSON.stringify({ edge }) === JSON.stringify(named));
   const shown = chosen.length > 0 ? chosen : free;
-  return { edges: shown.map(({ line }) => line), reach: null, zones: [], ghost: null };
+  return { edges: shown.map(({ line }) => line) };
 }
 
 /**
@@ -220,31 +128,29 @@ function createEditing(
     held,
     draft,
     showEdges,
+    path,
   }: {
     held: ReturnType<typeof createHeld<Held>>;
     draft: () => Draft | null;
     showEdges: (pick: DeployPick | null) => void;
+    path: ReturnType<typeof createAbilityPath>;
   },
 ) {
-  const put = (asked: Draft, dragging = false) => {
-    const next = snapped(options, asked, dragging);
+  const put = (asked: Draft) => {
+    // A path opened anew starts with no end: the stage, not the draft, holds where it went.
+    const next = path.sync(asked) ? { ...asked, path: null } : asked;
     held.set({ draft: next });
-    options.board.setDraft(moveOf(options.view(), next));
-    options.board.setGhosts([...ghostsOf(options, next), ...arrivalGhosts(options, next)]);
-    options.board.setPointAim(pointAimOf(options, next));
-    const down = downMove(options, next);
-    options.board.setReach(down === null ? reachOf(options, next) : null);
-    options.board.setPlaced(next.placed);
-    options.board.setFollowerAim(down && followerAim(options.view(), down, next.placed));
-    showEdges(edgePick(options, next) ?? arrivalArea(options, next));
+    options.board.setGhosts(ghostsOf(options, next));
+    options.board.setPointAim(pointAimOf(options, next), tokenBaseOf(options, next.ability));
+    showEdges(edgePick(options, next));
     options.stage(stagedOf(next));
   };
-  const change = (part: Edit, dragging = false) => {
+  const change = (part: Edit) => {
     const now = draft();
     if (now === null) return;
     // A point a token ability sets starts as it lies already, or square.
     const faced = "target" in part ? { ...part, facing: startFacing(options, now) } : part;
-    put(edit(now, faced), dragging);
+    put(edit(now, faced));
     if (!("pay" in part || "discount" in part)) return;
     const next = draft();
     // Taken out again: nothing was added.
@@ -267,31 +173,29 @@ export function createAbilityPick(options: AbilityPickOptions) {
     return now !== null && "draft" in now ? now.draft : null;
   };
   const showEdges = createEdgeOverlay(options.board);
-  const { put, change } = createEditing(options, { held, draft, showEdges });
+  // The path's end is edited into the draft as the stage stages it.
+  const path = createAbilityPath(options, (end) => editing.change({ path: end }));
+  const editing = createEditing(options, { held, draft, showEdges, path });
+  const { put, change } = editing;
   const open = (opening: Opening) => put(draftOf(opening));
-  const board = boardPicks(options, draft, change);
+  const board = boardPicks(options, draft, change, path);
 
   return {
     ...board,
     ...payments(options, { draft, shownDraft, change }),
-    ...followers(options, draft, change),
+    committed: path.committed,
+    autoCoherency: path.autoCoherency,
+    withFollowers: path.withFollowers,
     open,
-    refusal() {
-      const now = shownDraft();
-      return now === null ? null : arrivalRefusal(options, now);
-    },
     list: (unit: number, found: AbilityOption[]) => held.set({ listed: { unit, found } }),
     drop() {
       held.set(null);
-      options.board.setDraft(null);
+      path.drop();
       options.board.setGhosts([]);
       options.board.setPointAim(null);
-      options.board.setReach(null);
-      options.board.setPlaced([]);
-      options.board.setFollowerAim(null);
       showEdges(null);
     },
-    ...turns(options, draft, change),
+    ...turns(options, draft, path, change),
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -434,28 +338,6 @@ function payments(
   };
 }
 
-/** The Followers of the path aimed, once its Leading Model is down. */
-function followers(
-  options: AbilityPickOptions,
-  draft: () => Draft | null,
-  change: (part: Edit) => void,
-) {
-  return {
-    committed: () => downMove(options, draft()) !== null,
-    autoCoherency(): boolean {
-      const now = draft();
-      const down = downMove(options, now);
-      const found = now && down && cohered(options, down, now.placed);
-      if (!found) return false;
-      // With a Model left no spot the hand placements cannot be sent: they are dropped, and the
-      // engine places the Unit, with its removal warning.
-      change({ placed: found.all ? found.placed : [] });
-      return found.all;
-    },
-    withFollowers: (staged: Staged) => withFollowers(options, draft(), staged),
-  };
-}
-
 /**
  * What the turn controls turn: the Unit's path end, or the last token point (R-192, R-195).
  * `turn` is false where nothing turnable is aimed.
@@ -463,37 +345,25 @@ function followers(
 function turns(
   options: AbilityPickOptions,
   draft: () => Draft | null,
+  path: ReturnType<typeof createAbilityPath>,
   change: (part: Edit) => void,
 ) {
   return {
-    turnable: () => turning(options, draft()) !== null,
+    turnable: () => {
+      const now = draft();
+      return now?.aim === "path" ? path.turnable() : turning(options, now) !== null;
+    },
     turn(step: number): boolean {
       const now = draft();
+      if (now?.aim === "path") return path.turn(step);
       const found = turning(options, now);
       if (now === null || found === null) return false;
-      if (found.kind === "path" && now.path !== null) {
-        change({ path: { ...now.path, facing: turned(found.facing, step) } });
-        return true;
-      }
       const facings = [...now.facings];
-      if (found.kind === "token") facings[found.index] = turned(found.facing, step);
+      facings[found.index] = turned(found.facing, step);
       change({ facings });
       return true;
     },
   };
-}
-
-type Turning = { kind: "path"; facing: number } | { kind: "token"; facing: number; index: number };
-
-/** The Unit an ability moves, and its Leading Model's Base and facing (none in Reserves). */
-function leaderOf(options: AbilityPickOptions, draft: Draft) {
-  const view = options.view();
-  const id = moverOf(view, draft);
-  const unit = view.units.find((other) => other.id === id);
-  const model = unit?.models[draft.path?.leader ?? 0];
-  if (model !== undefined) return { base: model.base, facing: model.facing };
-  const profile = options.content().units.find((other) => other.id === unit?.profile);
-  return profile === undefined ? null : { base: baseOfProfile(profile), facing: 0 };
 }
 
 /**
@@ -527,19 +397,14 @@ const tokenBaseOf = (options: AbilityPickOptions, ability: AbilityId): Base | nu
   return found.ok;
 };
 
-/** What the turn controls turn now, if it is not round. */
-function turning(options: AbilityPickOptions, draft: Draft | null): Turning | null {
+/** The last token point and its way, if the token it sets is not round. */
+function turning(options: AbilityPickOptions, draft: Draft | null) {
   if (draft === null) return null;
-  if (draft.aim === "path" && draft.path !== null) {
-    const leader = leaderOf(options, draft);
-    if (leader === null || !turnable(leader.base)) return null;
-    return { kind: "path", facing: draft.path.facing ?? leader.facing };
-  }
   const base = tokenBaseOf(options, draft.ability);
   if (base === null || !turnable(base)) return null;
   const index = draft.targets.map((target) => "point" in target).lastIndexOf(true);
   if (index < 0) return null;
-  return { kind: "token", index, facing: draft.facings[index] ?? 0 };
+  return { index, facing: draft.facings[index] ?? 0 };
 }
 
 /** Each point of a token ability, drawn as the token set there, turned. */
@@ -549,34 +414,6 @@ function ghostsOf(options: AbilityPickOptions, draft: Draft) {
   return draft.targets.flatMap((target, index) =>
     "point" in target ? [{ at: target.point, base, facing: draft.facings[index] ?? 0 }] : [],
   );
-}
-
-/**
- * Where a move the engine does not preview sets its Leading Model: a Ravager Morph's new Unit, or
- * a Unit coming out at its Deep Tunnel or Shade token (at the token until a spot is named).
- */
-// ponytail: the Leading Model only, and Confirm judges it; Followers and a refused spot need an
-// engine query.
-function arrivalGhosts(options: AbilityPickOptions, draft: Draft) {
-  const { ability, mode, unit, path } = draft;
-  if (ability === "ravager_morph") {
-    const ravager = byId(options.content().units, "ravager");
-    if (path === null || ravager === undefined) return [];
-    return [{ at: path.to, base: baseOfProfile(ravager), facing: path.facing ?? 0 }];
-  }
-  if (arrivingAt(options.view(), draft) !== null) {
-    const arriving = leaderOf(options, draft);
-    if (path === null || arriving === null) return [];
-    const bad = arrivalRefusal(options, draft) !== null;
-    return [{ at: path.to, base: arriving.base, facing: path.facing ?? 0, ...(bad && { bad }) }];
-  }
-  const kind = emerge_tokens[ability];
-  if (mode !== "input" || kind === undefined) return [];
-  const token = options.view().tokens.find((t) => t.kind === kind && t.from_unit === unit);
-  const leader = leaderOf(options, draft);
-  if (token === undefined || leader === null) return [];
-  const facing = path?.facing ?? leader.facing;
-  return [{ at: path?.to ?? token.circle.centre, base: leader.base, facing }];
 }
 
 const pointsOf = ({ targets }: Draft) =>
@@ -624,27 +461,14 @@ function spotted(options: AbilityPickOptions, draft: Draft, world: Point): Edit 
 function boardPicks(
   options: AbilityPickOptions,
   draft: () => Draft | null,
-  change: (part: Edit, dragging?: boolean) => void,
+  change: (part: Edit) => void,
+  path: ReturnType<typeof createAbilityPath>,
 ) {
-  // With the Leading Model down, a tap is for the Followers, whatever it lands on.
-  const placeNext = (now: Draft, world: Point) => {
-    const down = downMove(options, now);
-    if (down === null) return false;
-    change(tapDown(options, { move: down, placed: now.placed }, world));
-    return true;
-  };
-  // A Follower goes back to the engine; a Leading Model held in terrain snaps out, as on release.
-  const cancelDrag = (now: Draft, down: ReturnType<typeof downMove>, model: number) => {
-    if (down !== null && model !== down.leader) {
-      return change({ placed: now.placed.filter((other) => other.model !== model) });
-    }
-    if (now.path !== null) change({ path: now.path });
-  };
   return {
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      if (placeNext(now, world)) return true;
+      if (now.aim === "path" && path.tapEnd(world)) return true;
       const named = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
       // A tap on the acting Unit that names nothing is left to back out.
       const own = unit === now.unit && now.mode === "use";
@@ -657,10 +481,11 @@ function boardPicks(
     tapEnd(world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      if (placeNext(now, world)) return true;
-      const to = onMap(options.view(), world);
-      const path = now.aim === "path" ? { leader: now.path?.leader ?? 0, to } : null;
-      const part = path === null ? spotted(options, now, world) : { path };
+      if (now.aim === "path") {
+        path.tapEnd(world);
+        return true;
+      }
+      const part = spotted(options, now, world);
       if (part !== null) change(part);
       return true;
     },
@@ -679,23 +504,9 @@ function boardPicks(
       if (part !== null) change(part);
       return true;
     },
-    draggable(unit: Unit): boolean {
-      const now = draft();
-      return now?.aim === "path" && now.unit === unit.id;
-    },
-    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
-      const now = draft();
-      if (now?.aim !== "path" || now.unit !== unit) return;
-      const down = downMove(options, now);
-      if (phase === "cancel") return cancelDrag(now, down, leading_model);
-      const held = phase === "move";
-      // Any other Model dragged is a Follower being set.
-      if (down !== null && leading_model !== down.leader) {
-        const aim = { move: down, placed: now.placed, model: leading_model };
-        change({ placed: putFollower(options, aim, to, held) });
-        return;
-      }
-      change({ path: { leader: leading_model, to } }, held);
+    draggable: (unit: Unit) => draft()?.aim === "path" && path.draggable(unit.id),
+    drag(drag: LeadingModelDrag) {
+      if (draft()?.aim === "path") path.drag(drag);
     },
   };
 }
@@ -724,19 +535,6 @@ function taken(
 function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit | null {
   const hit = modelAt(view.units, world, tap_slop_world);
   const model = hit !== null && hit.unit === unit ? hit.model : 0;
-  if (draft.aim === "path") {
-    const to = onMap(view, world);
-    // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
-    if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
-    // A one-Model Unit has no Leading Model to name, and a summon's spots reach under its Base.
-    const alone = byId(view.units, unit)?.models.length === 1;
-    if (alone && summon_abilities.has(draft.ability)) return { path: { leader: 0, to } };
-    const { path } = draft;
-    const down = path !== null && !standsStill(view, { unit, leader: path.leader, to: path.to });
-    // Not down, it is only named: its end is where it stands.
-    const stood = byId(view.units, unit)?.models[model]?.position ?? to;
-    return { path: { leader: model, to: down ? path.to : stood } };
-  }
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
   return draft.aim === "unit" ? { target: { unit } } : null;
@@ -770,23 +568,12 @@ export function usableOf(options: AbilityPickOptions, unit: number): AbilityOpti
 const aimOf = (kind: TargetKind | null): Aim | null =>
   kind === "marker" || kind === "token" ? null : kind;
 
-/**
- * The engine sets the Leading Model on the token and nowhere else: a Psionic Transfer always, a
- * Deep Tunnel while the Followers are left to it (`setAtTokenAs`, `setNearToken`).
- */
-function heldAtToken(view: GameView, ability: AbilityId, unit: number | null): boolean {
-  if (ability === "psionic_transfer") return true;
-  const models = view.units.find((other) => other.id === unit)?.models.length ?? 0;
-  return ability === "deep_tunnel" && models > 1;
-}
-
 /** An input names where Models are set, or a Unit in Reserves and where it arrives. */
-export function inputOpening(asked: DecisionAbilityInput, view: GameView): Opening {
+export function inputOpening(asked: DecisionAbilityInput): Opening {
   const { owner, ability, indicator } = asked;
   const unit = "unit" in owner ? owner.unit : null;
-  const opening = { mode: "input" as const, unit, owner, ability };
-  if (indicator != null) return { ...opening, target_kind: "unit", takes_path: true, indicator };
-  return { ...opening, takes_path: !heldAtToken(view, ability, unit) };
+  const opening = { mode: "input" as const, unit, owner, ability, takes_path: true };
+  return indicator != null ? { ...opening, target_kind: "unit", indicator } : opening;
 }
 
 /** Decline, and the Reactions that may answer; choosing one aims it. */

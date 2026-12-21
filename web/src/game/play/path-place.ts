@@ -1,19 +1,19 @@
 // The Models after the Leading Model, once it is down (#79): a tap places or selects one, and
 // Auto coherency places the rest.
-import { byId } from "../../data/ids";
-import type { GameView, Point, Shading } from "../../gen/engine";
+import type { Point, Shading } from "../../gen/engine";
 import { toast } from "../../ui/toast";
 import { baseReach } from "../board/base-shape";
 import type { FollowerAim } from "../board/board-queries";
+import type { LeadingModelDrag } from "../board/board-state";
 import { tap_slop_world } from "../board/hit";
 import { moveOf } from "./path-answer";
 import { offsetBy, onMap } from "./path-shape";
 import type { PathPick, PathStage } from "./path-stage";
 
 /** The Follower the next tap places: the selected one, else the first not placed, else again. */
-function nextFollower(view: GameView, pick: PathPick): number | null {
+function nextFollower({ board }: Pick<PathStage["options"], "board">, pick: PathPick) {
   if (pick.selected !== null) return pick.selected;
-  const count = byId(view.units, pick.unit)?.models.length ?? 0;
+  const count = board.unitOf(pick.unit)?.models.length ?? 0;
   for (let model = 0; model < count; model++) {
     if (model !== pick.leader && !pick.hands.some((hand) => hand.model === model)) return model;
   }
@@ -23,33 +23,34 @@ function nextFollower(view: GameView, pick: PathPick): number | null {
 
 /** Where the next Follower may go, for the board to shade; null for a lone Model. */
 export function followerAim(
-  view: GameView,
+  options: Pick<PathStage["options"], "board">,
   pick: PathPick,
-  model = nextFollower(view, pick),
+  model = nextFollower(options, pick),
 ): FollowerAim | null {
   if (model === null || pick.end === null) return null;
   // Only what was put down is in the way: a Model still standing is yet to move.
   const placed = pick.placed.filter(
     (p) => p.model !== model && pick.hands.some((hand) => hand.model === p.model),
   );
-  return { move: moveOf(pick, pick.end), placed, model };
+  const deploy = pick.deploy === null ? {} : { deploy: pick.deploy };
+  return { move: moveOf(pick, pick.end), ...deploy, placed, model };
 }
 
 /** `at`, moved to the nearest spot the Follower may stand on, if the engine knows of one. */
 export function openSpot(
   { view, engine }: Pick<PathStage["options"], "view" | "engine">,
-  { move, placed, model }: FollowerAim,
+  { move, placed, model, deploy }: FollowerAim,
   at: Point,
 ): Point {
   const asked = onMap(view(), at);
-  const found = engine()?.followerReach(view(), move, placed, model);
+  const found = engine()?.followerReach(view(), move, placed, model, deploy);
   if (!found || "failure" in found) return asked;
   return nearestOpen(found.ok, asked) ?? asked;
 }
 
 export function snapFollower(stage: PathStage, model: number, at: Point): Point {
   const pick = stage.current();
-  const aim = pick === null ? null : followerAim(stage.options.view(), pick, model);
+  const aim = pick === null ? null : followerAim(stage.options, pick, model);
   return aim === null ? onMap(stage.options.view(), at) : openSpot(stage.options, aim, at);
 }
 
@@ -66,6 +67,29 @@ export function putDown(stage: PathStage, model: number, at: Point): void {
   stage.stageEnd(pick.end);
 }
 
+/**
+ * A Follower dragged, with the Leading Model down. Under the drag it stays where it is held, red
+ * where illegal; it snaps on release (#89); a cancelled drag drops its hand placement.
+ */
+export function dragFollower(
+  stage: PathStage,
+  phase: LeadingModelDrag["phase"],
+  model: number,
+  at: Point,
+): void {
+  const pick = stage.current();
+  if (pick === null || pick.end === null) return;
+  if (phase === "move") {
+    putDown(stage, model, onMap(stage.options.view(), at));
+  } else if (phase === "end") {
+    putDown(stage, model, snapFollower(stage, model, at));
+  } else {
+    pick.hands = pick.hands.filter((hand) => hand.model !== model);
+    pick.focus = null;
+    stage.stageEnd(pick.end);
+  }
+}
+
 /** A tap with the Leading Model down: on a Model it selects it, elsewhere it places one. */
 export function tapPlace(stage: PathStage, world: Point): boolean {
   const pick = stage.current();
@@ -78,7 +102,7 @@ export function tapPlace(stage: PathStage, world: Point): boolean {
     stage.reach();
     return true;
   }
-  const model = nextFollower(stage.options.view(), pick);
+  const model = nextFollower(stage.options, pick);
   if (model !== null) putDown(stage, model, snapFollower(stage, model, world));
   return true;
 }
@@ -92,7 +116,8 @@ export function autoCoherency(stage: PathStage): boolean {
   const pick = stage.current();
   if (pick === null || !pick.committed || pick.end === null) return false;
   const end = pick.end;
-  const found = engine()?.autoCoherency(view(), moveOf(pick, end), pick.placed);
+  const deploy = pick.deploy ?? undefined;
+  const found = engine()?.autoCoherency(view(), moveOf(pick, end), pick.placed, deploy);
   if (found === undefined) return false;
   if ("failure" in found) {
     toast(found.failure, "error");
@@ -113,7 +138,7 @@ export function autoCoherency(stage: PathStage): boolean {
 
 /** The Model of the pick whose ghost is nearest `world`, within a tap's slop of its Base. */
 function ghostAt(stage: PathStage, pick: PathPick, world: Point): number | null {
-  const models = byId(stage.options.view().units, pick.unit)?.models ?? [];
+  const models = stage.options.board.unitOf(pick.unit)?.models ?? [];
   let best: number | null = null;
   let nearest = Number.POSITIVE_INFINITY;
   for (const [index, { base }] of models.entries()) {

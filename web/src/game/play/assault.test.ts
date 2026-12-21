@@ -146,6 +146,9 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setReadout: vi.fn(),
       setPlaced: vi.fn(),
       setFollowerAim: vi.fn(),
+      setArriving: vi.fn(),
+      setDeployReach: vi.fn(),
+      unitOf: (id: number) => view().units.find((unit) => unit.id === id),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {
         const move = draft();
@@ -459,17 +462,20 @@ describe("a Charge", () => {
     tap(9);
     expect(board.selected()).toBe(1);
     tap(null, 1400, 500);
-    expect(board.setDraft).toHaveBeenLastCalledWith({
-      kind: "charge",
-      unit: 1,
-      leader: 1,
-      to: { x: 1400, y: 500 },
-      waypoints: null,
-      distance: 3600,
-      charge_targets: [8],
-      ability: null,
-      facing: null,
-    });
+    expect(board.setDraft).toHaveBeenLastCalledWith(
+      {
+        kind: "charge",
+        unit: 1,
+        leader: 1,
+        to: { x: 1400, y: 500 },
+        waypoints: null,
+        distance: 3600,
+        charge_targets: [8],
+        ability: null,
+        facing: null,
+      },
+      null,
+    );
     expect(play.preview().lines).toEqual(['Charge 5.40"']);
     expect(play.confirmable()).toBe(true);
     dispose();
@@ -482,6 +488,7 @@ describe("a Charge", () => {
     tap(null, 900, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "charge", charge_targets: [] }),
+      null,
     );
     expect(play.preview().lines).toEqual([
       'Charge 5.40"',
@@ -499,6 +506,7 @@ describe("a Charge", () => {
     tap(null, 1400, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({ leader: 1, charge_targets: [8] }),
+      null,
     );
     dispose();
   });
@@ -512,6 +520,7 @@ describe("a Charge", () => {
     tap(null, 1400, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({ leader: 1, charge_targets: [8] }),
+      null,
     );
     dispose();
   });
@@ -523,6 +532,7 @@ describe("a Charge", () => {
     tap(null, 900, 500);
     expect(board.setDraft).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "charge", charge_targets: [8, 99] }),
+      null,
     );
     dispose();
   });

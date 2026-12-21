@@ -231,6 +231,7 @@ export type Petal =
   | { kind: "ability"; source: AbilitySource }
   | { kind: "pass" }
   | { kind: "coherency" }
+  | { kind: "cancel" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
 
@@ -268,6 +269,8 @@ export function petalsOf(from: {
   armed: Petal | null;
   /** Auto coherency can run now. */
   coherency: boolean;
+  /** A Leading Model is down: X drops the whole staged move. */
+  cancel?: boolean;
   /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
   placing?: boolean;
 }): Petal[] {
@@ -276,7 +279,6 @@ export function petalsOf(from: {
   const petals: Petal[] = [];
   if (from.armed !== null) {
     petals.push(from.armed);
-    if (from.coherency) petals.push({ kind: "coherency" });
   } else if (from.acting) {
     for (const action of from.actions) {
       if (action === "ability") {
@@ -285,6 +287,9 @@ export function petalsOf(from: {
     }
     if (from.ending) petals.push({ kind: "pass" });
   }
+  // With no Action armed too: an answer that sets Models has its own staged move.
+  if (from.coherency) petals.push({ kind: "coherency" });
+  if (from.cancel) petals.push({ kind: "cancel" });
   if (from.info) petals.push({ kind: "info" });
   return petals;
 }

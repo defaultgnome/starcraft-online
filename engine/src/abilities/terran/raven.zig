@@ -26,6 +26,7 @@ const Permit = abilities.Permit;
 const missile_distance = 1200;
 const turret_distance = 600;
 const engagement_distance = 100;
+const turret_rule: Ctx.SetRule = .{ .enemy_distance_more_than = engagement_distance };
 const seeker_strike_distance = 800;
 const internal_tech_distance = 800;
 
@@ -50,8 +51,7 @@ pub const deploy_auto_turret: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Auto-Turret is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .auto_turret, .rule = turret_rule } },
     .check = turretCheck,
     .resolve = turretResolve,
 };
@@ -85,7 +85,7 @@ fn turretCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 
 fn turretResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     const raven = use.acting_unit.?;
-    try ctx.setUnit(.auto_turret, use.path.?, .{ .enemy_distance_more_than = engagement_distance });
+    try ctx.setUnit(.auto_turret, use.path.?, turret_rule);
     const has_shells = std.mem.findScalar(
         data.UpgradeId,
         ctx.reader.unit(raven).upgrades,
