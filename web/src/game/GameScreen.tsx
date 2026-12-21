@@ -76,6 +76,13 @@ function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefi
     .find((each) => each.id === unit);
 }
 
+function foldedPanels() {
+  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
+  const fold = (seat: Seat, collapsed: boolean) =>
+    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
+  return [folded, fold] as const;
+}
+
 /**
  * Which tab each side shows. Owing a cost shows the viewer's own cards, once
  * per prompt, so a player who then looks at Units is left there.
@@ -86,16 +93,16 @@ function sideTabs(props: GameScreenProps) {
     setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
   const payingSeat = (seat: Seat) => (props.you === seat ? (props.paying ?? null) : null);
   createEffect(
-    () => props.paying != null && (props.you === 0 || props.you === 1),
-    (owing) => {
-      if (!owing || (props.you !== 0 && props.you !== 1)) return;
-      swap(props.you, "cards");
+    () => (props.paying != null && (props.you === 0 || props.you === 1) ? props.you : null),
+    (seat) => {
+      if (seat !== null) swap(seat, "cards");
     },
   );
   // Only the viewer's own cards can be used.
-  const cardsSeat = (seat: Seat) =>
-    props.you === seat ? { usableCards: props.usableCards, onCard: props.onCard } : {};
-  return { tabs, swap, payingSeat, cardsSeat };
+  const usableSeat = (seat: Seat) => (props.you === seat ? props.usableCards : undefined);
+  const cardSeat = (seat: Seat) => (props.you === seat ? props.onCard : undefined);
+  const [folded, fold] = foldedPanels();
+  return { tabs, swap, payingSeat, usableSeat, cardSeat, folded, fold };
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -106,11 +113,8 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const { tabs, swap, payingSeat, cardsSeat } = sideTabs(props);
+  const { tabs, swap, payingSeat, usableSeat, cardSeat, folded, fold } = sideTabs(props);
   const [sheet, setSheet] = createSignal<Seat | null>(null);
-  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
-  const fold = (seat: Seat, collapsed: boolean) =>
-    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 
   const order = () => seatsLeftToRight(props.you);
   const panel = (at: "left" | "right") => {
@@ -124,7 +128,8 @@ export function GameScreen(props: GameScreenProps) {
         side={sides()[seat()]}
         tab={tabs()[seat()]}
         paying={payingSeat(seat())}
-        {...cardsSeat(seat())}
+        usableCards={usableSeat(seat())}
+        onCard={cardSeat(seat())}
         onTab={(tab) => swap(seat(), tab)}
         collapsed={folded()[seat()]}
         onCollapse={(collapsed) => fold(seat(), collapsed)}
@@ -180,7 +185,8 @@ export function GameScreen(props: GameScreenProps) {
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
           paying={payingSeat(sheet() ?? 0)}
-          {...cardsSeat(sheet() ?? 0)}
+          usableCards={usableSeat(sheet() ?? 0)}
+          onCard={cardSeat(sheet() ?? 0)}
           onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}

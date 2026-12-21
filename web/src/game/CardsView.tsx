@@ -80,7 +80,9 @@ function Name(props: { card: CardModel }) {
         <span class="rt x flex-none text-xs">({props.card.value})</span>
       </Show>
       <span class="rt x min-w-0 flex-1 text-[10px]">
-        <For each={props.card.name.split(" ")}>{(word) => <span class="block">{word}</span>}</For>
+        <For each={props.card.name.match(/\([^)]*\)|\S+/g) ?? [props.card.name]}>
+          {(word) => <span class="block">{word}</span>}
+        </For>
       </span>
     </>
   );
