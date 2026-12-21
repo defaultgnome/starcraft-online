@@ -135,6 +135,14 @@ test "fixed cards go straight to Round 1, the roll-off winner holding the Marker
     try expectEqual(.movement, view.phase);
     try expectEqual(.first_activation, game.top().choice.kind);
     try expectEqual(view.first_player, game.top().player());
+    // Seed 42 rolls 6+1 for seat 0 and 5+5 for seat 1 (dice.zig golden): seat 1 wins the Roll-Off.
+    var totals: [2]u8 = .{ 0, 0 };
+    for (game.opening) |event| {
+        if (event != .dice_rolled or event.dice_rolled.purpose != .roll_off) continue;
+        for (event.dice_rolled.results) |face| totals[event.dice_rolled.player.?] += face;
+    }
+    try expectEqual(.{ 7, 10 }, totals);
+    try expectEqual(1, view.first_player);
 }
 
 test "the Draft: Colour, Draft control, then two removals and a pick, twice" {

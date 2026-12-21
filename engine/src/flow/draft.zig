@@ -1,7 +1,7 @@
 //! The Draft of Colour, Mission and Deployment before Round 1, then the First Player Marker
 //! (rules 9.2, house rule R-202: the Roll-Off winner takes it). With cards agreed beforehand only
-//! the Marker is left. A card option is a
-//! position in the Decision's `options`, never a name: two copies of a card are two cards (FAQ).
+//! the Marker is left. A card option is a position in the Decision's `options`, never a name:
+//! two copies of a card are two cards (FAQ).
 
 const std = @import("std");
 const assert = std.debug.assert;
