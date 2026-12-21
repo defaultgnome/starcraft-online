@@ -269,7 +269,7 @@ export function petalsOf(from: {
   armed: Petal | null;
   /** Auto coherency can run now. */
   coherency: boolean;
-  /** A Leading Model is down: X drops the whole staged move. */
+  /** Something was chosen: X returns to before it. */
   cancel?: boolean;
   /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
   placing?: boolean;

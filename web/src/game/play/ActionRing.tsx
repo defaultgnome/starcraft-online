@@ -240,7 +240,7 @@ function PetalButton(props: {
       return (decision !== null && passLabel(decision)) || "End activation";
     }
     if (petal.kind === "entry") return petal.entry.label;
-    if (petal.kind === "cancel") return "Cancel move";
+    if (petal.kind === "cancel") return "Cancel";
     return petal.kind === "coherency" ? "Auto coherency" : "Unit info";
   };
   const armed = () => {
