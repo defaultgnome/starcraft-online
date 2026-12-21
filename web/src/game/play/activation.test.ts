@@ -139,6 +139,7 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
+    usableAbilities: () => ({ ok: [] }),
     unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 1, usable: true }] }),
     validTargets: () => ({ ok: [{ unit: 3, dice: 2, spotter: null, uses: null }] }),
     // Staying is what the engine judges when a Disengage starts.
@@ -348,6 +349,30 @@ describe("activation", () => {
     made.pick(3);
     expect(made.play.staged()).toMatchObject({ close_ranks: { leader: 1, to: snapsOnly.to } });
     made.dispose();
+  });
+
+  it("offers X once any Action is armed in a Unit Turn, and X returns to before it", () => {
+    const { play, setView, act, pick, dispose } = setup({ crew });
+    pick(5);
+    act(() => setView(viewOf({ unit_turn: { player: 0, unit: 5, stage: "after_action" } })));
+    expect(play.cancellable()).toBe(false);
+    act(() => play.chooseAction("move"));
+    expect(play.cancellable()).toBe(true);
+    act(play.cancelStaged);
+    expect(play.action()).toBeNull();
+    expect(play.cancellable()).toBe(false);
+    dispose();
+  });
+
+  it("holds when End activation is pressed with no Action chosen", () => {
+    const { play, sent, setView, act, pick, dispose } = setup({ crew });
+    pick(5);
+    act(() => setView(viewOf({ unit_turn: { player: 0, unit: 5, stage: "before_action" } })));
+    act(() => play.fire({ kind: "pass" }));
+    expect(play.staged()).toEqual({ kind: "hold", unit: 5 });
+    act(() => play.fire({ kind: "pass" }));
+    expect(sent).toEqual([{ hold: { unit: 5 } }]);
+    dispose();
   });
 
   it("backs out of an Action with no path on any tap on the Unit", () => {

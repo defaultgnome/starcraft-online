@@ -322,8 +322,8 @@ function pathControlsOf(
   };
 }
 
-/** A Leading Model is down under an armed Action: the X petal shows, and Esc is X. */
-function cancellableOf(board: BoardModel, staged: Staged | null, activation: Activation): boolean {
+/** A Leading Model is down under an armed Action: Esc is X. */
+function ghostedOf(board: BoardModel, staged: Staged | null, activation: Activation): boolean {
   const asked = activation.action() !== null || staged?.kind === "ability_input";
   return endGhostOf(board, staged) !== null && asked;
 }
@@ -422,13 +422,14 @@ function tappedAgain(
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
   const { decision, yours, staged, activation, board, restage, confirmable } = parts;
-  const cancellable = () => cancellableOf(board, staged(), activation);
+  const ghosted = () => ghostedOf(board, staged(), activation);
+  const cancellable = () => cancellableOf(parts, ghosted());
   const optionKind = () => optionKindOf(decision());
   const armed = (target: FireTarget): boolean => {
     const picked = staged();
     switch (target.kind) {
       case "pass":
-        return picked?.kind === "pass";
+        return passArmed(decision(), picked);
       case "option":
         return (
           picked?.kind === optionKind() && "option" in picked && picked.option === target.option
@@ -485,7 +486,7 @@ function createFiring(parts: Firing) {
       const top = decision();
       const picked = staged();
       if (yours() && picked !== null && !isDefault(picked, parts.opening(top))) {
-        if (cancellable()) return restage(top);
+        if (ghosted()) return restage(top);
         const action = activation.action();
         // The same Action again, with a fresh pick.
         if (action !== null && action !== "hold" && picked.kind !== "pass") {
@@ -497,6 +498,22 @@ function createFiring(parts: Firing) {
       if (board.selected() !== null) activation.select(null);
     },
   };
+}
+
+/** In a Unit Turn, End activation with nothing chosen armed Hold: a second End sends it. */
+function passArmed(top: Decision | null, picked: Staged | null): boolean {
+  const holding = top !== null && "unit_turn" in top && picked?.kind === "hold";
+  return picked?.kind === "pass" || holding;
+}
+
+/** X: any Action armed in your Unit Turn, or a pick that is not the decision's default. */
+function cancellableOf(parts: Firing, ghosted: boolean): boolean {
+  const top = parts.decision();
+  if (!parts.yours() || top === null) return false;
+  if (ghosted) return true;
+  const picked = parts.staged();
+  if (picked !== null && !isDefault(picked, parts.opening(top))) return true;
+  return "unit_turn" in top && parts.activation.action() !== null;
 }
 
 interface Paying {
@@ -538,6 +555,14 @@ function createPass(
   return () => {
     const top = decision();
     if (top === null || !free() || passLabel(top) === null) return;
+    // End activation with no Action chosen holds.
+    if (
+      "unit_turn" in top &&
+      activation.action() === null &&
+      activation.actions().includes("hold")
+    ) {
+      return activation.chooseAction("hold");
+    }
     activation.drop();
     stage({ kind: "pass" });
   };
