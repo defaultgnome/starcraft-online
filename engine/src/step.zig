@@ -189,7 +189,7 @@ pub fn choose(exec: *Exec, choice: Decision.Choice, option: u8) Exec.Error!?Reje
     const player = choice.player;
     return switch (choice.kind) {
         .first_activation => phases.handleChoose(exec, player, option),
-        .colour, .draft_control, .first_player_marker => draft.handleChoose(exec, player, option),
+        .colour, .draft_control => draft.handleChoose(exec, player, option),
         .claim_marker => scoring.handleChoose(exec, player, option),
         // Both the start and the end of a Round order effects.
         .effect_order => if (exec.view().phase == .scoring)

@@ -166,7 +166,7 @@ describe("createPlay", () => {
     const { play, board, show, act, dispose } = setup(viewOf(draftPick("pick_mission", [0, 1])));
     act(() => play.stage({ kind: "draft_pick", option: 1 }));
     act(play.confirm);
-    show(viewOf(choice("first_player_marker", 1)));
+    show(viewOf(choice("first_activation", 1)));
     expect(play.staged()).toEqual({ kind: "choose", option: 1 });
     expect(play.pending()).toBe(false);
     expect(board.setReach).toHaveBeenLastCalledWith(null);
