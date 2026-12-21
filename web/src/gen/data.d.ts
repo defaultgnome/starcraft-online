@@ -196,7 +196,7 @@ export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_dro
 
 export type MissionCardMissionMarkerState = "activated" | "deactivated";
 
-export type MapId = "hollowmere_divide" | "seed";
+export type MapId = "hollowmere_divide";
 
 export interface Terrain {
   footprint: Point[];

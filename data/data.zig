@@ -205,7 +205,6 @@ pub const mission_cards = [_]MissionCard{
 /// a line here.
 pub const maps = std.enums.directEnumArray(MapId, Map, 0, .{
     .hollowmere_divide = @import("maps/hollowmere_divide.zon"),
-    .seed = @import("maps/seed.zon"),
 });
 
 pub const content_maps: [maps.len]ContentMap = blk: {
@@ -380,6 +379,11 @@ test "tables are indexed by id" {
     const supply_drop = mission_cards[@backingInt(MissionCardId.supply_drop)];
     try std.testing.expectEqual(12, supply_drop.instant_win_lead_vp.?);
     try std.testing.expectEqual(.deactivated, supply_drop.mission_markers_start);
+}
+
+test "the Standard map shows as Default_Standard" {
+    const standard = maps[@backingInt(MapId.hollowmere_divide)];
+    try std.testing.expectEqualStrings("Default_Standard", standard.name);
 }
 
 test "a Summoned Unit card has no slot and costs nothing" {

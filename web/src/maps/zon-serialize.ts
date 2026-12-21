@@ -1,5 +1,5 @@
-// Writes a map in the canonical layout of `data/maps/seed.zon`: 4-space indent, a trailing comma
-// on every entry, one point per line, optional fields only when set.
+// Writes a map in the canonical layout of `data/maps/hollowmere_divide.zon`: 4-space indent, a
+// trailing comma on every entry, one point per line, optional fields only when set.
 import type { MapComments, MapFile, MapTerrain, Point, Segment } from "./schema.ts";
 
 /** Hard limit: `scripts/check.sh` rejects wider lines in `.zon` files. */

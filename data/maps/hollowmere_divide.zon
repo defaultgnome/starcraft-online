@@ -1,5 +1,5 @@
 .{
-    .name = "Hollowmere Divide",
+    .name = "Default_Standard",
     .width = 5400,
     .height = 3600,
     .terrain = .{

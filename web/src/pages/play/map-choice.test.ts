@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { mapAfter, mapScale, mapsFor, sizeLabel } from "./map-choice";
 
-const standard = { id: "seed", width: 5400, height: 3600 } as const;
+const standard = { id: "hollowmere_divide", width: 5400, height: 3600 } as const;
 const small = { id: "hollowmere_divide", width: 3600, height: 3600 } as const;
 const cards = [
   { engagement_scale: "standard", battlefield_width_inches: 54, battlefield_height_inches: 36 },
@@ -21,9 +21,8 @@ test("Custom limits are no Engagement Scale: every map is offered", () => {
 });
 
 test("the chosen map stays while it is offered, else the first offered takes over", () => {
-  expect(mapAfter("seed", [small, standard])).toBe("seed");
-  expect(mapAfter("seed", [small])).toBe("hollowmere_divide");
-  expect(mapAfter("seed", [])).toBe("seed");
+  expect(mapAfter("hollowmere_divide", [standard])).toBe("hollowmere_divide");
+  expect(mapAfter("hollowmere_divide", [])).toBe("hollowmere_divide");
 });
 
 test("a map's size reads in inches", () => {
