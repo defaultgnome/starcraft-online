@@ -341,6 +341,10 @@ fn flaw(written: Ability) ?[]const u8 {
     if (written.takes_path and written.answer_path != .none) {
         return "has an answer path and takes a path";
     }
+    // The previews read `path_rule`, the command check `takes_path`: they must agree.
+    if (written.takes_path == (written.path_rule == .none)) {
+        return "has takes_path and path_rule that disagree";
+    }
     if (written.kind == .reaction) {
         if (written.triggers.len == 0) return "has no triggers";
         if (written.eligible == null) return "has no eligible";
@@ -354,10 +358,6 @@ fn flaw(written: Ability) ?[]const u8 {
         // The listing cannot try a path out, so it would never offer the ability.
         if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
         if (aimFlaw(written)) |wrong| return wrong;
-    }
-    // The previews read `path_rule`, the command check `takes_path`: they must agree.
-    if (written.takes_path == (written.path_rule == .none)) {
-        return "has takes_path and path_rule that disagree";
     }
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";

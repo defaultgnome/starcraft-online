@@ -367,7 +367,9 @@ pub fn abilityPath(
 ) Error!AbilityPath {
     const unit = reader.view.findUnit(unit_id) orelse return error.UnknownUnit;
     if (unit.models.len == 0) return error.UnknownModel;
-    // `model` is the arriving Unit's for a new Unit or an answer: leaderFor judges it.
+    // `model` indexes the arriving Unit for a SUMMON, MORPH, card-set Unit or answer, whose own
+    // `leaderFor` (query/summon.zig `leader`, query/place.zig `setLeader`) refuses an unknown one;
+    // a move or PLACE keeps it within the acting Unit.
     const start = unit.models[if (model < unit.models.len) model else 0].position;
     var move: Move = .{ .unit = unit_id, .leader = model, .to = start, .ability = ability };
     move.facing = facing;
