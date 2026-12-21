@@ -407,23 +407,3 @@ test "an edited list that no longer fits the table is unseated" {
     const change = (try f.lobby.listChanged(arena, 1, 10, summary(10), 1, false)).?;
     try expectEqual(null, change.table.?.seats[0].?.list);
 }
-
-test "a resumed Closed Lists table seats only the other player" {
-    var f: Fixture = .init();
-    defer f.deinit();
-    const arena = f.arena.allocator();
-    const resumed: api.TableResume = .{
-        .game_id = 7,
-        .host_side = 0,
-        .opponent_id = 2,
-        .factions = .{ .terran, .zerg },
-    };
-    var closed = request(false);
-    closed.settings.closed_lists = true;
-    const reserved = try f.lobby.createResumed(arena, user(1), closed, resumed, random, 100, true);
-    try expectError(error.SeatReserved, f.join(reserved.table_id, 3, null));
-    _ = try f.join(reserved.table_id, 2, null);
-    const host = user(4);
-    const open = try f.lobby.createResumed(arena, host, request(false), resumed, random, 100, true);
-    _ = try f.join(open.table_id, 3, null);
-}

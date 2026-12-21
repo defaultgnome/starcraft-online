@@ -71,8 +71,7 @@ pub const pylon_warp_in: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Pylon is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .pylon, .rule = set_structure.rule } },
     .futile = pylonStanding,
     .check = pylonCheck,
     .resolve = pylonResolve,

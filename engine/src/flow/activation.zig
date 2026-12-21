@@ -598,8 +598,8 @@ fn turnRefusal(
     return actionRefusal(reader, unit, command);
 }
 
-/// The command's Action against `actions.unitActionsInPhase`, which `legalActions` offers. A
-/// Unit in Reserves asked for another Action of the Phase hears why.
+/// The command's Action against `actions.unitActionsInPhase`; what else bars it is the Action's
+/// own to refuse. A Unit in Reserves asked for another Action of the Phase hears why.
 fn actionRefusal(reader: *const Reader, unit: *const Unit, command: ActivationCommand) ?Rejection {
     const phase = reader.view.phase;
     const kind = command.kind() orelse return null;

@@ -46,14 +46,13 @@ export function useTables(enabled: () => boolean = () => true) {
 const active_game_poll_ms = 30_000;
 
 /**
- * The caller's newest game to go back to: a live one, or one lost on time that can be played on.
- * `enabled`: there is a session to ask for.
+ * The caller's newest live game, to go back to. `enabled`: there is a session to ask for.
  */
 export function useActiveGame(enabled: () => boolean) {
   return useQuery(() => ({
     queryKey: keys.active_game,
     enabled: enabled(),
-    // ponytail: polling; a game ending, a play-on or an account deletion reach no push to this
+    // ponytail: polling; a game ending or an account deletion reach no push to this
     // tab. Ceiling: up to 30 s stale; replace with a per-user push if that is too slow.
     refetchInterval: active_game_poll_ms,
     queryFn: () => api<wire.ActiveGame>("GET", "/api/me/game"),
@@ -75,8 +74,7 @@ export function useGameInfo(game_id: () => number) {
 }
 
 /**
- * A finished game's first view and every action's events. Not kept once left: a game may be
- * played on after a loss on time, and the screen takes what it opens with. Never retried on its
+ * A finished game's first view and every action's events. Not kept once left. Never retried on its
  * own: each request spends the export allowance.
  */
 export function useReplay(game_id: () => number) {

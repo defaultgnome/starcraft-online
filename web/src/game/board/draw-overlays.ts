@@ -50,8 +50,6 @@ export function drawPreview(
   preview: MovePreview,
 ): void {
   const { move, check, followers, lost } = preview;
-  // Only the use can judge it (MORPH): nothing to draw.
-  if (check.problem === "not_previewed") return;
   const colour = check.problem === null ? palette.ok : palette.bad;
   ctx.strokeStyle = colour;
   ctx.lineWidth = 2;
@@ -63,8 +61,7 @@ export function drawPreview(
   if (leader !== undefined) {
     ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
   }
-  // Hand-placed Models the engine has not taken yet: all of them or none are drawn red below.
-  const refused = preview.manual.length === 0 ? preview.placed : [];
+  const refused = refusedOf(unit, preview);
   for (const spot of followers) {
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
@@ -94,6 +91,18 @@ export function drawPreview(
   }
 }
 
+/**
+ * Hand-placed Models the engine has not taken yet, drawn red. A Model still where it stood was
+ * not put there by hand.
+ */
+export function refusedOf(unit: Unit, { manual, placed }: MovePreview): MovePreview["placed"] {
+  if (manual.length > 0) return [];
+  return placed.filter(({ model, at }) => {
+    const stood = unit.models[model]?.position;
+    return stood !== undefined && (stood.x !== at.x || stood.y !== at.y);
+  });
+}
+
 /** The Base of what is pushed aside, where the player would set it. */
 export function drawSpot(
   ctx: CanvasRenderingContext2D,
@@ -101,7 +110,7 @@ export function drawSpot(
   palette: BoardPalette,
   spot: Spot,
 ): void {
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, palette.ok);
+  ghost(ctx, camera, spot.at, spot.base, spot.facing, spot.bad ? palette.bad : palette.ok);
 }
 
 /** The staged move's distance, below and right of the ghost, between the ring's petals. */
@@ -153,7 +162,7 @@ export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
-  { edges, reach, ghost: spot }: DeployPick,
+  { edges }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;
@@ -161,51 +170,6 @@ export function drawDeployPick(
     linePath(ctx, camera, [a, b]);
     ctx.stroke();
   }
-  if (reach !== null) {
-    // The same Speed from anywhere along each line the Leading Model starts on.
-    ctx.lineWidth = 2;
-    ctx.setLineDash(dash_px);
-    for (const { a, b } of reach.lines) {
-      capsulePath(ctx, camera, a, b, reach.distance);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }
-  if (spot === null) return;
-  const colour = spot.ok ? palette.ok : palette.bad;
-  ctx.strokeStyle = colour;
-  ctx.lineWidth = 2;
-  ctx.setLineDash(dash_px);
-  linePath(ctx, camera, [spot.from, spot.at]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ghost(ctx, camera, spot.at, spot.base, spot.facing, colour);
-}
-
-/** The outline of the points within `radius` of the segment a-b, as a closed polygon. */
-function capsulePath(
-  ctx: CanvasRenderingContext2D,
-  camera: Viewport,
-  a: Point,
-  b: Point,
-  radius: number,
-): void {
-  const steps = 12;
-  const heading = Math.atan2(b.y - a.y, b.x - a.x);
-  const ring: Point[] = [];
-  // Half a turn round each end, the first from one side of the segment to the other.
-  for (const [end, start] of [
-    [b, heading - Math.PI / 2],
-    [a, heading + Math.PI / 2],
-  ] as const) {
-    for (let step = 0; step <= steps; step += 1) {
-      const angle = start + (Math.PI * step) / steps;
-      ring.push({ x: end.x + radius * Math.cos(angle), y: end.y + radius * Math.sin(angle) });
-    }
-  }
-  const first = ring[0];
-  if (first !== undefined) ring.push(first);
-  linePath(ctx, camera, ring);
 }
 
 /** Rings every Model of the Units an Action may name. */

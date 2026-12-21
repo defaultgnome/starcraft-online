@@ -43,6 +43,7 @@ test {
     _ = @import("game/abilities/zerg_queen.zig");
     _ = @import("game/abilities/zerg_stukov.zig");
     _ = @import("game/abilities/zerg_ravager.zig");
+    _ = @import("game/abilities/arrival_shading.zig");
     _ = @import("game/abilities/zerg_roach.zig");
     _ = @import("game/abilities/zerg_tactical_cards.zig");
     _ = @import("game/abilities/zerg_zagara.zig");
@@ -59,6 +60,7 @@ test {
     _ = @import("game/facing.zig");
     _ = @import("game/flow.zig");
     _ = @import("game/impact.zig");
+    _ = @import("game/legal_actions.zig");
     _ = @import("game/missions.zig");
     _ = @import("game/movement.zig");
     _ = @import("game/movement_rules.zig");

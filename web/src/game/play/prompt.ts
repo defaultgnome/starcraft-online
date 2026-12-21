@@ -37,7 +37,7 @@ const draft_titles: Record<DraftKind, string> = {
 
 export function promptTitle(decision: Decision, content: ContentData, view: GameView): string {
   if ("draft_pick" in decision) return draft_titles[decision.draft_pick.kind];
-  if ("reaction_window" in decision) return "Your opponent's action allows a reaction";
+  if ("reaction_window" in decision) return "You may use a Reaction";
   if (!("choice" in decision)) return "";
   const { kind, unit, marker } = decision.choice;
   switch (kind) {
@@ -45,8 +45,6 @@ export function promptTitle(decision: Decision, content: ContentData, view: Game
       return "Choose your Colour";
     case "draft_control":
       return "Choose which Draft you control";
-    case "first_player_marker":
-      return "Give the First Player Marker";
     case "first_activation":
       return "Choose who activates first";
     case "effect_order":
@@ -97,7 +95,6 @@ function choiceOptions(
       return colour_options.map((colour) => worded(colour_labels[colour], colour));
     case "draft_control":
       return plain(["Mission Draft", "Deployment Draft"]);
-    case "first_player_marker":
     case "first_activation":
       return names.map((name, seat) => worded(name, colourOf(view, seat)));
     case "claim_marker":

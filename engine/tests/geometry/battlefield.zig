@@ -34,6 +34,47 @@ test "every shipped map loads" {
     }
 }
 
+test "shipped maps put access points only on ramps, and every platform has a way in" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const mover: geometry.obstacles.Mover = .{
+        .unit = 1,
+        .owner = 0,
+        .radius = geometry.limits.base_radius_max,
+        .size = 1,
+        .flying = false,
+    };
+    for (data.maps) |map| {
+        const battlefield = try engine.Battlefield.fromMap(arena.allocator(), map);
+        const terrain = battlefield.terrain;
+        for (terrain, 0..) |piece, id| {
+            if (piece.kind != .ramp) try std.testing.expectEqual(0, piece.access_points.len);
+            if (piece.kind != .platform) continue;
+            try std.testing.expect(!geometry.isImpassable(terrain, @intCast(id)));
+        }
+        const present = geometry.allPresent(terrain.len);
+        const board: geometry.Board = .init(&battlefield, present, &.{});
+        const built: geometry.obstacles.Obstacles =
+            try .build(arena.allocator(), &board, mover, &.{});
+        // The largest Base steps onto the platform beside the access point, else what the ramp
+        // stands on.
+        for (built.portals) |portal| {
+            const ramp = terrain[portal.inner.?];
+            try std.testing.expectEqual(besides(terrain, ramp, portal.segment), portal.outer);
+        }
+    }
+}
+
+fn besides(terrain: []const Terrain, ramp: Terrain, access: geometry.Segment) ?engine.TerrainId {
+    var one_way = ramp;
+    one_way.access_points = &.{access};
+    for (terrain, 0..) |piece, id| {
+        if (piece.kind != .platform) continue;
+        if (!geometry.isImpassable(&.{ piece, one_way }, 0)) return @intCast(id);
+    }
+    return ramp.on;
+}
+
 test "sides are positive and at most the limit" {
     const side_max = geometry.limits.battlefield_side_max;
     var battlefield: engine.Battlefield = .{ .width = side_max, .height = 1, .terrain = &.{} };

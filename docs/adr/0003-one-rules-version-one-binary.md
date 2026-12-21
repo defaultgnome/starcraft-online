@@ -1,5 +1,7 @@
 # One `rules_version`; one binary runs every live version
 
+Superseded in part by [ADR-0031](0031-no-save-resume-or-play-on.md): there are no saved games, so none go idle or get resumed.
+
 Engine code and data share one date-based `rules_version` (e.g. `2026.12.0`), bumped on any rules change (ability code, stats, points) and tagged in git. Each game stores its version and finishes on it, including saved games resumed weeks later (PRODUCT C6, F7). Content changes every 2–3 months and must ship within days (B3, B4), so instead of keeping old builds running, one server binary and one wasm hold every live version.
 
 How it works:
@@ -26,3 +28,9 @@ How it works:
 - Pre-release exception, again (#75): the `draft_pick` Decision gained `owners` (who brought each option) under `2026.12.0`, and the stored `draft_pick` events gained `owners`, from the same commands.
 - Pre-release exception, again (#79): the event `damage_dealt` was added under `2026.12.0`; the replay corpus games with casualties had their events recomputed from the same commands. `Decision.Casualties.eligible`, `AbilityInput.indicator` and `Command.UnitPath.remove_out_of_coherency` are new fields too.
   The view holds the Decisions, so the State hash of a game waiting on one of these changes. A client still running the old wasm shows a desync and refetches state: reload after deploy.
+- Pre-release exception, again (#85): SIEGE MODE now bars Move, Disengage, Run and Charge under `2026.12.0` (R-202). A stored game whose log moved, ran or charged a sieged Unit no longer rebuilds; reset the database.
+- Pre-release exception, again (#86): R-034 and the shipped map data changed under `2026.12.0` (access points moved to ramps). Stored games keep the map they started with, and a platform there keeps its own access points.
+- Pre-release exception (#86): stored events were dropped and replays are re-run from commands ([ADR-0034](0034-game-logs-keep-orders-only.md)), so a rules change can break a replay under a week old.
+- Pre-release exception, again (#92): the `ChoiceKind.first_player_marker` variant was removed under `2026.12.0`: the Roll-Off winner now takes the First Player Marker at once (R-203), so a game opens on `first_activation` instead. The replay corpus `engine/tests/replays/v2026_12/seed_{2,7,31,41}.json` was re-recorded.
+  The opening events and the Decisions in the view change, so the State hash of every game changes, and a stored game waiting on the old Choice no longer parses. A client still running the old wasm shows a desync and refetches state: reload after deploy.
+- Pre-release exception, again (#99): the Seed map was removed from the `2026.12.0` content and Hollowmere Divide shows as Default_Standard (tag `hollowmere_divide` kept). Stored games keep the Battlefield in their Setup; a `games.map_id` of `seed` is never read.

@@ -152,7 +152,8 @@ fn pageRows(
     defer store.unlock();
     const statement = try store.db.prepare(
         \\SELECT g.id, g.status, g.ranked, g.settings_json, g.created_at, g.ended_at,
-        \\  me.faction, me.vp, me.result, other.user_id, other.faction, other.vp, other.result
+        \\  me.faction, me.vp, me.result, other.user_id, other.faction, other.vp, other.result,
+        \\  g.replay_purged_at IS NOT NULL
         \\FROM game_players me
         \\JOIN games g ON g.id = me.game_id
         \\JOIN game_players other ON other.game_id = me.game_id AND other.seat <> me.seat
@@ -209,6 +210,7 @@ fn placeholderRow(statement: sqlite.Statement) !PageRow {
             .status = columnEnum(api.GameStatus, statement, 1) catch .abandoned,
             .ranked = try statement.columnInt(u1, 2) == 1,
             .readable = false,
+            .replay_purged = try statement.columnInt(u1, 13) == 1,
             .scale = null,
             .created_at_s = try statement.columnInt(u32, 4),
             .ended_at_s = try statement.columnOptionalInt(u32, 5),
@@ -239,6 +241,7 @@ fn readPageRow(statement: sqlite.Statement, arena: Allocator) !PageRow {
             .status = try columnEnum(api.GameStatus, statement, 1),
             .ranked = try statement.columnInt(u1, 2) == 1,
             .readable = true,
+            .replay_purged = try statement.columnInt(u1, 13) == 1,
             .scale = scale,
             .created_at_s = try statement.columnInt(u32, 4),
             .ended_at_s = try statement.columnOptionalInt(u32, 5),

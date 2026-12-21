@@ -83,7 +83,7 @@ pub fn removableTerrain(board: *const Board, size_max: u8) TerrainMask {
     for (terrain, 0..) |piece, index| {
         const id: ids.TerrainId = @intCast(index);
         if (!board.isPresent(id)) continue;
-        if (piece.kind != .wall and !terrain_rules.isImpassable(piece)) continue;
+        if (piece.kind != .wall and !terrain_rules.isImpassable(terrain, id)) continue;
         if (terrain_rules.effectiveSize(terrain, id) > size_max) continue;
         if (carriesPiece(board, id)) continue;
         removable |= terrainBit(id);
@@ -185,7 +185,7 @@ pub fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
     return false;
 }
 
-fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
+pub fn withinAnyZone(zones: []const measure.Zone, base: Circle) bool {
     for (zones) |zone| {
         if (measure.withinZone(zone, base)) return true;
     }

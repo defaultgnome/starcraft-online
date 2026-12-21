@@ -12,6 +12,7 @@ import type {
   GameView,
   Move,
   Point,
+  Shading,
   Unit,
 } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
@@ -46,6 +47,7 @@ const content = {
       name: "Marine",
       abilities: [{ id: "burrow_ambush", name: "Burrow Ambush" }],
       upgrades: [],
+      weapons: [{ id: "bayonet", name: "Bayonet", phase: "combat" }],
       base_diameter_mm: 32,
       base_shape: { round: {} },
       speed_inches: 6,
@@ -76,7 +78,27 @@ const deployStart = { x: 900, y: -63 };
 // The red top edge, and where a Base of radius 63 touches it from outside.
 const edges = [{ a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } }];
 const starts = [{ a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } }];
-const reserve = unitAt(4, [], { deployed: false, profile: "marine", effects: [] });
+const reserve = unitAt(4, [], {
+  ...{ deployed: false, profile: "marine", effects: [], model_count_starting: 1 },
+});
+/** A Shading of one legal spot. */
+const spotAt = (at: Point): Shading => ({
+  first: at,
+  step: 10,
+  columns: 1,
+  rows: 1,
+  cells: "#",
+  base: null,
+});
+// Legal everywhere over the Unit's start: a tap snaps by 10 units.
+const everywhere: Shading = {
+  first: { x: 500, y: 100 },
+  step: 10,
+  columns: 100,
+  rows: 100,
+  cells: "#".repeat(10000),
+  base: null,
+};
 
 interface Setup {
   legal?: Partial<Record<number, ActionKind[]>>;
@@ -90,6 +112,10 @@ interface Setup {
   seat?: number;
   /** Where Unit 5's Models stand; one at (500, 500) by default. */
   crew?: [number, number][];
+  /** The only Model whose end the engine takes, snapped to there when asked for another. */
+  snapsOnly?: { leader: number; to: Point };
+  /** Unit 5 is a Marine, with the weapons of one. */
+  armed?: boolean;
   /** The most the engine says the move may go, 1/100 inch. */
   reach?: number;
   /** Units added to the four on the board. */
@@ -102,6 +128,10 @@ interface Setup {
   deploy?: Partial<DeployCheck>;
   /** The ways to Deploy the engine lists; by default only the Entry Edge. */
   ways?: DeployWay[];
+  /** Where the Leading Model of a Deploy may end; by default a wide grid. */
+  deployCells?: Shading;
+  /** Where a Follower of a Deploy may be set; by default none is shaded. */
+  followerCells?: Shading;
 }
 
 function setup(options: Setup = {}) {
@@ -109,6 +139,8 @@ function setup(options: Setup = {}) {
   const sent: Command[] = [];
   const engine = {
     legalActions: (_: GameView, unit: number) => ({ ok: legal[unit] ?? [] }),
+    unitWeapons: () => ({ ok: [{ weapon: "bayonet", upgrade: null, models: 1, usable: true }] }),
+    validTargets: () => ({ ok: [{ unit: 3, dice: 2, spotter: null, uses: null }] }),
     // Staying is what the engine judges when a Disengage starts.
     checkMove: () => ({
       ok: { problem: options.trapped ? "disengage_fails" : "end_illegal", path: [], length: 0 },
@@ -118,22 +150,30 @@ function setup(options: Setup = {}) {
       ok: {
         ...{ via, to: at, placed: false },
         ...{ from: deployStart, length: at.y + 63, reach: 400, within: true },
-        ...{ edges, starts, radius: 63 },
+        ...{ edges, starts, radius: 63, zones: [], in_zone: false },
         ...options.deploy,
       },
     }),
+    deployReach: () => ({ ok: options.deployCells ?? everywhere }),
     // Model 1 has no spot; the engine checks the hand placement once it is placed.
-    followerReach: () => ({ failure: "no shading" }),
-    autoCoherency: () => ({
+    followerReach: vi.fn(() =>
+      options.followerCells ? { ok: options.followerCells } : { failure: "no shading" },
+    ),
+    autoCoherency: vi.fn(() => ({
       ok: {
         spots: [{ model: 1, at: { x: 620, y: 600 }, in_coherency: true, facing: 0 }],
         in_coherency: options.fits !== false,
       },
-    }),
+    })),
     previewMove: (_: GameView, _move: Move, placed: { model: number }[]) => ({
       ok: {
+        snapped: _move.leader === options.snapsOnly?.leader ? options.snapsOnly?.to : null,
         check: {
-          problem: _move.leader === options.cannotLead ? "path_too_long" : null,
+          problem:
+            _move.leader === options.cannotLead ||
+            (options.snapsOnly && _move.leader !== options.snapsOnly.leader)
+              ? "path_too_long"
+              : null,
           path: [],
           length: 540,
         },
@@ -146,10 +186,12 @@ function setup(options: Setup = {}) {
     const [selected, setSelected] = createSignal<number | null>(null, { ownedWrite: true });
     const [draft, setDraft] = createSignal<Move | null>(null, { ownedWrite: true });
     const [placed, setPlaced] = createSignal<HandPlaced[]>([], { ownedWrite: true });
-    const first = options.crew === undefined ? undefined : unitAt(5, options.crew);
+    const marine = options.armed ? { profile: "marine" as const } : {};
+    const first = unitAt(5, options.crew ?? [[500, 500]], marine);
     const [view, setView] = createSignal(
       viewOf(activation(), options.extra, options.colour, first),
     );
+    const [arriving, setArriving] = createSignal<Unit | null>(null, { ownedWrite: true });
     const board = {
       selected,
       select: vi.fn((unit: number | null) => void setSelected(unit)),
@@ -166,8 +208,13 @@ function setup(options: Setup = {}) {
       setCasualties: vi.fn(),
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
+      draft,
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
       setFollowerAim: vi.fn(),
+      setArriving: vi.fn((unit: Unit | null) => void setArriving(unit)),
+      setDeployReach: vi.fn(),
+      unitOf: (id: number) =>
+        arriving()?.id === id ? arriving() : view().units.find((unit) => unit.id === id),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
@@ -209,7 +256,7 @@ function setup(options: Setup = {}) {
     flush();
   };
   const pick = (unit: number) => act(() => made.play.tap(unit, { x: 0, y: 0 }));
-  return { ...made, sent, act, pick };
+  return { ...made, engine, sent, act, pick };
 }
 
 const drag = (to: number, leading_model = 0, phase: "move" | "end" | "cancel" = "end") => ({
@@ -226,6 +273,102 @@ const crew: [number, number][] = [
 ];
 
 describe("activation", () => {
+  it("takes a tapped Model as leader, and backs out when the leader is tapped again", () => {
+    const { play, board, pick, act, dispose } = setup({ crew });
+    const second = () => act(() => play.tap(5, { x: 560, y: 500 }));
+    pick(5);
+    act(() => play.chooseAction("move"));
+    second();
+    expect(play.action()).toBe("move");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 1 }));
+    act(() => play.tap(5, { x: 500, y: 500 }));
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ leader: 0 }));
+    second();
+    second();
+    expect(play.action()).toBeNull();
+    expect(play.staged()).toBeNull();
+    dispose();
+  });
+
+  it("opens the path and the attack for Close Ranks, and drops both", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const { play, board, pick, act, dispose } = setup({ legal, armed: true });
+    pick(5);
+    act(() => play.chooseAction("close_ranks"));
+    expect(play.action()).toBe("close_ranks");
+    expect(board.setReach).toHaveBeenLastCalledWith(expect.objectContaining({ close_ranks: true }));
+    act(() => play.tap(null, { x: 600, y: 600 }));
+    expect(play.staged()).toBeNull();
+    pick(3);
+    const to = { x: 600, y: 600 };
+    expect(play.staged()).toMatchObject({ target: 3, close_ranks: { leader: 0, to } });
+    // Another tap re-aims the Leading Model.
+    act(() => play.tap(null, { x: 700, y: 700 }));
+    expect(play.staged()).toMatchObject({ close_ranks: { to: { x: 700, y: 700 } } });
+    pick(2);
+    expect(play.staged()).toBeNull();
+    expect(board.setReach).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("shows a Close Ranks' distance, refusal and lost Models before it is sent", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const open = (extra: Setup) => {
+      const made = setup({ legal, armed: true, ...extra });
+      made.pick(5);
+      made.act(() => made.play.chooseAction("close_ranks"));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      return made;
+    };
+    const refused = open({ problem: "end_illegal" });
+    const lines = ['Close Ranks 5.40"', "The Model cannot end there."];
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false, bad: true });
+    refused.pick(3);
+    expect(refused.play.preview()).toMatchObject({ lines, ready: false });
+    refused.dispose();
+    const costly = open({ lost: [1] });
+    costly.pick(3);
+    expect(costly.play.preview()).toMatchObject({ ready: true, lost: [1] });
+    costly.act(costly.play.confirm);
+    expect(costly.play.warning()).toMatchObject({ count: 1, choice: false });
+    expect(costly.sent).toEqual([]);
+    costly.act(costly.play.accept);
+    expect(costly.sent).toMatchObject([{ close_combat_attack: { target: 3 } }]);
+    costly.dispose();
+  });
+
+  it("leads a Close Ranks with a Model that can, for a tap none reaches", () => {
+    const legal = { 5: ["close_combat_attack", "close_ranks"] as ActionKind[] };
+    const snapsOnly = { leader: 1, to: { x: 600, y: 600 } };
+    const made = setup({ legal, armed: true, crew, snapsOnly });
+    made.pick(5);
+    made.act(() => made.play.chooseAction("close_ranks"));
+    // Nearest Model 0, which cannot.
+    made.act(() => made.play.tap(null, { x: 100, y: 100 }));
+    made.pick(3);
+    expect(made.play.staged()).toMatchObject({ close_ranks: { leader: 1, to: snapsOnly.to } });
+    made.dispose();
+  });
+
+  it("backs out of an Action with no path on any tap on the Unit", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("hold"));
+    pick(5);
+    expect(play.action()).toBeNull();
+    dispose();
+  });
+
+  it("keeps the Action on the Unit's taps once the leader is down", () => {
+    const { play, pick, act, dispose } = setup({ crew });
+    pick(5);
+    act(() => play.chooseAction("move"));
+    act(() => play.tap(null, { x: 900, y: 900 }));
+    act(() => play.tap(5, { x: 500, y: 500 }));
+    expect(play.action()).toBe("move");
+    dispose();
+  });
+
   it("lists the selected Unit's actions only when the decision is yours", () => {
     const mine = setup();
     expect(mine.play.actions()).toEqual([]);
@@ -272,10 +415,10 @@ describe("activation", () => {
     act(() => play.drag(drag(700, 0, "move")));
     act(() => play.drag(drag(700, 1, "move")));
     expect(board.setReach.mock.calls).toEqual([
-      [{ unit: 5, leader: 0, distance: null, facing: null }],
+      [{ unit: 5, leader: 0, distance: null, facing: null, ability: null, close_ranks: false }],
       // Another Model leads: the pick starts over, any Model until this one is named.
-      [{ unit: 5, leader: null, distance: null, facing: null }],
-      [{ unit: 5, leader: 1, distance: null, facing: null }],
+      [{ unit: 5, leader: null, distance: null, facing: null, ability: null, close_ranks: false }],
+      [{ unit: 5, leader: 1, distance: null, facing: null, ability: null, close_ranks: false }],
     ]);
     act(() => play.drag(drag(700, 1)));
     expect(board.setReach).toHaveBeenLastCalledWith(null);
@@ -520,12 +663,14 @@ describe("activation", () => {
 });
 
 describe("Deploy", () => {
-  const options = { extra: [reserve], legal: { 4: ["deploy"] as ActionKind[] } };
-  const lines = [{ a: { x: 600, y: -63 }, b: { x: 1800, y: -63 } }];
-  const edge = { a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } };
-  const reach = { lines, distance: 400 };
-  const from = { x: 900, y: -63 };
   const to = { x: 900, y: 337 };
+  const options = {
+    extra: [reserve],
+    legal: { 4: ["deploy"] as ActionKind[] },
+    deployCells: spotAt(to),
+  };
+  const edge = { a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } };
+  const from = { x: 900, y: -63 };
 
   it("asks which way when there are several, and sends the one chosen", () => {
     const ambush: DeployVia = { place_from_entry_edge: { enabler: { unit: 4 } } };
@@ -560,13 +705,21 @@ describe("Deploy", () => {
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost: null });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge] });
+    expect(board.setDeployReach).toHaveBeenLastCalledWith({
+      unit: 4,
+      via: { entry_edge: {} },
+      leader: 0,
+      facing: null,
+    });
     // One way: nothing to ask.
     expect(play.menu()).toBeNull();
     act(() => play.tap(null, to));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to });
-    const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: true };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
+    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ unit: 4, to }), {
+      via: { entry_edge: {} },
+      from,
+    });
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
     act(play.confirm);
     expect(sent).toMatchObject([{ deploy: { unit: 4, from, to } }]);
@@ -579,7 +732,7 @@ describe("Deploy", () => {
 
   it("shows a spot beyond the reach as invalid and withholds Confirm", () => {
     const deploy = { from, length: 401, reach: 400, within: false };
-    const { play, board, sent, act, dispose } = setup({ ...options, deploy });
+    const { play, sent, act, dispose } = setup({ ...options, deploy });
     act(() => play.select(4));
     act(() => play.tap(null, to));
     expect(play.preview()).toEqual({
@@ -587,8 +740,22 @@ describe("Deploy", () => {
       ready: false,
       lost: [],
     });
-    const ghost = { at: to, from, base: { circle: { radius: 63 } }, facing: 0, ok: false };
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach, ghost });
+    act(play.confirm);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("shows a spot in the enemy's Zone of Influence as invalid and withholds Confirm", () => {
+    const zones = [{ box: { min: { x: 0, y: 0 }, max: { x: 1200, y: 600 } } }];
+    const deploy = { from, length: 400, reach: 400, within: true, zones, in_zone: true };
+    const { play, sent, act, dispose } = setup({ ...options, deploy });
+    act(() => play.select(4));
+    act(() => play.tap(null, to));
+    expect(play.preview()).toEqual({
+      lines: ['Deploy 4.00"', "That is inside an enemy Zone of Influence."],
+      ready: false,
+      lost: [],
+    });
     act(play.confirm);
     expect(sent).toEqual([]);
     dispose();
@@ -598,7 +765,8 @@ describe("Deploy", () => {
     // The web never measures: hypot(50, 397) is 400.14, which a real-valued test would refuse.
     const deploy = { from, length: 400, reach: 400, within: true };
     const spot = { x: 950, y: 334 };
-    const { play, sent, act, dispose } = setup({ ...options, deploy });
+    const deployCells = spotAt(spot);
+    const { play, sent, act, dispose } = setup({ ...options, deploy, deployCells });
     act(() => play.select(4));
     act(() => play.tap(null, spot));
     expect(play.preview()).toEqual({ lines: ['Deploy 4.00"'], ready: true, lost: [] });
@@ -611,7 +779,8 @@ describe("Deploy", () => {
     const start = { x: 3700, y: 3063 };
     const deploy = { from: start, length: 63, reach: 400, within: true };
     const spot = { x: 3700, y: 3000 };
-    const { play, sent, act, dispose } = setup({ ...options, deploy });
+    const deployCells = spotAt(spot);
+    const { play, sent, act, dispose } = setup({ ...options, deploy, deployCells });
     act(() => play.select(4));
     act(() => play.tap(null, spot));
     expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from: start, to: spot });
@@ -633,6 +802,148 @@ describe("Deploy", () => {
     act(play.confirm);
     expect(sent).toEqual([]);
     dispose();
+  });
+});
+
+describe("Deploy of several Models", () => {
+  const base = { effects: [], deployed: false, model_count_starting: 3 };
+  const crewed = unitAt(4, [], { ...base, profile: "marine" });
+  const legal = { 4: ["deploy"] as ActionKind[] };
+  const leader = { x: 900, y: 337 };
+  const follower = { x: 1100, y: 500 };
+  const from = { x: 900, y: -63 };
+  const way = { via: { entry_edge: {} }, from };
+  const deploying = (more: Partial<Setup> = {}) => ({
+    ...{ extra: [crewed], legal, deployCells: spotAt(leader), followerCells: spotAt(follower) },
+    ...more,
+  });
+  const down = (made: ReturnType<typeof setup>) => {
+    made.act(() => made.play.select(4));
+    made.act(() => made.play.tap(null, { x: 1000, y: 900 }));
+  };
+
+  it("shades where the Leading Model may go, and holds the Unit's Models", () => {
+    const { play, board, act, dispose } = setup(deploying());
+    act(() => play.select(4));
+    expect(play.action()).toBe("deploy");
+    const reach = { unit: 4, via: { entry_edge: {} }, leader: 0, facing: null };
+    expect(board.setDeployReach).toHaveBeenLastCalledWith(reach);
+    const edges = [{ a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } }];
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges });
+    const arriving = board.setArriving.mock.lastCall?.[0];
+    expect(arriving?.models).toHaveLength(3);
+    expect(arriving?.models[0]?.base).toEqual({ circle: { radius: 63 } });
+    dispose();
+  });
+
+  it("stages a placed way's Deploy with no start", () => {
+    const placed = { placed: true, from: null, length: 0, reach: 1800 };
+    const made = setup(deploying({ deploy: placed }));
+    down(made);
+    expect(made.play.staged()).toMatchObject({ kind: "deploy", from: null });
+    made.dispose();
+  });
+
+  it("snaps a tap to the nearest legal spot, from where the engine starts it", () => {
+    const { play, act, dispose } = setup(deploying());
+    down({ play, act } as never);
+    expect(play.staged()).toEqual({ kind: "deploy", unit: 4, leader: 0, from, to: leader });
+    dispose();
+  });
+
+  it("sets the next Model where a tap snaps in the Follower's shading", () => {
+    const made = setup(deploying());
+    const { play, board, engine, sent, act, dispose } = made;
+    down(made);
+    expect(board.setDeployReach).toHaveBeenLastCalledWith(null);
+    act(() => play.tap(null, { x: 990, y: 420 }));
+    expect(engine.followerReach).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ unit: 4, to: leader }),
+      [],
+      1,
+      way,
+    );
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: follower }]);
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from, to: leader, followers: [follower] } }]);
+    dispose();
+  });
+
+  it("drags a Follower and snaps it on release; the Leading Model stays", () => {
+    const made = setup(deploying());
+    const { play, board, act, dispose } = made;
+    down(made);
+    const lead = { phase: "end" as const, unit: 4, leading_model: 0, to: { x: 700, y: 700 } };
+    act(() => play.drag(lead));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    expect(play.staged()).toMatchObject({ to: leader });
+    act(() => play.drag({ ...lead, leading_model: 2, to: { x: 1000, y: 430 } }));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 2, at: follower }]);
+    dispose();
+  });
+
+  it("offers Auto coherency once the Leading Model is down, for several Models", () => {
+    const made = setup(deploying());
+    const { play, engine, act, dispose } = made;
+    act(() => play.select(4));
+    expect(play.cohering()).toBe(false);
+    act(() => play.tap(null, leader));
+    expect(play.cohering()).toBe(true);
+    act(play.autoCoherency);
+    expect(engine.autoCoherency).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ unit: 4 }),
+      expect.anything(),
+      way,
+    );
+    dispose();
+    const lone = setup({ extra: [reserve], legal });
+    lone.act(() => lone.play.select(4));
+    lone.act(() => lone.play.tap(null, leader));
+    expect(lone.play.cohering()).toBe(false);
+    lone.dispose();
+  });
+
+  it("sends the Models turned by hand with their own facing, and none otherwise", () => {
+    const oval = unitAt(4, [], { ...base, profile: "hydralisk" });
+    const made = setup(deploying({ extra: [oval] }));
+    const { play, sent, act, dispose } = made;
+    down(made);
+    act(() => play.tap(null, follower));
+    act(() => play.turn(8));
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { followers: [follower], follower_facings: [8] } }]);
+    dispose();
+  });
+
+  it("rings the Leading Model's spot, and X clears the Deploy and its shading", () => {
+    const made = setup(deploying());
+    const { play, board, act, dispose } = made;
+    act(() => play.select(4));
+    expect(play.cancellable()).toBe(false);
+    act(() => play.tap(null, leader));
+    expect(play.endGhost()).toMatchObject({ at: leader, base: { circle: { radius: 63 } } });
+    expect(play.cancellable()).toBe(true);
+    act(play.cancelStaged);
+    expect(play.staged()).toBeNull();
+    expect(board.setArriving).toHaveBeenLastCalledWith(null);
+    expect(board.setDeployReach).toHaveBeenLastCalledWith(null);
+    expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
+  it("is not ready while the engine would refuse the Models, and says why", () => {
+    const refused = setup(deploying({ lost: [1] }));
+    down(refused);
+    expect(refused.play.preview()).toMatchObject({ ready: false, bad: true });
+    expect(refused.play.preview().lines.at(-1)).toBe("Place every Model In Coherency.");
+    refused.dispose();
+    const hand = setup(deploying({ handProblem: "end_illegal" }));
+    down(hand);
+    expect(hand.play.preview().lines.at(-1)).toContain("A Model cannot end there.");
+    expect(hand.play.preview().ready).toBe(false);
+    hand.dispose();
   });
 });
 
@@ -671,12 +982,14 @@ describe("turning (R-192)", () => {
       to: { x: 800, y: 800 },
       facing: 8,
     });
-    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 8 }));
+    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 8 }), null);
     expect(board.setReach).toHaveBeenLastCalledWith({
       unit: 9,
       leader: 0,
       distance: null,
       facing: 8,
+      ability: null,
+      close_ranks: false,
     });
     act(play.confirm);
     expect(sent).toMatchObject([
@@ -773,9 +1086,11 @@ describe("turning (R-192)", () => {
   });
 
   describe("Deploy", () => {
-    const reserved = unitAt(4, [], { deployed: false, profile: "hydralisk", effects: [] });
+    const reserved = unitAt(4, [], {
+      ...{ deployed: false, profile: "hydralisk", effects: [], model_count_starting: 1 },
+    });
     const deploying = { extra: [reserved], legal: { 4: ["deploy"] as ActionKind[] } };
-    const to = { x: 900, y: 337 };
+    const to = { x: 900, y: 340 };
 
     it("turns the ghost and sends the facing", () => {
       const { play, board, sent, act, dispose } = setup(deploying);
@@ -793,13 +1108,15 @@ describe("turning (R-192)", () => {
       act(() => play.turn(8));
       act(() => play.tap(null, to));
       expect(play.staged()).toMatchObject({ kind: "deploy", unit: 4, facing: 8 });
-      expect(board.setDeployPick).toHaveBeenLastCalledWith(
-        expect.objectContaining({ ghost: expect.objectContaining({ facing: 8 }) }),
+      expect(board.setDraft).toHaveBeenLastCalledWith(
+        expect.objectContaining({ facing: 8 }),
+        expect.anything(),
       );
       act(() => play.turn(-8));
       act(() => play.turn(-8));
-      expect(board.setDeployPick).toHaveBeenLastCalledWith(
-        expect.objectContaining({ ghost: expect.objectContaining({ facing: 56 }) }),
+      expect(board.setDraft).toHaveBeenLastCalledWith(
+        expect.objectContaining({ facing: 56 }),
+        expect.anything(),
       );
       act(play.confirm);
       expect(sent).toMatchObject([{ deploy: { unit: 4, to, facing: 56 } }]);
@@ -882,6 +1199,24 @@ describe("moving by dragging", () => {
     act(play.resetPlaced);
     expect(board.setPlaced).toHaveBeenLastCalledWith(stood);
     dispose();
+  });
+
+  it("drops leader and followers on cancel and on Esc, once the Leading Model is down", () => {
+    for (const drop of ["cancelStaged", "back"] as const) {
+      const { play, board, act, dispose } = setup({ crew });
+      act(() => play.chooseAction("move"));
+      expect(play.cancellable()).toBe(false);
+      act(() => play.drag(drag(600)));
+      act(() => play.drag(drag(650, 1)));
+      expect(play.cancellable()).toBe(true);
+      act(play[drop]);
+      expect(play.cancellable()).toBe(false);
+      expect(play.action()).toBeNull();
+      expect(play.staged()).toBeNull();
+      expect(play.hasPlaced()).toBe(false);
+      expect(board.selected()).toBe(5);
+      dispose();
+    }
   });
 
   it("keeps the shape in Keep shape mode, and puts it back on Reset", () => {

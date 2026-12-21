@@ -17,41 +17,36 @@ const round: Event[] = [
 ];
 
 describe("bannersOf", () => {
-  it("joins a round and its phase in one big banner", () => {
+  it("tells a round and its phase as two big banners", () => {
     expect(bannersOf(round, told)).toEqual([
-      { kind: "big", title: "Round 2", sub: "Movement Phase", ms: 1400 },
+      { kind: "big", title: "Round 2", ms: 1400 },
+      { kind: "big", title: "Movement Phase", ms: 1400 },
     ]);
   });
 
-  it("titles every phase of a round batch with the round", () => {
+  it("titles every phase of a round batch", () => {
     const events: Event[] = [
       { round_started: { round: 3 } } as Event,
       { phase_started: { round: 3, phase: "movement" } },
       { phase_started: { round: 3, phase: "assault" } },
     ];
-    expect(bannersOf(events, told).map((banner) => banner.title)).toEqual(["Round 3", "Round 3"]);
+    expect(bannersOf(events, told).map((banner) => banner.title)).toEqual([
+      "Round 3",
+      "Movement Phase",
+      "Assault Phase",
+    ]);
   });
 
-  it("leaves the round off a phase that started before it", () => {
+  it("keeps the order of a phase that started before the round", () => {
     const events: Event[] = [
       { phase_started: { round: 2, phase: "scoring" } },
       { round_started: { round: 3 } } as Event,
       { phase_started: { round: 3, phase: "movement" } },
     ];
-    expect(bannersOf(events, told)).toMatchObject([
-      { title: "Scoring Phase" },
-      { title: "Round 3", sub: "Movement Phase" },
-    ]);
-  });
-
-  it("announces a round that no phase follows, after what came before", () => {
-    const events: Event[] = [
-      { phase_started: { round: 2, phase: "scoring" } },
-      { round_started: { round: 3 } } as Event,
-    ];
     expect(bannersOf(events, told).map((banner) => banner.title)).toEqual([
       "Scoring Phase",
       "Round 3",
+      "Movement Phase",
     ]);
   });
 
@@ -68,6 +63,7 @@ describe("bannersOf", () => {
     expect(bannersOf([{ unit_activated: { unit: 1 } }], told)[0]).toMatchObject({
       kind: "small",
       title: "Vex · Marauders",
+      lapses: true,
     });
   });
 

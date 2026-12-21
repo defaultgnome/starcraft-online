@@ -1,10 +1,10 @@
 // "Back to your game": the way into the live game from any other page.
 import { useLocation } from "@solidjs/router";
 import { createEffect, Show } from "solid-js";
-import { useActiveGame, useGameInfo } from "../data/queries";
+import { useActiveGame } from "../data/queries";
 import { useSession } from "../data/session";
 import { paths } from "../router";
-import { activeGameNotice, activeGameToOffer } from "./active-game";
+import { activeGameToOffer } from "./active-game";
 import { BackBanner } from "./BackBanner";
 
 export function ActiveGameBanner() {
@@ -24,16 +24,15 @@ export function ActiveGameBanner() {
     if (session.user() === null || active.isPending || active.isError) return null;
     return activeGameToOffer(active.data?.game_id, location.pathname);
   };
-  return <Show when={game()}>{(id) => <Notice game_id={id()} />}</Show>;
-}
-
-function Notice(props: { game_id: number }) {
-  const info = useGameInfo(() => props.game_id);
   return (
-    <BackBanner
-      notice={activeGameNotice(info.data?.status)}
-      href={paths.game(props.game_id)()}
-      action="Back to your game"
-    />
+    <Show when={game()}>
+      {(id) => (
+        <BackBanner
+          notice="You have a game in progress."
+          href={paths.game(id())()}
+          action="Back to your game"
+        />
+      )}
+    </Show>
   );
 }

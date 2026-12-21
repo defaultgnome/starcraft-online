@@ -2,6 +2,7 @@
 import { byId } from "../../data/ids";
 import type { ContentData } from "../../gen/data";
 import type { AbilityId, AbilityOwner, CardRef, GameView, Unit } from "../../gen/engine";
+import { RESOURCE_NAMES } from "../../ui/values";
 import { unitName } from "../unit-name";
 
 /** The ready cards the engine says may be named to lower a cost, by card index. */
@@ -69,21 +70,25 @@ export function ownerName(
   return unitName(content, view, owner.unit);
 }
 
-/** The cards the engine says may pay, by card index, with what each gives. */
-export function payers(
+/** What the player's card at `index` gives when Exhausted; 0 for a Creep Card. */
+export function resourceAt(
   content: ContentData,
   view: GameView,
   seat: number,
-  indexes: readonly number[],
-): { index: number; label: string }[] {
-  const held = view.players[seat]?.cards ?? [];
-  return indexes.flatMap((index) => {
-    const card = held[index] && cardOf(content, held[index].card);
-    const resource = card !== undefined && "resource" in card ? card.resource : 0;
-    return card ? [{ index, label: `Pay ${card.name} (${resource})` }] : [];
-  });
+  index: number,
+): number {
+  const held = view.players[seat]?.cards[index];
+  const card = held === undefined ? undefined : cardOf(content, held.card);
+  return card !== undefined && "resource" in card ? card.resource : 0;
 }
 
 export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {
   return units.filter((unit) => unit.owner === seat && unit.models.length > 0);
+}
+
+/** The resource the player's cards give, e.g. "CP", from their Faction Card; "" without one. */
+export function resourceNameOf(content: ContentData, view: GameView, seat: number): string {
+  const cards = (view.players[seat]?.cards ?? []).map((each) => cardOf(content, each.card));
+  const faction = cards.find((card) => card && "faction" in card);
+  return faction && "faction" in faction ? RESOURCE_NAMES[faction.faction] : "";
 }

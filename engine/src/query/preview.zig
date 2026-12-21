@@ -7,10 +7,12 @@ const followers_action = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const deploy_reach = @import("deploy_reach.zig");
 const moving = @import("movement.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
+const Deploying = deploy_reach.Deploying;
 const movement_rules = geometry.movement_rules;
 const Spot = geometry.place_followers.Spot;
 const Point = geometry.Point;
@@ -47,15 +49,19 @@ pub fn previewMove(
     view: *const GameView,
     move: moving.Move,
     placed: []const HandPlaced,
+    deploy: ?Deploying,
 ) moving.Error!MovePreview {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const snap = try judgedSnapped(&reader, move);
+    const snap = try judgedSnapped(&reader, move, deploy);
     const found = snap.found;
     try scratch.check();
     const check = found.check;
-    const reach = moving.reachOf(&reader, move);
+    const reach = if (deploy) |deploying|
+        deploy_reach.reachOf(&reader, move.unit, deploying)
+    else
+        moving.reachOf(&reader, move);
     const refused: MovePreview = .{
         .check = check,
         .spots = &.{},
@@ -87,8 +93,10 @@ const Snap = struct {
     snapped: ?Point = null,
 };
 
-/// The move judged, or judged again at the legal end it snaps to.
-fn judgedSnapped(reader: *const Reader, move: moving.Move) moving.Error!Snap {
+/// The move judged, or judged again at the legal end it snaps to. A Deploy is judged as asked:
+/// its spots come from `deployReach`.
+fn judgedSnapped(reader: *const Reader, move: moving.Move, deploy: ?Deploying) moving.Error!Snap {
+    if (deploy) |deploying| return .{ .found = try deploy_reach.judged(reader, move, deploying) };
     const asked = try moving.judged(reader, move);
     const problem = asked.check.problem orelse return .{ .found = asked };
     const end = try moving.snappedEnd(reader, move, problem) orelse return .{ .found = asked };
@@ -112,11 +120,15 @@ pub fn autoCoherency(
     view: *const GameView,
     move: moving.Move,
     placed: []const HandPlaced,
+    deploy: ?Deploying,
 ) moving.Error!AutoCoherency {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try moving.judged(&reader, move);
+    const found = if (deploy) |deploying|
+        try deploy_reach.judged(&reader, move, deploying)
+    else
+        try moving.judged(&reader, move);
     try scratch.check();
     const legal = found.legal orelse return error.IllegalMove;
     const path = found.check.path;
@@ -131,8 +143,11 @@ pub fn autoCoherency(
         held,
     ) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        // Only a Deploy is refused.
-        error.DeployRefused => unreachable,
+        // A Deploy with no room: the player sets the Followers by hand.
+        error.DeployRefused => return .{
+            .spots = try moving.unplaced(arena, legal.leader.unit.models.len, move.leader),
+            .in_coherency = false,
+        },
     };
     return .{ .spots = placement.spots, .in_coherency = placement.inCoherency() };
 }

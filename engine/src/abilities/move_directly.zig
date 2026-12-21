@@ -37,13 +37,15 @@ pub const Move = struct {
     pub const Direction = enum { towards, away };
 };
 
-/// Does nothing when the Unit is not on the battlefield, is Engaged (R-123), or has no legal
-/// end along the line.
+/// Does nothing when the Unit is not on the battlefield, is Engaged (R-123) or in SIEGE MODE,
+/// or has no legal end along the line.
 pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
     const exec = ctx.exec;
     const reader = exec.reader();
     const unit = exec.view().findUnit(move.unit) orelse return;
     if (!unit.onBattlefield() or reader.engaged(move.unit)) return;
+    // R-202
+    if (unit.statuses.siege_mode) return;
     const distance_max = geometry.limits.distance_query_max;
     const distance: u32 = @intCast(std.math.clamp(move.distance, 0, distance_max));
     if (distance == 0) return;

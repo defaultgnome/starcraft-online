@@ -7,10 +7,11 @@ import { radiusPx } from "../board/draw-shapes";
 import type { ScreenPoint } from "../board/gestures";
 import { tap_slop_world } from "../board/hit";
 import type { AbilitySource } from "./ability-pick";
-import { isBuilt } from "./action-words";
 import type { MenuEntry } from "./menu";
 
 export const petal_px = 40;
+export const petal_class =
+  "fr pointer-events-auto absolute grid size-10 place-items-center rounded-full";
 export const radius_min_px = 56;
 export const card_w_px = 320;
 const clear_px = 12;
@@ -89,14 +90,39 @@ export function ringLayout(
 
 /** Whether a petal centred here sits inside the board, clear of the turn pill and the card. */
 function fits(spot: ScreenPoint, size: Size): boolean {
+  const { left, right, top, bottom } = petalBounds(size);
+  return spot.x >= left && spot.x <= right && spot.y >= top && spot.y <= bottom;
+}
+
+/** Where a petal's centre may be. */
+function petalBounds(size: Size): Box {
   const margin = petal_px / 2 + edge_px;
-  const top = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
-  return (
-    spot.x >= margin &&
-    spot.x <= size.width - margin &&
-    spot.y >= top + petal_px / 2 &&
-    spot.y <= size.height - dock_bottom_px
+  const pill = size.width < pill_beside_tools_board_px ? pill_clear_under_tools_px : pill_clear_px;
+  return {
+    left: margin,
+    right: size.width - margin,
+    top: pill + petal_px / 2,
+    bottom: size.height - dock_bottom_px,
+  };
+}
+
+/** A petal's centre just above a Unit's Models, kept on the board; null when it is panned off. */
+export function badgeSpot(
+  models: { position: { x: number; y: number }; radius: number }[],
+  camera: Viewport,
+  size: Size,
+): ScreenPoint | null {
+  if (models.length === 0) return null;
+  const spots = models.map((model) => toScreen(camera, model.position));
+  const x = spots.reduce((sum, spot) => sum + spot.x, 0) / spots.length;
+  const y = spots.reduce((sum, spot) => sum + spot.y, 0) / spots.length;
+  if (x < 0 || x > size.width || y < 0 || y > size.height) return null;
+  const edge = Math.min(
+    ...spots.map((spot, at) => spot.y - radiusPx(camera, models[at]?.radius ?? 0)),
   );
+  const { left, right, top, bottom } = petalBounds(size);
+  const above = edge - 2 * ring_gap_px - clear_px - petal_px / 2;
+  return { x: clamp(x, left, right), y: clamp(above, top, bottom) };
 }
 
 /** Petals evenly round the circle, else packed closer on the arc that fits; from the top. */
@@ -204,8 +230,28 @@ export type Petal =
   | { kind: "action"; action: ActionKind }
   | { kind: "ability"; source: AbilitySource }
   | { kind: "pass" }
+  | { kind: "coherency" }
+  | { kind: "cancel" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
+
+/** What makes a petal the same petal from one list to the next: its button, and its digit key. */
+export function petalKey(petal: Petal): string {
+  if (petal.kind === "action") return petal.action;
+  if (petal.kind === "ability") return `ability ${petal.source}`;
+  if (petal.kind === "entry") return `entry ${petal.entry.label}`;
+  return petal.kind;
+}
+
+/**
+ * Where the petal a digit names is shown, or -1. Digits count `numbered`, the list with nothing
+ * armed, so arming one, which hides the others, moves no number.
+ */
+export function shownAt(shown: Petal[], numbered: Petal[], digit: number): number {
+  const wanted = numbered[digit];
+  if (wanted === undefined) return -1;
+  return shown.findIndex((petal) => petalKey(petal) === petalKey(wanted));
+}
 
 /** What the ring shows. `picking`: the usable abilities, while one is being chosen. */
 export function petalsOf(from: {
@@ -219,17 +265,31 @@ export function petalsOf(from: {
   picking: MenuEntry[] | null;
   /** The Unit's info can be opened. */
   info: boolean;
+  /** The armed Action's petal: it stands alone until the Action is done or dropped. */
+  armed: Petal | null;
+  /** Auto coherency can run now. */
+  coherency: boolean;
+  /** A Leading Model is down: X drops the whole staged move. */
+  cancel?: boolean;
+  /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
+  placing?: boolean;
 }): Petal[] {
   if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
+  if (from.placing) return [];
   const petals: Petal[] = [];
-  if (from.acting) {
+  if (from.armed !== null) {
+    petals.push(from.armed);
+  } else if (from.acting) {
     for (const action of from.actions) {
       if (action === "ability") {
         petals.push(...from.sources.map((source) => ({ kind: "ability" as const, source })));
-      } else if (isBuilt(action)) petals.push({ kind: "action", action });
+      } else petals.push({ kind: "action", action });
     }
     if (from.ending) petals.push({ kind: "pass" });
   }
+  // With no Action armed too: an answer that sets Models has its own staged move.
+  if (from.coherency) petals.push({ kind: "coherency" });
+  if (from.cancel) petals.push({ kind: "cancel" });
   if (from.info) petals.push({ kind: "info" });
   return petals;
 }

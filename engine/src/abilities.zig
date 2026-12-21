@@ -14,6 +14,7 @@ const content = @import("content.zig");
 const effect = @import("effect.zig");
 const geometry = @import("geometry.zig");
 const place_file = @import("abilities/place.zig");
+const summon_file = @import("abilities/summon.zig");
 const ids = @import("ids.zig");
 const trigger_file = @import("trigger.zig");
 const arrival_file = @import("abilities/arrival.zig");
@@ -142,6 +143,9 @@ pub const Ability = struct {
     /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve
     /// reads the same values.
     path_rule: PathRule = .none,
+    /// What the path of the `ability_input` this ability asks for does, for the previews: the
+    /// answer's own code reads the same. An ability that takes a path itself has none.
+    answer_path: AnswerPath = .none,
     /// Its Unit targets may be the player's own Units hidden in Reserves (Closed Lists), shown
     /// before the use names them (ADR-0012).
     own_reserves_targets: bool = false,
@@ -157,10 +161,29 @@ pub const Ability = struct {
         move: i32,
         /// PLACE (X): `distance` in 1/100 inch.
         place: struct { distance: i32, rule: place_file.Rule = .{} },
-        /// Judged only when used (MORPH sets a new Unit).
-        morph,
+        /// SUMMON of this Unit, any number of Models, in Base contact with a Model of the acting
+        /// Unit.
+        summon: data.UnitProfileId,
+        /// MORPH: one Model of this card in Base contact with the acting Unit, out of
+        /// Engagement Range and 1" of any enemy.
+        morph: data.UnitProfileId,
+        /// A Unit of this card set where the card's text says (R-127); `rule` is the one its
+        /// resolve passes on, and its `check` judges the end.
+        set_unit: struct { profile: data.UnitProfileId, rule: summon_file.Rule },
         /// It reads no path: `takes_path` is false.
         none,
+    };
+
+    /// What the path of an answer sets.
+    pub const AnswerPath = union(enum) {
+        none,
+        /// The acting Unit's Models are set on the centre of its token of this kind (R-106).
+        at_token: Token.Kind,
+        /// The acting Unit's Models are set Within Coherency distance of its token (R-145).
+        near_token: Token.Kind,
+        /// The Nova on the battlefield is set Within Coherency distance of the Unit that owns
+        /// the ability (R-199).
+        near_owner,
     };
 
     /// An ability not written yet: refused when used, never offered, silent otherwise.
@@ -322,6 +345,13 @@ fn implementation(comptime name: []const u8) Ability {
 /// What is wrong with a written ability's hooks for its kind, or null.
 fn flaw(written: Ability) ?[]const u8 {
     if (!written.implemented) return null;
+    if (written.takes_path and written.answer_path != .none) {
+        return "has an answer path and takes a path";
+    }
+    // The previews read `path_rule`, the command check `takes_path`: they must agree.
+    if (written.takes_path == (written.path_rule == .none)) {
+        return "has takes_path and path_rule that disagree";
+    }
     if (written.kind == .reaction) {
         if (written.triggers.len == 0) return "has no triggers";
         if (written.eligible == null) return "has no eligible";
@@ -335,10 +365,6 @@ fn flaw(written: Ability) ?[]const u8 {
         // The listing cannot try a path out, so it would never offer the ability.
         if (written.takes_path and !written.open_aim) return "takes a path without open_aim";
         if (aimFlaw(written)) |wrong| return wrong;
-    }
-    // The previews read `path_rule`, the command check `takes_path`: they must agree.
-    if (written.takes_path == (written.path_rule == .none)) {
-        return "has takes_path and path_rule that disagree";
     }
     if (written.triggers.len > 0 and written.on == null) return "has triggers but no on";
     if (written.triggers.len == 0 and written.on != null) return "has on but no triggers";
@@ -490,8 +516,18 @@ test "a written ability must have what its kind is called with" {
     try std.testing.expectEqualStrings("has no eligible", flaw(triggered).?);
     const pathed: Ability = .{ .kind = .passive, .takes_path = true };
     try std.testing.expect(flaw(pathed) != null);
-    const ruled: Ability = .{ .kind = .passive, .path_rule = .morph };
+    const ruled: Ability = .{ .kind = .passive, .path_rule = .{ .morph = .ravager } };
     try std.testing.expect(flaw(ruled) != null);
+    const answering: Ability = .{
+        .kind = .passive,
+        .takes_path = true,
+        .path_rule = .{ .move = 100 },
+        .answer_path = .near_owner,
+    };
+    try std.testing.expectEqualStrings(
+        "has an answer path and takes a path",
+        flaw(answering).?,
+    );
 }
 
 test "a passive has triggers exactly when it has on" {

@@ -16,6 +16,8 @@ export interface EdgeZone {
 export interface ZonesDrawn {
   zones: EdgeZone[];
   markers: Point[];
+  /** Several cards at once: zones are outlines with no names, so the terrain stays readable. */
+  stacked?: boolean;
 }
 
 /** `colours` are the seats' Colours, seat 0 first. */

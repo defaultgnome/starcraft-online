@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accessPointEdge } from "../editor/access";
-import { piece, rect, seedState, stateWith } from "../editor/test-helpers";
+import { piece, rampState, rect, seedState, stateWith } from "../editor/test-helpers";
 import { type EditorState, piece_props_default } from "../editor/state";
 import {
   actionForKey,
@@ -297,40 +297,36 @@ describe("rotate tool", () => {
 });
 
 describe("access tool", () => {
-  const state = seedState();
+  const state = rampState();
 
-  it("a drag along a platform edge yields an on-edge segment", () => {
-    const ctx = context("access", state, [1]);
-    const step = drag(ctx, input(1000, 1490), [], input(1400, 1495));
+  it("a drag along a ramp edge yields an on-edge segment", () => {
+    const ctx = context("access", state, [3]);
+    const step = drag(ctx, input(400, 1195), [], input(600, 1190));
     expect(step.commit).toBeDefined();
-    const added = step.commit?.pieces[1]?.access_points.at(-1);
+    const added = step.commit?.pieces[3]?.access_points.at(-1);
     expect(added).toBeDefined();
     if (added)
-      expect(accessPointEdge(step.commit?.pieces[1]?.footprint ?? [], added)).not.toBeNull();
+      expect(accessPointEdge(step.commit?.pieces[3]?.footprint ?? [], added)).not.toBeNull();
   });
 
   it("a click on an existing access point selects it", () => {
-    const step = pointerDown(context("access", state, [1]), idle, input(600, 1050));
-    expect(step.access_selected).toEqual({ id: 1, index: 0 });
+    const step = pointerDown(context("access", state, [3]), idle, input(300, 1050));
+    expect(step.access_selected).toEqual({ id: 3, index: 0 });
     expect(step.gesture).toEqual(idle);
     expect(step.refused).toBeUndefined();
   });
 
-  it("a press elsewhere clears the selected access point", () => {
-    const step = pointerDown(context("access", state, [1]), idle, input(1200, 1000));
+  it("a press elsewhere clears the selected access point and starts nothing", () => {
+    const step = pointerDown(context("access", state, [3]), idle, input(450, 1050));
     expect(step.access_selected).toBeNull();
-  });
-
-  it("refuses a wall and a missing selection", () => {
-    expect(
-      pointerDown(context("access", state, [0]), idle, input(2400, 1800)).refused,
-    ).toBeDefined();
-    expect(pointerDown(context("access", state), idle, input(600, 1000)).refused).toBeDefined();
-  });
-
-  it("presses away from every edge start nothing", () => {
-    const step = pointerDown(context("access", state, [1]), idle, input(1200, 1000));
     expect(step.gesture).toEqual(idle);
+  });
+
+  it("refuses a platform, a wall and a missing selection", () => {
+    for (const selection of [[1], [0], []]) {
+      const step = pointerDown(context("access", state, selection), idle, input(600, 1000));
+      expect(step.refused).toBe("Select one ramp first");
+    }
   });
 });
 

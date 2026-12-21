@@ -1,13 +1,21 @@
 // An ability being aimed: what it is aimed at and paid with, and the Staged Action that makes.
+import { byId } from "../../data/ids";
+import type { ContentData } from "../../gen/data";
 import type {
   AbilityId,
   AbilityOption,
   AbilityOwner,
+  Base,
+  Deploying,
   Discount,
+  GameView,
   Point,
   Target,
   TokenKind,
+  Unit,
+  UnitProfileId,
 } from "../../gen/engine";
+import { baseOfProfile, standIn as standInOf } from "./reserve-base";
 import type { Staged } from "./staged";
 
 /** Soft limit: targets one command may name (engine `command_targets_max`). */
@@ -82,6 +90,12 @@ export function restingAim({ target_kind, takes_path }: Opening, targets: Target
   return target_kind ?? (takes_path ? "path" : "none");
 }
 
+/** Everything it is aimed at is named: what it costs may now be paid. */
+export function aimed({ target_kind, takes_path, targets, path }: Draft): boolean {
+  if (takes_path && path === null) return false;
+  return target_kind == null || targets.length > 0;
+}
+
 export function draftOf(opening: Opening): Draft {
   return {
     ...opening,
@@ -93,6 +107,112 @@ export function draftOf(opening: Opening): Draft {
     option: 0,
     path: null,
   };
+}
+
+/**
+ * The path as the board previews it, by the ability's own rule. The Unit that moves is a target in
+ * Reserves if one is named, else the one acting.
+ */
+export function moverOf(view: GameView, { unit, targets }: Draft): number | null {
+  const arriving = targets.flatMap((target) => {
+    if (!("unit" in target)) return [];
+    const named = byId(view.units, target.unit);
+    return named !== undefined && named.models.length === 0 ? [named.id] : [];
+  });
+  return arriving[0] ?? unit;
+}
+
+/** Who stands on the Move stage for an ability's path, and how it is judged. */
+export interface PathMover {
+  /** `Move.unit`: the Unit that acts or is moved. */
+  unit: number;
+  /** The ability whose rule judges the path; null for an own Move or a Deploy. */
+  ability: AbilityId | null;
+  /** The Unit comes in from Reserves by this way. */
+  deploy: Deploying | null;
+  /**
+   * The Models that arrive, held by the board under `unit`'s id; null where `unit`'s own Models
+   * are the ones placed.
+   */
+  standIn: Unit | null;
+}
+
+/** The Unit an ability moves or arrives as, and what judges it; null while none is known. */
+export function pathMover(view: GameView, content: ContentData, draft: Draft): PathMover | null {
+  const { ability, unit } = draft;
+  const acting = unit === null ? undefined : byId(view.units, unit);
+  const base = (profile: UnitProfileId) => {
+    const found = content.units.find((other) => other.id === profile);
+    return found === undefined ? null : baseOfProfile(found);
+  };
+  if (draft.indicator != null) return indicatorMover(view, draft, base);
+  if (draft.mode === "input") return answerMover(view, draft);
+  if (acting === undefined) return null;
+  const arrives = draft.listed?.arrives ?? null;
+  const arriving = arrives === null ? null : base(arrives.profile);
+  if (arrives !== null && arriving !== null) {
+    const standIn = standInOf({ ...acting, model_count_starting: arrives.models }, arriving);
+    return { unit: acting.id, ability, deploy: null, standIn };
+  }
+  const mover = moverOf(view, draft);
+  const moves = mover === null ? undefined : byId(view.units, mover);
+  // A Unit in Reserves with no Models: Confirm judges it.
+  return moves === undefined || moves.models.length === 0
+    ? null
+    : { unit: moves.id, ability, deploy: null, standIn: null };
+}
+
+/** A Unit in Reserves Deploys at a Faction Indicator, once it is named. */
+function indicatorMover(
+  view: GameView,
+  draft: Draft,
+  base: (profile: UnitProfileId) => Base | null,
+): PathMover | null {
+  const reserve = moverOf(view, draft);
+  const named = reserve === null ? undefined : byId(view.units, reserve);
+  const shape = named === undefined ? null : base(named.profile);
+  if (named === undefined || shape === null || draft.indicator == null) return null;
+  const via = { faction_indicator: { token: draft.indicator } };
+  return {
+    unit: named.id,
+    ability: null,
+    deploy: { via, from: null },
+    standIn: standInOf(named, shape),
+  };
+}
+
+/** The engine's `surprisedNova`: the Decoy's own Nova on the battlefield, else the first. */
+export function surprisedNova(view: GameView, hologram: number): Unit | undefined {
+  const decoy = byId(view.units, hologram);
+  const novas = view.units.filter(
+    (other) =>
+      other.owner === decoy?.owner &&
+      other.models.length > 0 &&
+      (other.profile === "nova_stealth" || other.profile === "nova_assault"),
+  );
+  return novas.find((other) => other.id === decoy?.summoned_by) ?? novas[0];
+}
+
+/** The answers that set a Unit: a Decoy, Nova's Surprise!, a Deep Tunnel or a Shade. */
+function answerMover(view: GameView, draft: Draft): PathMover | null {
+  const { ability, unit } = draft;
+  if (unit === null) return null;
+  if (ability === "holo_decoy") {
+    // The engine's `newestSummoned`: the Decoy the Nova just made.
+    const decoy = view.units
+      .filter((other) => other.profile === "holo_decoy" && other.summoned_by === unit)
+      .filter((other) => other.models.length > 0)
+      .at(-1);
+    return decoy === undefined
+      ? null
+      : { unit: decoy.id, ability: null, deploy: null, standIn: null };
+  }
+  if (ability === "surprise") {
+    const nova = surprisedNova(view, unit);
+    const standIn = nova === undefined ? null : { ...nova, id: unit };
+    return { unit, ability, deploy: null, standIn };
+  }
+  return { unit, ability, deploy: null, standIn: null };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

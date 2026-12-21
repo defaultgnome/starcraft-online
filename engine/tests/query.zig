@@ -2,10 +2,12 @@
 
 const std = @import("std");
 const engine = @import("engine");
+const data = @import("data");
 const geometry_limits = engine.geometry.limits;
 const abi = engine.wasm_abi;
 
 const gpa = std.testing.allocator;
+const Point = engine.geometry.Point;
 
 /// A marine Unit of two and an enemy marine, a wall between the near marine and the enemy.
 const view_json =
@@ -97,7 +99,7 @@ test "moveReach shades the cells the Leading Model may end in" {
     try expectContains(abi.moveReachJson, view_json,
         \\"reach":{"unit":1,"leader":0,"distance":50}
     , "{\"ok\":{\"first\":{\"x\":650,\"y\":950},\"step\":25,\"columns\":5,\"rows\":5," ++
-        "\"cells\":\"..#...###.#####.###...#..\"}}");
+        "\"cells\":\"..#...###.#####.###...#..\",\"base\":null}}");
 }
 
 test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
@@ -177,7 +179,7 @@ test "moveReach with no Leading Model named shades where any Model could lead to
     try expectContains(abi.moveReachJson, view_json,
         \\"reach":{"unit":1,"leader":null,"distance":50}
     , "{\"ok\":{\"first\":{\"x\":525,\"y\":950},\"step\":25,\"columns\":10,\"rows\":5," ++
-        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\"}}");
+        "\"cells\":\".#.....#..####..###." ++ "####.#########..###..#.....#..\",\"base\":null}}");
 }
 
 test "followerReach shades where a Follower may be set In Coherency" {
@@ -195,6 +197,93 @@ test "followerReach shades where a Follower may be set In Coherency" {
     try std.testing.expectEqual('#', cellAt(shading, 550, 1400));
     try std.testing.expectEqual('.', cellAt(shading, 700, 1400));
     try std.testing.expectEqual(null, cellAt(shading, 1100, 1400));
+}
+
+/// Three marines, and a thin wall just east of where the first leads them.
+const chain_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"movement",
+    \\"map":{"width":4400,"height":3000,"terrain":[{"kind":"wall","size":2,"footprint":
+    \\[{"x":840,"y":1350},{"x":860,"y":1350},{"x":860,"y":1450},{"x":840,"y":1450}]}]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":850,"y":1220},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+const chain_move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
+
+const ShadingResult = struct { ok: engine.query.Shading };
+
+fn chainShading(placed: []const u8) !std.json.Parsed(ShadingResult) {
+    const input = try std.mem.concat(gpa, u8, &.{
+        "{\"view\":", chain_json, ",", chain_move, ",\"placed\":[", placed, "],\"model\":2}",
+    });
+    defer gpa.free(input);
+    const buffer = try abi.queryJson("followerReach")(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    return std.json.parseFromSlice(ShadingResult, gpa, json, .{ .allocate = .alloc_always });
+}
+
+test "followerReach shades a spot linked only through a Follower the engine set" {
+    // checkFollowers takes it: the other Follower, where the engine set it, carries the link.
+    const set = chain_move ++ ",\"followers\":[{\"x\":850,\"y\":1620},{\"x\":1000,\"y\":1400}]";
+    try expectContains(abi.checkFollowersJson, chain_json, set, "\"problem\":null");
+    const found = try chainShading("");
+    defer found.deinit();
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1000, 1400));
+}
+
+test "followerReach counts a Model placed twice once" {
+    const one = "{\"model\":1,\"at\":{\"x\":850,\"y\":1620}}";
+    const sixty: [60][]const u8 = @splat(one);
+    const placed = try std.mem.join(gpa, ",", &sixty);
+    defer gpa.free(placed);
+    const found = try chainShading(placed);
+    defer found.deinit();
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1000, 1400));
+}
+
+/// Marines at `starts` on the Standard map (`hollowmere_divide`), whose platform 4 is
+/// 500..1700 by 500..1300.
+fn hollowmereView(arena: std.mem.Allocator, starts: []const Point) !engine.GameView {
+    const map = data.maps[@backingInt(data.MapId.hollowmere_divide)];
+    const models = try arena.alloc(engine.Model, starts.len);
+    for (models, starts) |*model, at| {
+        model.* = .{ .position = at, .base = .{ .circle = .{ .radius = 63 } }, .damage = 0 };
+    }
+    const units = try arena.alloc(engine.Unit, 1);
+    units[0] = .{ .id = 1, .owner = 0, .profile = .marine, .deployed = true, .models = models };
+    return .{
+        .rules_version = .current,
+        .round = 1,
+        .phase = .movement,
+        .map = try engine.Battlefield.fromMap(arena, map),
+        .units = units,
+        .decisions = &.{},
+    };
+}
+
+test "followerReach shades no HIGH GROUND that a Coherency Link cannot reach" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const starts = [_]Point{ .{ .x = 1300, .y = 1600 }, .{ .x = 1150, .y = 1600 } };
+    const view = try hollowmereView(arena, &starts);
+    const move: engine.query.Move = .{ .unit = 1, .leader = 0, .to = .{ .x = 1300, .y = 1400 } };
+    const shading = try engine.query.followerReach(arena, &view, move, &.{}, 1, null);
+    // On the platform, within the Coherency distance: the link crosses its solid edge.
+    try std.testing.expectEqual('.', cellAt(shading, 1300, 1200));
+    try std.testing.expectEqual('#', cellAt(shading, 1150, 1400));
+}
+
+test "moveReach shades no HIGH GROUND further by its ramp than the Speed" {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const view = try hollowmereView(arena, &.{.{ .x = 1800, .y = 1500 }});
+    const shading = try engine.query.moveReach(arena, &view, .{ .unit = 1, .leader = 0 });
+    try std.testing.expectEqual('.', cellAt(shading, 1500, 1200));
 }
 
 fn cellAt(shading: engine.query.Shading, x: i32, y: i32) ?u8 {
@@ -360,8 +449,10 @@ test "input the engine cannot read gets one message" {
     try expectContains(abi.measureJson, view_json, "\"a\":1", failure);
 }
 
-test "chargeTargets lists enemy ground Units, and none after a Disengage" {
-    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":1", "{\"ok\":[2]}");
+test "chargeOptions lists enemy ground Units, and none after a Disengage" {
+    const none_chosen = "\"unit\":1,\"targets\":[]";
+    const option = "{\"ok\":[{\"unit\":2,\"needs\":[4,5]}]}";
+    try expectContains(abi.chargeOptionsJson, view_json, none_chosen, option);
     const penalised = try std.mem.replaceOwned(
         u8,
         gpa,
@@ -370,13 +461,16 @@ test "chargeTargets lists enemy ground Units, and none after a Disengage" {
         "\"id\":1,\"disengage_penalty\":true,",
     );
     defer gpa.free(penalised);
-    try expectContains(abi.chargeTargetsJson, penalised, "\"unit\":1", "{\"ok\":[]}");
-    try expectContains(abi.chargeTargetsJson, view_json, "\"unit\":9", "There is no such Unit.");
+    try expectContains(abi.chargeOptionsJson, penalised, none_chosen, "{\"ok\":[]}");
+    const unknown = "\"unit\":9,\"targets\":[]";
+    try expectContains(abi.chargeOptionsJson, view_json, unknown, "There is no such Unit.");
+    const stale = "\"unit\":1,\"targets\":[2,2]";
+    try expectContains(abi.chargeOptionsJson, view_json, stale, "There is no such Unit.");
 }
 
 test "unitWeapons lists the Unit's weapons by loadout slot" {
     try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":1",
-        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2,"flamer_models":0}
+        \\{"ok":[{"weapon":"c_14_rifle","upgrade":null,"models":2,"flamer_models":0,"usable":true}
     );
     try expectContains(abi.unitWeaponsJson, view_json, "\"unit\":9", "There is no such Unit.");
 }
@@ -386,7 +480,7 @@ test "a Unit owned by no player is refused before anything reads that player's c
     defer gpa.free(stranger);
     const refused = "There is no such player.";
     // Each of these asks for the Unit's Speed.
-    try expectContains(abi.chargeTargetsJson, stranger, "\"unit\":1", refused);
+    try expectContains(abi.chargeOptionsJson, stranger, "\"unit\":1,\"targets\":[]", refused);
     const move =
         \\"move":{"unit":1,"leader":0,"to":{"x":700,"y":1200}}
     ;
@@ -533,9 +627,9 @@ test "checkMove judges an ability's path by the ability's own rule" {
         \\{"unit":1,"leader":0,"to":{"x":1250,"y":1000}}
     , "\"problem\":\"no_way\"");
     try expectAbility("blink", "{\"x\":700,\"y\":1900}", "\"problem\":\"too_far\"");
-    // A path the ability does not read, and a MORPH only its use can judge.
+    // A path the ability does not read, and a MORPH set off Base contact.
     try expectAbility("scanner_sweep", "{\"x\":700,\"y\":1100}", "\"problem\":\"end_illegal\"");
-    try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
+    try expectAbility("ravager_morph", "{\"x\":700,\"y\":1500}", "\"problem\":\"end_illegal\"");
 }
 
 test "previewMove snaps a Blink past its 6 inches to the nearest spot within them" {
@@ -575,4 +669,78 @@ test "an ability's path takes no charge, and sets the other Models around its en
     try expectContains(abi.placeFollowersJson, view_json,
         \\"move":{"unit":1,"leader":0,"to":{"x":1250,"y":1000},"ability":"blink"}
     , "{\"ok\":[{\"model\":1,");
+}
+
+fn reachShading(reach: []const u8) !std.json.Parsed(ShadingResult) {
+    const input = "{\"view\":" ++ view_json ++ ",\"reach\":{";
+    const whole = try std.mem.concat(gpa, u8, &.{ input, reach, "}}" });
+    defer gpa.free(whole);
+    const buffer = try abi.moveReachJson(gpa, whole);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    return std.json.parseFromSlice(ShadingResult, gpa, json, .{ .allocate = .alloc_always });
+}
+
+test "moveReach shades an ability's move as far as the ability says" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"go_go_go\"");
+    defer found.deinit();
+    // Go! Go! Go! is 2 inches; a Marine's Speed goes further.
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 700, 1200));
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 850, 1150));
+}
+
+test "moveReach shades a PLACE wherever it may set the Leading Model, past a wall" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"blink\"");
+    defer found.deinit();
+    // Behind the wall, which a Move cannot walk round in range; and past Blink's 6 inches.
+    try std.testing.expectEqual('#', cellAt(found.value.ok, 1250, 1000));
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 1150, 1450));
+}
+
+test "moveReach shades a MORPH's ring of Base contact, not the Unit's own spot" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"ravager_morph\"");
+    defer found.deinit();
+    try std.testing.expect(std.mem.indexOfScalar(u8, found.value.ok.cells, '#') != null);
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 700, 1000));
+}
+
+test "usableAbilities says which paths can be shaded" {
+    const stalker = try std.mem.replaceOwned(u8, gpa, view_json, "\"marine\"", "\"stalker\"");
+    defer gpa.free(stalker);
+    const players = "\"players\":[{\"cards\":[{\"card\":{\"faction\":\"daelaam\"}," ++
+        "\"exhausted\":false}]},{}],\"decisions\":[]";
+    const view = try std.mem.replaceOwned(u8, gpa, stalker, "\"decisions\":[]", players);
+    defer gpa.free(view);
+    try expectContains(abi.usableAbilitiesJson, view, "\"unit\":1", "\"shaded\":true");
+}
+
+test "usableAbilities names the Unit an arrival creates" {
+    const corpser = try std.mem.replaceOwned(u8, gpa, view_json, "\"marine\"", "\"corpser\"");
+    defer gpa.free(corpser);
+    const cards = "\"players\":[{\"cards\":[{\"card\":{\"faction\":\"zerg_swarm\"}," ++
+        "\"exhausted\":false},{\"card\":{\"tactical\":\"lair\"},\"exhausted\":false}]},{}]," ++
+        "\"decisions\":[]";
+    const view = try std.mem.replaceOwned(u8, gpa, corpser, "\"decisions\":[]", cards);
+    defer gpa.free(view);
+    try expectContains(
+        abi.usableAbilitiesJson,
+        view,
+        "\"unit\":1",
+        "\"arrives\":{\"profile\":\"roachling\",\"models\":3}",
+    );
+}
+
+test "deployReach and previewMove of a Deploy cross the JSON boundary" {
+    const units_end = comptime std.mem.indexOf(u8, view_json, "],\n\"decisions\"").?;
+    const reserve_json = view_json[0..units_end] ++
+        \\,{"id":3,"owner":0,"profile":"marine","deployed":false,"models":[
+        \\{"position":{"x":0,"y":0},"base":{"circle":{"radius":63}},"damage":0}]}],"decisions":[]}
+    ;
+    try expectContains(abi.queryJson("deployReach"), reserve_json,
+        \\"reach":{"unit":3,"via":{"entry_edge":{}}}
+    , "\"ok\":{\"first\"");
+    try expectContains(abi.queryJson("previewMove"), reserve_json,
+        \\"move":{"unit":3,"leader":0,"to":{"x":700,"y":200}},"placed":[],
+        \\"deploy":{"via":{"entry_edge":{}},"from":null}
+    , "\"ok\":");
 }

@@ -523,3 +523,27 @@ test "a reduction counts for a Reaction too" {
     }));
     try expectEqual(0, s.unitOf(medics).effects.len);
 }
+
+test "abilityDue: the printed cost, less a card discount; none for a cost the player chooses" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const medics = try s.put(0, .medic, .{ .at = &.{at(1000, 1000)} });
+    const defiler = try s.put(0, .defiler, .{ .at = &.{at(2000, 1000)}, .upgrades = &.{.plague} });
+    try s.deal(0, &.{.{ .card = academy }});
+    s.setPhase(.movement);
+    const medpack: engine.query.PointAim = .{
+        .unit = medics,
+        .owner = .{ .unit = medics },
+        .ability = .medpack,
+    };
+    const plague: engine.query.PointAim = .{
+        .unit = defiler,
+        .owner = .{ .unit = defiler },
+        .ability = .plague,
+    };
+    const arena = s.arena.allocator();
+    try expectEqual(1, try engine.query.abilityDue(arena, s.view(), medpack, &.{}));
+    const off: []const @TypeOf(own(medics, .medpack).discounts[0]) = &.{.{ .card = 0 }};
+    try expectEqual(0, try engine.query.abilityDue(arena, s.view(), medpack, off));
+    try expectEqual(null, try engine.query.abilityDue(arena, s.view(), plague, &.{}));
+}

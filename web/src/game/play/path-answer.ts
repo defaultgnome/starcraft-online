@@ -5,8 +5,8 @@ import { counted } from "../../ui/values";
 import { previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
-import { action_labels, hand_words, problem_words } from "./action-words";
-import type { PathPick, PathPickOptions } from "./path-stage";
+import { action_labels, hand_words, handRefusal, problem_words } from "./action-words";
+import { type PathPick, type PathPickOptions, spotted } from "./path-stage";
 import type { PathKind, Staged } from "./staged";
 
 const move_kinds: Record<PathPick["kind"], MoveKind> = {
@@ -14,9 +14,22 @@ const move_kinds: Record<PathPick["kind"], MoveKind> = {
   run: "run",
   disengage: "disengage",
   charge_move: "charge",
+  close_ranks: "close_ranks",
 };
 
 export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
+
+/** A path as previewed: a Close Ranks' too, which is sent only as part of its attack. */
+export type PathPreviewed = PathStaged | Extract<Staged, { kind: "close_ranks" }>;
+
+/** What carries a path's Followers: a staged path or Deploy, or an ability's own path. */
+interface Pathed {
+  unit: number;
+  leader: number;
+  to: Point;
+  followers?: Point[];
+  follower_facings?: number[];
+}
 
 export interface Preview {
   lines: string[];
@@ -33,13 +46,11 @@ export interface Preview {
 }
 
 /** The move the engine judges for the pick's Leading Model going to `to`. */
-export function moveOf(
-  { unit, kind, leader, distance, targets, facing }: PathPick,
-  to: Point,
-): Move {
+export function moveOf(pick: PathPick, to: Point): Move {
+  const { unit, kind, leader, distance, targets, facing } = pick;
   const charge_targets = targets ?? [];
   const waypoints = null;
-  const ability = null;
+  const { ability } = pick;
   const rest = { waypoints, distance, charge_targets, ability, facing };
   return { kind: move_kinds[kind], unit, leader, to, ...rest };
 }
@@ -66,12 +77,12 @@ export function stuckAt(options: PathPickOptions, unit: number, leader: number):
 }
 
 // `blind`: a Charge move whose declaration was not heard, so only the engine can refuse it.
-export function previewOf(staged: PathStaged, board: BoardModel, blind: boolean): Preview {
+export function previewOf(staged: PathPreviewed, board: BoardModel, blind: boolean): Preview {
   const answer = board.preview();
   const not_ready = { ready: false, lost: [] };
   if (answer.kind === "failed") return { ...not_ready, lines: [answer.message] };
   if (answer.kind === "waiting") return { ...not_ready, lines: [] };
-  const { move, check, lost, hand_problem, reach } = answer.value;
+  const { move, check, held, lost, hand_problem, reach } = answer.value;
   // An answer about an earlier drag frame says nothing of this one.
   if (!sameEnd(move, staged)) return { ...not_ready, lines: [] };
   if (check.problem === "disengage_fails") {
@@ -82,7 +93,12 @@ export function previewOf(staged: PathStaged, board: BoardModel, blind: boolean)
   const of = reach === null ? "" : ` / ${inchLabel(reach)}`;
   const lines = [`${label} ${inchLabel(check.length)}${of}`];
   if (check.problem !== null) {
-    return { lines: [...lines, problem_words[check.problem]], ready: blind, lost: [], bad: true };
+    return {
+      lines: [...lines, problem_words[check.problem]],
+      ready: blind && !held,
+      lost: [],
+      bad: true,
+    };
   }
   if (staged.kind !== "charge_move") return followersPreview(lines, lost, hand_problem);
   if (hand_problem !== null) {
@@ -99,7 +115,7 @@ function followersPreview(
   problem: FollowersCheckProblem | null,
 ): Preview {
   if (problem !== null) {
-    const why = `${hand_words[problem]} Move it or use Auto coherency.`;
+    const why = handRefusal(problem);
     return { lines: [...lines, why], ready: false, lost: [], bad: true };
   }
   if (lost.length === 0) return { lines, ready: true, lost };
@@ -108,13 +124,16 @@ function followersPreview(
 }
 
 /** The staged path as sent: with the Models placed by hand, once the engine takes them all. */
-export function withFollowers(
+export function withFollowers<S extends Pathed>(
   options: PathPickOptions,
   pick: PathPick | null,
-  staged: PathStaged,
-): PathStaged {
+  staged: S,
+): S {
   if (pick === null || pick.placed.length === 0) return staged;
-  if (pick.kind !== "charge_move") return allFollowers(options, pick, staged);
+  // A Charge's and a Deploy's Followers are the engine's to place, hands over its spots.
+  if (pick.kind !== "charge_move" && !spotted(pick)) {
+    return allFollowers(options, pick, staged);
+  }
   const answer = options.board.preview();
   // The board's answer, unless it is not about this end and placement yet (read before flush).
   const fresh =
@@ -123,7 +142,13 @@ export function withFollowers(
     answer.value.placed === pick.placed;
   const current = fresh
     ? answer
-    : askPreview(options.engine(), options.view(), moveOf(pick, staged.to), pick.placed);
+    : askPreview(
+        options.engine(),
+        options.view(),
+        moveOf(pick, staged.to),
+        pick.placed,
+        pick.deploy,
+      );
   if (current.kind !== "ok" || current.value.manual.length === 0) return staged;
   const { manual, manual_facings } = current.value;
   // Facings go only where the player turned a Model by hand; else they follow the leader.
@@ -134,17 +159,20 @@ export function withFollowers(
 }
 
 // Every Follower is where the player has it, placed or still standing: all are sent.
-function allFollowers(options: PathPickOptions, pick: PathPick, staged: PathStaged): PathStaged {
+function allFollowers<S extends Pathed>(options: PathPickOptions, pick: PathPick, staged: S): S {
   const placed = [...pick.placed].sort((a, b) => a.model - b.model);
   const followers = placed.map((hand) => hand.at);
   // Facings go only where the player turned a Model by hand; else they follow the leader.
-  if (!placed.some((hand) => hand.facing !== undefined)) return { ...staged, followers };
-  const unit = byId(options.view().units, pick.unit);
+  if (!placed.some((hand) => hand.facing !== undefined)) return { ...staged, followers } as S;
+  const unit = options.board.unitOf(pick.unit);
   const facing = pick.facing ?? unit?.models[pick.leader]?.facing ?? 0;
   const follower_facings = placed.map((hand) => hand.facing ?? facing);
-  return { ...staged, followers, follower_facings };
+  return { ...staged, followers, follower_facings } as S;
 }
 
-function sameEnd(move: Move, { unit, leader, to }: PathStaged): boolean {
+function sameEnd(
+  move: Move,
+  { unit, leader, to }: Pick<Pathed, "unit" | "leader" | "to">,
+): boolean {
   return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
 }

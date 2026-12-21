@@ -59,12 +59,15 @@ function fakeExports(
     lineOfSight: answer,
     clearanceObstacles: answer,
     moveReach: answer,
+    deployReach: answer,
     previewMove: answer,
     followerReach: answer,
     autoCoherency: answer,
     checkDeploy: answer,
     deployWays: answer,
     pointTargets: answer,
+    abilityTargets: answer,
+    abilityDue: answer,
     freeEdges: answer,
     casualtyChoices: answer,
     visibleModelsAll: answer,
@@ -73,7 +76,7 @@ function fakeExports(
     legalActions: answer,
     unitWeapons: answer,
     validTargets: answer,
-    chargeTargets: answer,
+    chargeOptions: answer,
     usableAbilities: answer,
     eligibleReactions: answer,
     triggerNamed: answer,
@@ -136,6 +139,15 @@ test("a result that is not JSON throws, and both buffers are still freed", () =>
   const fake = fakeExports(() => "{oops");
   expect(() => engineFrom(fake.exports).tableLimits(settings)).toThrow();
   expect(fake.alloced.size).toBe(2);
+  expectAllFreed(fake);
+});
+
+test("a board_full result is a failure with its code, through the real mapping", () => {
+  const fake = fakeExports(() => '{"board_full":"There are too many Units."}');
+  expect(engineFrom(fake.exports).tableLimits(settings)).toEqual({
+    failure: "There are too many Units.",
+    code: "board_full",
+  });
   expectAllFreed(fake);
 });
 
@@ -218,7 +230,14 @@ test("the board's queries send the view's handle with their argument", () => {
   });
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
-  const reach = { unit: 1, leader: 0, distance: null, facing: null };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  };
   const rest = { waypoints: null, charge_targets: [], ability: null };
   const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };
   const placed = [{ model: 1, at: { x: 3, y: 4 } }];
@@ -226,19 +245,21 @@ test("the board's queries send the view's handle with their argument", () => {
     engine.moveReach(view, reach),
     engine.previewMove(view, move, placed),
     engine.followerReach(view, move, placed, 2),
-    engine.autoCoherency(view, move, placed),
+    engine.autoCoherency(view, move, placed, { via: { entry_edge: {} }, from: { x: 5, y: 6 } }),
+    engine.deployReach(view, { unit: 3, via: { entry_edge: {} }, leader: 0, facing: null }),
     engine.visibleModelsAll(view, 1),
     engine.measure(view, 2, 1),
     engine.applyEvents(view, []),
     engine.tokenBase("force_wall"),
   ];
-  expect(results).toEqual(Array(8).fill({ ok: 7 }));
+  expect(results).toEqual(Array(9).fill({ ok: 7 }));
   expect(fake.set).toEqual(['{"round":1}']);
   expect(inputs).toEqual([
     { view: 1, reach },
-    { view: 1, move, placed },
-    { view: 1, move, placed, model: 2 },
-    { view: 1, move, placed },
+    { view: 1, move, placed, deploy: null },
+    { view: 1, move, placed, model: 2, deploy: null },
+    { view: 1, move, placed, deploy: { via: { entry_edge: {} }, from: { x: 5, y: 6 } } },
+    { view: 1, reach: { unit: 3, via: { entry_edge: {} }, leader: 0, facing: null } },
     { view: 1, unit: 1 },
     { view: 1, a: 2, b: 1 },
     { view: 1, events: [] },
@@ -269,11 +290,11 @@ test("the attack queries send the view's handle, the Unit and the weapon slot", 
   const view = { round: 1 } as unknown as GameView;
   engine.unitWeapons(view, 4);
   engine.validTargets(view, 4, 1);
-  engine.chargeTargets(view, 4);
+  engine.chargeOptions(view, 4, [8]);
   expect(seen).toEqual([
     '{"view":1,"unit":4}',
     '{"view":1,"unit":4,"weapon":1}',
-    '{"view":1,"unit":4}',
+    '{"view":1,"unit":4,"targets":[8]}',
   ]);
   expectAllFreed(fake);
 });

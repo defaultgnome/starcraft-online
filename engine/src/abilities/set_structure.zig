@@ -14,6 +14,9 @@ const Rejection = @import("../rejection.zig").Rejection;
 /// "More than 10\" away from any Enemy model", in 1/100 inch.
 const enemy_distance = 1000;
 
+/// What the Units this sets keep from the enemy.
+pub const rule: Ctx.SetRule = .{ .enemy_distance_more_than = enemy_distance };
+
 /// The player's `profile` is on the battlefield already, so no path sets one.
 pub fn standing(
     reader: *const Reader,
@@ -41,7 +44,7 @@ pub fn resolve(
     profile: data.UnitProfileId,
     source: data.AbilityId,
 ) Ctx.Error!void {
-    try ctx.setUnit(profile, use.path.?, .{ .enemy_distance_more_than = enemy_distance });
+    try ctx.setUnit(profile, use.path.?, rule);
     const set = ctx.reader.view.units[ctx.reader.view.units.len - 1].id;
     try ctx.addEffect(set, .{
         .source = source,

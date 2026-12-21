@@ -35,9 +35,13 @@ export type SideCards = Pick<
 
 export interface CardModel {
   id: string;
+  /** Its place in the player's cards of the Game View, as a payment names it; null off them. */
+  index: number | null;
   name: string;
   /** The resource the card gives when Exhausted, e.g. "2 CP". */
   worth: string | null;
+  /** The number of `worth`, shown before the name. */
+  value: number | null;
   abilities: { name: string; text: string }[];
   status: "ready" | "active" | "spent";
 }
@@ -246,36 +250,41 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
   const virus = content.virus_cards.filter((card) => card.id === cards.virus_card);
   const models = [
     ...[...faction, ...tactical].map(resourceCardModel),
-    ...[...creep, ...virus].map((card) => cardModel(card, null)),
+    ...[...creep, ...virus].map((card) => cardModel(card)),
   ];
   return withStatus(models, held);
 }
 
 // A List may hold two of a Tactical Card, so each state answers for one of them.
 function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
-  const left = [...held];
+  const taken = new Set<number>();
   return models.map((model) => {
-    const at = left.findIndex(({ card }) => Object.values(card)[0] === model.id);
-    const [state] = at < 0 ? [] : left.splice(at, 1);
-    return state?.exhausted ? { ...model, status: "spent" } : model;
+    const index = held.findIndex(
+      ({ card }, at) => !taken.has(at) && Object.values(card)[0] === model.id,
+    );
+    if (index < 0) return model;
+    taken.add(index);
+    return { ...model, index, status: held[index]?.exhausted ? "spent" : model.status };
   });
 }
 
 function cardModel(
   card: { id: string; name: string; abilities: AbilityText[] },
-  worth: string | null,
+  resource?: { value: number; name: string },
 ): CardModel {
   return {
     id: card.id,
+    index: null,
     name: card.name,
-    worth,
+    worth: resource ? `${resource.value} ${resource.name}` : null,
+    value: resource?.value ?? null,
     abilities: card.abilities.map(({ name, text }) => ({ name, text })),
     status: "ready",
   };
 }
 
 function resourceCardModel(card: FactionCard | TacticalCard): CardModel {
-  return cardModel(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`);
+  return cardModel(card, { value: card.resource, name: RESOURCE_NAMES[card.faction] });
 }
 
 /** Every Faction, Tactical, Creep and Virus Card of the Content Data, for `/dev/cards`. */
@@ -283,8 +292,8 @@ export function allCardModels(content: ContentData): CardModel[] {
   return [
     ...content.faction_cards.map(resourceCardModel),
     ...content.tactical_cards.map(resourceCardModel),
-    ...content.creep_cards.map((card) => cardModel(card, null)),
-    ...content.virus_cards.map((card) => cardModel(card, null)),
+    ...content.creep_cards.map((card) => cardModel(card)),
+    ...content.virus_cards.map((card) => cardModel(card)),
   ];
 }
 

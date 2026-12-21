@@ -156,6 +156,16 @@ function Table(
       actions={
         <>
           <ScoringButton view={props.view} names={names()} mission={mission()} />
+          {/* The `download` name also keeps the router from taking the click. */}
+          <a
+            role="menuitem"
+            class="pm-i"
+            href={`/api/games/${props.info.game_id}/export.json`}
+            download={`match-${props.info.game_id}.json`}
+          >
+            <Icon name="download" />
+            Download match
+          </a>
           <a role="menuitem" class="pm-i" href={paths.history()}>
             <Icon name="history" />
             Back to History
@@ -191,9 +201,9 @@ function createPlayback(
     () => [playing(), speed()] as const,
     ([on, per_second]) => {
       if (!on) return;
-      // A step waits for the banners: they would fall behind, and play on after Pause.
+      // A step waits for the big banners: they would fall behind, and play on after Pause.
       const step = () => {
-        if (!feedback.announcing()) forward();
+        if (!feedback.announcingBig()) forward();
       };
       const timer = setInterval(step, 1000 / Number(per_second));
       return () => clearInterval(timer);

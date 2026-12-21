@@ -26,14 +26,14 @@ const rememberOnSelf = @import("../self_effects.zig").rememberOnSelf;
 const ready_for_pickup_distance = 1200;
 const griffin_distance = 1200;
 const engagement = 100;
+const drone_rule: Ctx.SetRule = .{ .enemy_distance_more_than = engagement };
 const pickup_rule: Ctx.PlaceRule = .{ .keeps_out_of_engagement = true };
 
 pub const griffin_support: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Sabotage Drone is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .sabotage_drone, .rule = drone_rule } },
     .check = griffinCheck,
     .resolve = griffinResolve,
     .triggers = &.{.round_ending},
@@ -51,7 +51,7 @@ pub const rapid_ingress: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .point_defense_drone, .rule = drone_rule } },
     .check = ingressCheck,
     .resolve = ingressResolve,
     .triggers = &.{.round_ending},
@@ -112,7 +112,7 @@ fn ingressCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn ingressResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.setUnit(.point_defense_drone, use.path.?, .{ .enemy_distance_more_than = engagement });
+    try ctx.setUnit(.point_defense_drone, use.path.?, drone_rule);
 }
 
 fn ingressDue(reader: *const Reader, occasion: abilities.Occasion) bool {
@@ -141,7 +141,7 @@ fn griffinCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
 }
 
 fn griffinResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
-    try ctx.setUnit(.sabotage_drone, use.path.?, .{ .enemy_distance_more_than = engagement });
+    try ctx.setUnit(.sabotage_drone, use.path.?, drone_rule);
 }
 
 fn griffinDue(reader: *const Reader, occasion: abilities.Occasion) bool {

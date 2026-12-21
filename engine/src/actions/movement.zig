@@ -2,6 +2,7 @@
 //! refuses. Whose turn it is, and which Actions the Phase offers, is the caller's.
 
 const std = @import("std");
+const GameView = @import("../game_view.zig").GameView;
 const base_size = @import("../base_size.zig");
 const content = @import("../content.zig");
 const geometry = @import("../geometry.zig");
@@ -48,7 +49,7 @@ pub fn deploy(
     if (deployProblem(exec, unit, path)) |rejection| return rejection;
     if (path.via != .entry_edge) return arrival.arrive(exec, unit, path);
     const found = exec.view().findUnit(unit).?;
-    const refused = try deployMove(exec, unit, path, entryOf(exec, found, path.from));
+    const refused = try deployMove(exec, unit, path, entryOf(exec.view(), found, path.from));
     if (refused) |rejection| return rejection;
     try arrival.entered(exec, unit, path.via);
     return null;
@@ -66,7 +67,8 @@ pub fn deployMove(
     const reader = exec.reader();
     const budget = budgetOf(characteristics.speedInReserves(&reader, unit) orelse
         return .not_eligible_now);
-    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
+    const zones = try enemyZones(exec.arena, exec.view(), found.owner) orelse
+        return .not_eligible_now;
     const from = entry orelse return .deploy_refused;
     // FAQ: a Unit in Reserves has no working abilities, so only its player's cards answer.
     const rules = followers.rulesWith(&reader, unit);
@@ -86,7 +88,8 @@ pub fn deploySet(exec: *Exec, unit: ids.UnitId, path: Command.UnitPath) Exec.Err
     // Set, not moved: there is no way to name.
     if (path.waypoints.len > 0) return .end_illegal;
     const found = exec.view().findUnit(unit).?;
-    const zones = try enemyZones(exec, found.owner) orelse return .not_eligible_now;
+    const zones = try enemyZones(exec.arena, exec.view(), found.owner) orelse
+        return .not_eligible_now;
     const rule: movement_rules.EndRule = .{ .deploy = zones };
     const arriving = try followers.stageArrival(exec, unit, path.leader, path.to);
     const staged = arriving.turned(path.facing, path.follower_facings);
@@ -243,6 +246,17 @@ pub fn leaderPath(
     rule: movement_rules.EndRule,
     budget: u32,
 ) Exec.Error!Route {
+    return leaderPathIn(exec.arena, staged, command, rule, budget);
+}
+
+/// `leaderPath` without an Exec, for a query.
+pub fn leaderPathIn(
+    arena: std.mem.Allocator,
+    staged: *const followers.Staged,
+    command: Command.UnitPath,
+    rule: movement_rules.EndRule,
+    budget: u32,
+) std.mem.Allocator.Error!Route {
     const obstacles = &staged.obstacles;
     const start = staged.start();
     // R-040: only the end must stand clear of walls; the way there may cross low ones.
@@ -258,12 +272,12 @@ pub fn leaderPath(
             .ok => |length| if (length > budget) return .{ .rejected = .path_too_long },
         }
         const parts: []const []const Point = &.{ &.{start}, waypoints, &.{command.to} };
-        return .{ .path = try std.mem.concat(exec.arena, Point, parts) };
+        return .{ .path = try std.mem.concat(arena, Point, parts) };
     }
     // R-080: with no waypoints, the shortest path from `start` is used (a Deploy's start is the
     // point the command names, touching the Entry Edge).
     const found = geometry.paths.shortestPath(
-        exec.arena,
+        arena,
         obstacles,
         start,
         command.to,
@@ -314,6 +328,8 @@ fn moverProblem(exec: *const Exec, unit: ids.UnitId, path: Command.UnitPath) ?Re
     if (path.leader >= found.models.len) return .end_illegal;
     // Only a Deploy comes in from somewhere.
     if (path.via != .entry_edge) return .not_eligible_now;
+    // Part 11, SIEGE MODE: no Move, Disengage or Run. R-202: an ability's Move included.
+    if (found.statuses.siege_mode) return .not_eligible_now;
     return pointsProblem(exec, path);
 }
 
@@ -343,22 +359,24 @@ fn boardHasRoom(exec: *const Exec, model_count: u8) bool {
 }
 
 /// The Zones of Influence of the other player's Entry Edges; null before the cards are set.
-pub fn enemyZones(exec: *Exec, owner: ids.PlayerId) Exec.Error!?[]const geometry.measure.Zone {
-    const view = exec.view();
+pub fn enemyZones(
+    arena: std.mem.Allocator,
+    view: *const GameView,
+    owner: ids.PlayerId,
+) std.mem.Allocator.Error!?[]const geometry.measure.Zone {
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[1 - owner].colour orelse return null;
     var zones: std.ArrayList(geometry.measure.Zone) = .empty;
     for (card.entry_edges) |edge| {
         if (edge.colour != colour) continue;
         const depth = card.zone_of_influence_depth_inches;
-        try zones.append(exec.arena, geometry.measure.zoneOfInfluence(&view.map, edge, depth));
+        try zones.append(arena, geometry.measure.zoneOfInfluence(&view.map, edge, depth));
     }
     return zones.items;
 }
 
 /// The own Entry Edge a Base centred on `from` touches from outside (R-033).
-fn entryOf(exec: *const Exec, unit: *const Unit, from: ?Point) ?followers.Entry {
-    const view = exec.view();
+pub fn entryOf(view: *const GameView, unit: *const Unit, from: ?Point) ?followers.Entry {
     const point = from orelse return null;
     const card = content.deploymentCard(view.rules_version, view.deployment orelse return null);
     const colour = view.players[unit.owner].colour orelse return null;

@@ -3,28 +3,34 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const command = @import("../command.zig");
 const data = @import("data");
 const geometry = @import("../geometry.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const Model = @import("../unit.zig").Model;
 const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const place_query = @import("place.zig");
+const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
+const deploy_reach = @import("deploy_reach.zig");
+const followers_action = @import("../actions/followers.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
 
 /// The spacing of the cells, in 1/100 inch. Deliberately its own number: it sets how fine the
 /// preview is, not the grid the rules search for a legal spot (`limits.grid_step_hundredths`).
-const cell_step = 25;
+pub const cell_step = 25;
 /// Soft limit, in 1/100 inch: the furthest move that is shaded, which keeps the cells and the
 /// time they take within reason.
-const shading_distance_max = 3000;
+pub const shading_distance_max = 3000;
 
 pub const Error = movement.Error || error{CardOutOfRange};
 
@@ -50,6 +56,12 @@ pub const Reach = struct {
     distance: ?u32 = null,
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
     facing: ?geometry.Facing = null,
+    /// The ability whose path this is (Blink, Go! Go! Go!), shaded by its own rule. `distance`
+    /// is then ignored and `leader` null means Model 0.
+    ability: ?data.AbilityId = null,
+    /// The path of a Close Ranks: 3 inches, ending closer (rules 8.8.1). `distance` is then
+    /// ignored.
+    close_ranks: bool = false,
 };
 
 pub const Shading = struct {
@@ -61,38 +73,267 @@ pub const Shading = struct {
     /// Row by row, one character a cell: '#' the Model may end its move with its centre there,
     /// '.' it may not.
     cells: []const u8,
+    /// The Base the cells are centres of, where it is not the Unit's own (SUMMON).
+    base: ?geometry.Base = null,
 };
 
-/// For Move, Run and Disengage.
+/// For Move, Run, Disengage and an ability's path.
 pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const shaded = if (reach.ability) |ability|
+        try abilityReach(&reader, board, reach, ability)
+    else
+        try ordinaryReach(&reader, board, reach);
+    try scratch.check();
+    return shaded;
+}
+
+fn ordinaryReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+) movement.Error!Shading {
     const named = reach.leader;
     const leader =
-        try movement.leadingModel(&reader, board, reach.unit, named orelse 0, reach.facing);
-    const distance = try movement.distanceOf(&reader, &leader, reach.distance);
-    try scratch.check();
-    if (distance > shading_distance_max) return error.DistanceTooLong;
+        try movement.leadingModel(reader, board, reach.unit, named orelse 0, reach.facing);
+    const asked = if (reach.close_ranks)
+        close_combat.close_ranks_distance_max
+    else
+        reach.distance;
+    const distance = try movement.distanceOf(reader, &leader, asked);
+    const ending = if (reach.close_ranks)
+        try movement.closeRanksEnding(reader, &leader)
+    else
+        null;
     const all = leader.unit.models;
-    const models = if (named) |model| all[model..][0..1] else all;
+    const first = named orelse 0;
+    const models = if (named != null) all[first..][0..1] else all;
+    const led: Led = .{ .first = first, .models = models, .ending = ending };
+    return movesShading(reader.arena, &leader, led, distance, reach.facing);
+}
+
+fn abilityReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+    ability: data.AbilityId,
+) movement.Error!Shading {
+    const model = reach.leader orelse 0;
+    const path =
+        try movement.abilityPath(reader, board, reach.unit, model, ability, reach.facing);
+    const leader = &path.leader;
+    switch (path.way) {
+        .move => |distance| {
+            const led: Led = .{ .first = model, .models = leader.unit.models[model..][0..1] };
+            const most: u32 = @intCast(@max(distance, 0));
+            return movesShading(reader.arena, leader, led, most, reach.facing);
+        },
+        .place => return placeShading(reader, leader, reach, ability, path.way),
+        .summon, .morph => return contactShading(reader, leader, reach, ability, path.way),
+        .set_unit => return setUnitShading(reader, leader, reach, ability, path.way),
+        .at_token, .near_token, .near_owner => {
+            return answerShading(reader, leader, reach, ability, path.way);
+        },
+        // `abilityPath` refuses the rest.
+        .ordinary, .no_path => unreachable,
+    }
+}
+
+/// The move of the Leading Model `reach` names, as each cell of its shading is judged.
+fn abilityMove(
+    reach: Reach,
+    leader: *const movement.Leader,
+    ability: data.AbilityId,
+) movement.Move {
+    return .{
+        .unit = reach.unit,
+        .leader = reach.leader orelse 0,
+        .to = leader.start,
+        .ability = ability,
+        .facing = reach.facing,
+    };
+}
+
+fn placeShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const span = std.math.clamp(way.place.distance, 0, shading_distance_max);
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(reader.arena, map, leader.start, leader.start, span);
+    var move = abilityMove(reach, leader, ability);
+    // ponytail: one judge per cell, endRule included; cache the rule if a PLACE shading
+    // shows in a profile.
+    for (grid.cells, 0..) |*cell, index| {
+        move.to = grid.centre(index);
+        if (try movement.placeable(reader, leader, move, way)) cell.* = '#';
+    }
+    return grid.shading();
+}
+
+/// A SUMMON or MORPH: Base contact is a ring far thinner than a cell, so a cell is open when a
+/// legal end rounds to it, and the snap finds the end itself.
+fn contactShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const setting: summon_query.Setting =
+        try .init(reader, leader, abilityMove(reach, leader, ability), way);
+    const ends = try summon_query.legalEnds(reader.arena, setting);
+    var low = setting.parent.models[0].position;
+    var high = low;
+    for (setting.parent.models) |one| {
+        low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
+        high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
+    }
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(reader.arena, map, low, high, summon_query.spanOf(setting));
+    for (ends) |end| {
+        const column = @divFloor(end.x - grid.x.first + cell_step / 2, cell_step);
+        const row = @divFloor(end.y - grid.y.first + cell_step / 2, cell_step);
+        if (column < 0 or column >= grid.x.count) continue;
+        if (row < 0 or row >= grid.y.count) continue;
+        const across: usize = @intCast(column);
+        grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
+    }
+    var shaded = grid.shading();
+    shaded.base = summon_query.baseOf(reader, ability);
+    return shaded;
+}
+
+/// A Unit a card sets: anywhere its `check` and the end rule allow.
+// ponytail: the whole battlefield, every call, as `pointTargets`; coarser cells if it shows in
+// a profile.
+fn setUnitShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const setting: summon_query.Setting =
+        try .init(reader, leader, abilityMove(reach, leader, ability), way);
+    const map = leader.obstacles.board.battlefield;
+    const size: Point = .{ .x = map.width, .y = map.height };
+    const grid = try Grid.init(reader.arena, map, .{ .x = 0, .y = 0 }, size, 0);
+    for (grid.cells, 0..) |*cell, index| {
+        if (setting.allows(grid.centre(index))) cell.* = '#';
+    }
+    var shaded = grid.shading();
+    shaded.base = summon_query.baseOf(reader, ability);
+    return shaded;
+}
+
+/// Where an answer may set the Unit: on its token, near it, or near the Unit that owns the
+/// ability. A token's centre is one point, thinner than a cell: where only the centre is allowed
+/// (`place_query.centreOnly`), a cell within a step of it is open when the centre is legal.
+// ponytail: one judge per cell, links and Engagement rule built each time; cache them if this
+// shows in a profile.
+fn answerShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    var move = abilityMove(reach, leader, ability);
+    const map = leader.obstacles.board.battlefield;
+    const box = try answerBox(reader, move, way);
+    const mover = leader.obstacles.mover;
+    const grid = try Grid.init(reader.arena, map, box.low, box.high, box.span + mover.reach());
+    const centre_only = place_query.centreOnly(reader, move.unit, way);
+    for (grid.cells, 0..) |*cell, index| {
+        const at = grid.centre(index);
+        move.to = at;
+        if (centre_only) {
+            const centre = box.low;
+            if (geometry.int_math.lengthFloor(at, centre) > cell_step) continue;
+            move.to = centre;
+        }
+        if (try movement.placeable(reader, leader, move, way)) cell.* = '#';
+    }
+    return grid.shading();
+}
+
+/// The box the answer's ends lie round, and how far round.
+fn answerBox(
+    reader: *const Reader,
+    move: movement.Move,
+    way: movement.Way,
+) movement.Error!struct { low: Point, high: Point, span: i32 } {
+    const distance = geometry.limits.coherency_distance;
+    switch (way) {
+        .at_token => |kind| {
+            const centre = place_query.tokenCentre(reader, move.unit, kind) orelse
+                return error.UnitCannotMove;
+            return .{ .low = centre, .high = centre, .span = cell_step };
+        },
+        .near_token => |kind| {
+            const held = reader.view.findToken(place_query.tokenOf(reader, move.unit, kind) orelse
+                return error.UnitCannotMove).?;
+            const centre = held.circle.centre;
+            return .{ .low = centre, .high = centre, .span = distance + held.circle.reach() };
+        },
+        .near_owner => {
+            const models = reader.view.findUnit(move.unit).?.models;
+            var low = models[0].position;
+            var high = low;
+            for (models) |one| {
+                low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
+                high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
+            }
+            return .{ .low = low, .high = high, .span = distance + models[0].base.reach() };
+        },
+        else => unreachable,
+    }
+}
+
+/// The Models a shading is of: `models` of the Unit from its Model `first` on.
+const Led = struct {
+    first: ids.ModelIndex,
+    models: []const Model,
+    /// A Close Ranks' end rule; null is a move's.
+    ending: ?movement.Ending = null,
+};
+
+/// Where any of `led`, leading, may end a move of `distance`.
+fn movesShading(
+    arena: Allocator,
+    leader: *const movement.Leader,
+    led: Led,
+    distance: u32,
+    facing: ?geometry.Facing,
+) movement.Error!Shading {
+    if (distance > shading_distance_max) return error.DistanceTooLong;
+    const models = led.models;
     var low = models[0].position;
     var high = low;
     for (models) |model| {
         low = .{ .x = @min(low.x, model.position.x), .y = @min(low.y, model.position.y) };
         high = .{ .x = @max(high.x, model.position.x), .y = @max(high.y, model.position.y) };
     }
-    const grid = try Grid.init(arena, board.battlefield, low, high, @intCast(distance));
-    for (models) |model| {
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(arena, map, low, high, @intCast(distance));
+    for (models, led.first..) |model, index_of_model| {
         const obstacles = try arena.create(Obstacles);
-        obstacles.* = leader.obstacles.faced(reach.facing orelse model.facing);
+        obstacles.* = leader.obstacles.faced(facing orelse model.facing);
         const found =
             try geometry.reach.reachFrom(arena, obstacles, model.position, distance);
         for (grid.cells, 0..) |*cell, index| {
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             // The reach first: its straight-line check turns a cell out of range down at once.
-            const legal = geometry.reach.reachable(&found, end) and
+            const legal = geometry.reach.reachable(&found, end) and if (led.ending) |ending|
+                movement.endAllowed(ending, obstacles, @intCast(index_of_model), model, end)
+            else
                 geometry.movement_rules.moveEndpointLegal(obstacles, end);
             if (legal) cell.* = '#';
         }
@@ -102,18 +343,23 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
 
 /// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
 /// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
-/// Models of `placed`. Coherency Links are not judged here.
+/// Models of `placed`, and joined to the Leading Model by Coherency Links, through those placed
+/// and those the engine sets for the rest.
 pub fn followerReach(
     arena: Allocator,
     view: *const GameView,
     move: movement.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+    deploy: ?deploy_reach.Deploying,
 ) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     _ = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
-    const found = try movement.judged(&reader, move);
+    const found = if (deploy) |deploying|
+        try deploy_reach.judged(&reader, move, deploying)
+    else
+        try movement.judged(&reader, move);
     try scratch.check();
     const legal = found.legal orelse return error.IllegalMove;
     const count = legal.leader.unit.models.len;
@@ -122,17 +368,24 @@ pub fn followerReach(
     const end = found.check.path[found.check.path.len - 1];
     const facing = if (preview.handOf(placed, model)) |hand| hand.facing else null;
     const own = obstacles.faced(facing);
-    const taken = try takenBases(arena, obstacles, end, placed, .{ move.leader, model });
+    const others = try othersOf(arena, &legal, move, found.check.path, placed, model);
+    const taken = others.linking[0..others.taken];
+    const asked = others.linking.len - 1;
     const leader = obstacles.mover.at(end);
     const distance = obstacles.mover.coherency_distance;
     const span = distance + obstacles.mover.reach();
+    const links =
+        try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
-        if (!preview.overlapsAny(taken, base)) cell.* = '#';
+        if (preview.overlapsAny(taken, base)) continue;
+        others.linking[asked] = base;
+        const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
+        if (linked.isSet(asked)) cell.* = '#';
     }
     return grid.shading();
 }
@@ -183,31 +436,51 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
     return grid.shading();
 }
 
-/// The Leading Model's Base at its end, and those of the placed Models not `left_out`.
-fn takenBases(
+/// The Bases a Follower is shaded against.
+const Others = struct {
+    /// The Leading Model's and those of the placed Models, then those the engine sets for the
+    /// rest, then one slot for the Model asked about.
+    linking: []Circle,
+    /// How many of `linking`, from the first, are in the way; a Model not placed may still move.
+    taken: usize,
+};
+
+/// Every Model but `model` once, however often `placed` names it.
+fn othersOf(
     arena: Allocator,
-    obstacles: *const Obstacles,
-    end: Point,
+    legal: *const movement.Judged.Legal,
+    move: movement.Move,
+    path: []const Point,
     placed: []const preview.HandPlaced,
-    left_out: [2]ids.ModelIndex,
-) movement.Error![]const Circle {
-    var taken: std.ArrayList(Circle) = .empty;
-    try taken.append(arena, obstacles.mover.at(end));
-    for (placed) |hand| {
-        if (std.mem.findScalar(ids.ModelIndex, &left_out, hand.model) != null) continue;
-        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
-        try taken.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+    model: ids.ModelIndex,
+) movement.Error!Others {
+    const obstacles = &legal.leader.obstacles;
+    const spots = try movement.followersOf(arena, legal, move, path);
+    var linking: std.ArrayList(Circle) = .empty;
+    try linking.append(arena, obstacles.mover.at(path[path.len - 1]));
+    var set: std.ArrayList(Circle) = .empty;
+    for (spots) |spot| {
+        if (spot.model == model) continue;
+        if (preview.handOf(placed, spot.model)) |hand| {
+            if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+            try linking.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+        } else if (spot.at) |at| {
+            try set.append(arena, obstacles.faced(spot.facing).mover.at(at));
+        }
     }
-    return taken.items;
+    const taken = linking.items.len;
+    try linking.appendSlice(arena, set.items);
+    _ = try linking.addOne(arena);
+    return .{ .linking = linking.items, .taken = taken };
 }
 
-const Grid = struct {
+pub const Grid = struct {
     x: Axis,
     y: Axis,
     cells: []u8,
 
     /// Every cell '.', covering `span` round the box from `low` to `high`.
-    fn init(
+    pub fn init(
         arena: Allocator,
         battlefield: *const Battlefield,
         low: Point,
@@ -221,14 +494,14 @@ const Grid = struct {
         return .{ .x = x, .y = y, .cells = cells };
     }
 
-    fn centre(grid: Grid, index: usize) Point {
+    pub fn centre(grid: Grid, index: usize) Point {
         return .{
             .x = grid.x.first + @as(i32, @intCast(index % grid.x.count)) * cell_step,
             .y = grid.y.first + @as(i32, @intCast(index / grid.x.count)) * cell_step,
         };
     }
 
-    fn shading(grid: Grid) Shading {
+    pub fn shading(grid: Grid) Shading {
         return .{
             .first = .{ .x = grid.x.first, .y = grid.y.first },
             .step = cell_step,

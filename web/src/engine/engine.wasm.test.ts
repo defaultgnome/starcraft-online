@@ -165,13 +165,23 @@ function okOf<T>(result: { ok: T } | { failure: string }): T {
 }
 
 test("the board's queries answer on the fixture", () => {
-  const reach = { unit: 1, leader: 0, distance: null, facing: null };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  };
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
   expect(shading.cells).toContain("#");
   const move = {
     kind: "move" as const,
-    ...reach,
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
     to: { x: 900, y: 1500 },
     waypoints: null,
     charge_targets: [],
@@ -211,7 +221,7 @@ test("views past the held limit are dropped, and memory stays bounded", () => {
 });
 
 test("legalActions on the fixture: the player to activate moves, the other cannot", () => {
-  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "disengage", "hold"] });
+  expect(engine.legalActions(view, 1)).toEqual({ ok: ["move", "hold"] });
   expect(engine.legalActions(view, 2)).toEqual({ ok: [] });
 });
 
@@ -234,6 +244,8 @@ test("a boxed-in Leading Model has no reach, and staying is a failed Disengage",
   const reach = engine.moveReach(boxed, {
     unit: own.id,
     leader: 0,
+    ability: null,
+    close_ranks: false,
     distance: null,
     facing: null,
   });

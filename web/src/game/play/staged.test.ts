@@ -60,13 +60,24 @@ describe("commandOf in the Assault and Combat Phases", () => {
   const attack = { ...aim, close_ranks: null, targets: [], flamers: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
-    const ranged = { kind: "ranged_attack", ...aim } as const;
-    const melee = { kind: "close_combat_attack", ...aim } as const;
+    const ranged = { kind: "ranged_attack", ...aim, close_ranks: null } as const;
+    const melee = { kind: "close_combat_attack", ...aim, close_ranks: null } as const;
     expect(commandOf(ranged, activation())).toEqual({ ranged_attack: attack });
     expect(commandOf(melee, activation())).toEqual({ close_combat_attack: attack });
     expect(commandOf(ranged, unitTurn(0, "in_action"))).toEqual({ ranged_attack: attack });
     expect(commandOf(melee, unitTurn(0, "in_action"))).toBeNull();
     expect(commandOf(ranged, unitTurn(0, "after_action"))).toBeNull();
+  });
+
+  it("sends the Close Ranks with its attack, and never an end alone", () => {
+    const path = { leader: 0, to: { x: 1, y: 2 }, waypoints: [], followers: [] };
+    const close_ranks = { ...path, facing: null, follower_facings: [] };
+    const melee = { kind: "close_combat_attack", ...aim, close_ranks } as const;
+    expect(commandOf(melee, activation())).toEqual({
+      close_combat_attack: { ...attack, close_ranks },
+    });
+    const end = { kind: "close_ranks", unit: 1, leader: 0, to: { x: 1, y: 2 } } as const;
+    expect(commandOf(end, activation())).toBeNull();
   });
 
   it("declares a Charge only with a target", () => {
@@ -116,13 +127,14 @@ describe("commandOf in the Assault and Combat Phases", () => {
 
 describe("defaultStaged (C5)", () => {
   it("stages a Choice's default and the decline of a reaction", () => {
-    expect(defaultStaged(choice("first_player_marker", 1))).toEqual({ kind: "choose", option: 1 });
+    expect(defaultStaged(choice("first_activation", 1))).toEqual({ kind: "choose", option: 1 });
     expect(defaultStaged(reactionWindow())).toEqual({ kind: "pass" });
   });
 
   it("stages nothing where there is no default", () => {
     expect(defaultStaged(draftPick("pick_mission", [3, 4]))).toBeNull();
     expect(defaultStaged(activation())).toBeNull();
+    expect(defaultStaged(choice("colour", 1))).toBeNull();
     expect(defaultStaged(unitTurn())).toBeNull();
   });
 });
@@ -259,7 +271,7 @@ describe("commandOf with a turned Model (R-192)", () => {
 
 describe("isDefault", () => {
   it("tells a decision's default from another staging", () => {
-    const start = defaultStaged(choice("colour", 1));
+    const start = defaultStaged(choice("first_activation", 1));
     expect(isDefault({ kind: "choose", option: 1 }, start)).toBe(true);
     expect(isDefault({ kind: "choose", option: 0 }, start)).toBe(false);
     expect(isDefault(null, null)).toBe(true);

@@ -79,7 +79,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   (since v2026_12)
 - R-033: Where does a Deploy start? → With the Leading Model touching the Entry Edge from outside. A
   platform that touches the Entry Edge can be entered along that stretch. (since v2026_12)
-- R-034: Which pieces are IMPASSABLE? → Platforms without an Access Point. Walls of Size 0 and 1
+- R-034: Which pieces are IMPASSABLE? → Platforms no Access Point leads onto. Access Points are on
+  ramps, and a ramp's Access Point along a platform's edge leads onto it. Walls of Size 0 and 1
   can be moved through, but not ended on. (since v2026_12)
 - R-035: How far may a Base hang over a platform's edge? → While moving, as far as it likes while
   its centre is on the platform (the centre crosses the edge only at an access point). At the end
@@ -421,9 +422,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   other passives that listen. (since v2026_12)
 - R-172: Does a Unit's own passive that changes its Coherency (Squadron) apply while it is set on
   the battlefield from Reserves? Rules 2.7.2 and 10.3 make passives inactive there. →
-  Provisional, awaiting maintainer confirmation: yes, for its Coherency only, on a Deploy and
-  on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
-  within 3" Coherency without overlapping, so such a Unit could never enter play.
+  Yes, for its Coherency only (confirmed by the maintainer, 2026-12-10): a Squadron's Coherency
+  is checked after its Leading Model has moved, so the Unit is no longer in Reserves and has the
+  passive applied. This holds for a Deploy; its Speed is not
+  changed, as the Leading Model moved while still in Reserves. Read strictly, two 80 mm Bases
+  cannot be within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 - R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
   player whose Leading Model ended on it (confirmed by the maintainer, 2026-12-10). They set it in
@@ -574,6 +577,13 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 - R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
   Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
+
+- R-202: Does SIEGE MODE forbid a Move or Charge an ability orders, or only the Actions? → Both:
+  an ability's Move, Move Directly and Charge are refused too. Hold stays. (since v2026_12)
+
+- R-203: Who takes the First Player Marker at the start of the game? → The Roll-Off winner, at
+  once (house rule; the rulebook lets the winner give it to either player). The holder then
+  chooses who activates first (R-059). (since v2026_12)
 
 - R-202: How big is the Fire Wall token? → A 28mm round base; the card prints no size. (since
   v2026_12)

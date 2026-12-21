@@ -15,8 +15,9 @@ const warm_up_count = 30;
 /// Guesses refused in a row before the clock runs out for the player.
 const guesses_max = 24;
 /// The compacting game may hold this many times what it held after the warm up. A State grows
-/// with the game (events are kept on Units, Markers and Cards), so it is not a constant.
-const growth_factor_max = 2;
+/// with the game (events are kept on Units, Markers and Cards), so it is not a constant, and an
+/// arena's capacity grows in buffers, so one more buffer can more than double a small State.
+const growth_factor_max = 3;
 /// The game that never compacts must have grown by more than this, or the test shows nothing.
 const garbage_factor_min = 2;
 /// A game that lasts well past `warm_up_count` commands.

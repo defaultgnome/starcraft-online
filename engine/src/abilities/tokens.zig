@@ -223,8 +223,10 @@ fn occupied(reader: *const Reader, circle: geometry.Circle, moving: ?u16) bool {
         if (held.kind == .faction_indicator) continue;
         if (held.id != moving and geometry.circlesOverlap(circle, held.circle)) return true;
     }
-    for (reader.view.map.terrain, 0..) |piece, id| {
-        if (!geometry.isImpassable(piece) or !board.isPresent(@intCast(id))) continue;
+    const terrain = reader.view.map.terrain;
+    for (terrain, 0..) |piece, id| {
+        if (!board.isPresent(@intCast(id))) continue;
+        if (!geometry.isImpassable(terrain, @intCast(id))) continue;
         if (geometry.polygon.circleOverlaps(piece.footprint, circle)) return true;
     }
     return false;

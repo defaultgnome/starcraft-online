@@ -2,11 +2,11 @@
 import type { ContentData } from "../../gen/data";
 import type { ChoiceKind, Decision, DraftKind, GameView } from "../../gen/engine";
 import { unitName } from "../unit-name";
+import { seatsLeftToRight } from "../view-model";
 
 const choice_waits: Record<ChoiceKind, string> = {
   generic: "make a choice",
   first_activation: "choose who activates first",
-  first_player_marker: "give the First Player Marker",
   effect_order: "order the effects",
   colour: "choose a Colour",
   draft_control: "choose a Draft",
@@ -39,6 +39,16 @@ export function asksAction(decision: Decision): boolean {
 /** Whether the card asks a question, rather than waiting for something done on the board. */
 export function asksQuestion(decision: Decision): boolean {
   return "choice" in decision || "draft_pick" in decision || "reaction_window" in decision;
+}
+
+/** Who activates first: each option is a player's, so it sits beside that player's column. */
+export function asksBesideColumns(decision: Decision): boolean {
+  return "choice" in decision && decision.choice.kind === "first_activation";
+}
+
+/** Which side of the board a seat's column is on, and so its option (option n is seat n). */
+export function columnSide(seat: number, you: number | null | undefined): "left" | "right" {
+  return seatsLeftToRight(you)[0] === seat ? "left" : "right";
 }
 
 /** What is asked of you, in a line for the turn pill. */

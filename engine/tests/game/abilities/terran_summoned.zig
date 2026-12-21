@@ -81,6 +81,69 @@ test "Holo Decoy: SUMMON sets it in Base contact with Nova, then it may move 7 i
     try expectEqual(n.beside.y + 700, newest(&n.s).models[0].position.y);
 }
 
+fn cellAt(shading: anytype, point: engine.geometry.Point) u8 {
+    const step: i32 = @intCast(shading.step);
+    const column = @divFloor(point.x - shading.first.x + @divFloor(step, 2), step);
+    const row = @divFloor(point.y - shading.first.y + @divFloor(step, 2), step);
+    if (column < 0 or column >= shading.columns or row < 0 or row >= shading.rows) return '.';
+    return shading.cells[@intCast(row * @as(i32, @intCast(shading.columns)) + column)];
+}
+
+test "Holo Decoy: the ground where it may be summoned is shaded, beside Nova only" {
+    var n = try Nova.init();
+    defer n.s.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const listed = try engine.query.usableAbilities(arena.allocator(), n.s.view(), n.nova);
+    const option = for (listed) |one| {
+        if (one.ability == .holo_decoy) break one;
+    } else return error.NotListed;
+    try expect(option.shaded);
+    const shading = try engine.query.moveReach(arena.allocator(), n.s.view(), .{
+        .unit = n.nova,
+        .leader = 0,
+        .ability = .holo_decoy,
+    });
+    try expectEqual('#', cellAt(shading, n.beside));
+    try expectEqual('.', cellAt(shading, at(2000, 1500)));
+    try expectEqual('.', cellAt(shading, at(n.beside.x + 300, 1500)));
+    // Drawn as the Decoy's Base, not Nova's.
+    try expectEqual(radiusOf(.holo_decoy), shading.base.?.reach());
+}
+
+test "Holo Decoy: no ground is shaded where another Model stands" {
+    var n = try Nova.init();
+    defer n.s.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // An enemy: a Decoy may stand in its Engagement Range (R-197), so only its Base is in the way.
+    _ = try n.s.put(1, .marine, .{ .at = &.{n.beside} });
+    const shading = try engine.query.moveReach(arena.allocator(), n.s.view(), .{
+        .unit = n.nova,
+        .leader = 0,
+        .ability = .holo_decoy,
+    });
+    try expectEqual('.', cellAt(shading, n.beside));
+    try expectEqual('#', cellAt(shading, at(4000 - n.beside.x, 1500)));
+}
+
+test "Holo Decoy: a tap off Base contact snaps to a spot the summon accepts" {
+    var n = try Nova.init();
+    defer n.s.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const found = try engine.query.previewMove(arena.allocator(), n.s.view(), .{
+        .unit = n.nova,
+        .leader = 0,
+        .to = at(n.beside.x + 120, 1530),
+        .ability = .holo_decoy,
+    }, &.{}, null);
+    try expectEqual(null, found.check.problem);
+    n.beside = found.snapped.?;
+    try n.summon();
+    try expectEqual(.holo_decoy, newest(&n.s).profile);
+}
+
 test "Holo Decoy: declining the Move leaves it where it was set" {
     var n = try Nova.init();
     defer n.s.deinit();
