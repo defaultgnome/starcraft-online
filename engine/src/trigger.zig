@@ -146,6 +146,11 @@ pub const Trigger = union(TriggerKind) {
         /// The Unit's Models as they stood before the removal: a Destroyed Unit has none left
         /// to measure to.
         stood: []const geometry.Circle,
+
+        /// A Destroyed infested 0-Supply token reduces nothing: only Stukov's listeners hear it.
+        pub fn lost(self: SupplyReduced) bool {
+            return self.amount > 0;
+        }
     };
 
     /// An ability, as it resolves or is priced.

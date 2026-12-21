@@ -42,6 +42,8 @@ pub const TargetOption = struct {
     spotter: ?Event.ModelRef = null,
     /// The Reaction the command must name, which makes the target legal; null needs none.
     uses: ?data.AbilityId = null,
+    /// The attacker's Models that act against it: the only ones a Flamer Template may name.
+    acting: []const ids.ModelIndex = &.{},
 };
 
 /// Who contributes dice to a legal Batch.
@@ -221,9 +223,19 @@ fn validTargetsOf(
             .dice = dice,
             .spotter = spotter,
             .uses = aimed.granted_by,
+            .acting = try modelsOfRefs(reader.arena, aimed.acting_models),
         });
     }
     return found.items;
+}
+
+pub fn modelsOfRefs(
+    arena: Allocator,
+    refs: []const Event.ModelRef,
+) Allocator.Error![]const ids.ModelIndex {
+    const models = try arena.alloc(ids.ModelIndex, refs.len);
+    for (refs, models) |ref, *model| model.* = ref.model;
+    return models;
 }
 
 const Route = struct {

@@ -1077,3 +1077,34 @@ test "Proximity Detonation: Pylon Overwatch and the Scarab both resolve, then th
     // Every Unit has activated, so the Round turns over to who goes first next.
     try expect(s.view().decisionTop().? == .choice);
 }
+
+test "Bloodshard Monument and Seek Bloodshed ignore a lost token with no Supply" {
+    var monument = GameScenario.init(open_ground);
+    defer monument.deinit();
+    _ = try pylonAt(&monument, false);
+    const trooper = try monument.put(0, .zealot, .{ .at = &.{at(2600, 1500)} });
+    try monument.deal(0, &.{
+        .{ .card = .{ .faction = .nerazim } },
+        .{ .card = .{ .tactical = .gateway }, .exhausted = true },
+    });
+    const none: engine.Trigger.SupplyReduced = .{
+        .unit = trooper,
+        .owner = 0,
+        .amount = 0,
+        .stood = &.{.{ .centre = at(2600, 1500), .radius = radiusOf(.zealot) }},
+    };
+    try monument.fire(.{ .supply_reduced = none });
+    try expect(exhausted(&monument, 0, 1));
+
+    var seek = GameScenario.init(open_ground);
+    defer seek.deinit();
+    _ = try seek.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+    const friend = try seek.put(0, .zealot, .{ .at = &.{at(1000, 2000)} });
+    try seek.deal(0, reaction_cards);
+    try seek.activation(.assault, 1);
+    var zero = none;
+    zero.unit = friend;
+    zero.stood = &.{.{ .centre = at(1000, 2000), .radius = radiusOf(.zealot) }};
+    try seek.fire(.{ .supply_reduced = zero });
+    try expect(!windowOpen(&seek));
+}

@@ -370,17 +370,14 @@ fn infestedBars(
     ability: data.AbilityId,
     trigger: Trigger,
 ) bool {
-    if (ability == .restoration) return false;
-    const using = switch (owner) {
+    const named = reader.lookup(ability).for_unit;
+    // R-131: a card Reaction that names its Unit is used by that Unit.
+    const using: ?ids.UnitId = switch (owner) {
         .unit => |id| id,
-        .card => null,
+        .card => if (named) |unit| unit(trigger) else null,
     };
-    if (using) |id| {
-        if (reader.virusBars(id, .growing_infestation)) return true;
-    }
-    const named = reader.lookup(ability).for_unit orelse return false;
-    const unit = named(trigger);
-    return reader.owner(unit) == player and reader.virusBars(unit, .growing_infestation);
+    const pointed: []const ids.UnitId = if (named) |unit| &.{unit(trigger)} else &.{};
+    return reader.growingBars(player, ability, using, pointed);
 }
 
 fn offerReaction(
@@ -475,6 +472,7 @@ fn anyUnitMayUse(
     const view = reader.view;
     for (view.units) |*unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
+        if (reader.growingBars(use.player, use.ability, unit.id, &.{})) continue;
         if (availability.usedUp(view, use.player, unit, use.owner, printed)) continue;
         if (costs.affordable(reader, use, unit.id, printed)) return true;
     }
