@@ -27,7 +27,7 @@ export interface PathPickOptions {
 
 export interface PathPick {
   unit: number;
-  kind: PathKind | "charge_move";
+  kind: PathKind | "charge_move" | "close_ranks";
   leader: number;
   /** Where a Leading Model with no way out stays, to Disengage and fail (R-063); else `null`. */
   stuck: Point | null;
@@ -75,12 +75,14 @@ export function createPathStage(options: PathPickOptions) {
   const [handed, setHanded] = createSignal(0, { ownedWrite: true });
 
   const showReach = reachShown(options.board);
-  const stageEnd = (asked: Point, { mode = formation(), commit = false } = {}) => {
+  const stageEnd = (asked: Point, { mode = formation(), commit = false, held = false } = {}) => {
     if (pick === null) return;
-    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked));
+    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked), held);
     const to = found.to;
     const placed = layout(options.view(), pick, to, mode);
-    pick.committed = (commit || pick.committed) && found.legal && pick.stuck === null;
+    // A Close Ranks' Followers are the engine's to place: every tap re-aims the Leading Model.
+    const ranks = pick.kind === "close_ranks";
+    pick.committed = !ranks && (commit || pick.committed) && found.legal && pick.stuck === null;
     pick.end = to;
     pick.placed = placed;
     setHanded(pick.hands.length);
@@ -93,11 +95,8 @@ export function createPathStage(options: PathPickOptions) {
   };
   const reach = () => {
     if (pick === null) return;
-    const { unit, leader, distance, facing } = pick;
-    const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
-    const any = pick.chosen ? leader : null;
     const moved = pick.committed;
-    showReach(moved ? null : { unit, leader: any, distance: shown, facing });
+    showReach(moved ? null : reachFor(pick));
     options.board.setFollowerAim(moved ? followerAim(options.view(), pick) : null);
   };
   const modelOf = (index: number) => byId(options.view().units, pick?.unit ?? -1)?.models[index];
@@ -141,6 +140,13 @@ export function createPathStage(options: PathPickOptions) {
   };
 }
 
+function reachFor({ kind, unit, leader, distance, facing, chosen }: PathPick): Reach {
+  const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
+  const any = chosen ? leader : null;
+  const close_ranks = kind === "close_ranks";
+  return { unit, leader: any, distance: shown, facing, ability: null, close_ranks };
+}
+
 // The board is asked for a reach only when it changes: the engine shades it anew each time.
 function reachShown(board: BoardModel) {
   let shown = "null";
@@ -155,6 +161,9 @@ function reachShown(board: BoardModel) {
 // The hands go with the end, and Keep shape is rebuilt from the start, so an edge clamp never
 // bends what comes back.
 function layout(view: GameView, pick: PathPick, to: Point, mode: Formation): HandPlaced[] {
+  // ponytail: no hand placement for a Close Ranks (the follower previews do not judge pinned
+  // Models or Engagement kept); add when asked.
+  if (pick.kind === "close_ranks") return [];
   const placed = pick.hands.map(({ model, by, facing }) => {
     const at = onMap(view, offsetBy(to, by));
     return facing === undefined ? { model, at } : { model, at, facing };

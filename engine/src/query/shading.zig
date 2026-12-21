@@ -3,18 +3,22 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const command = @import("../command.zig");
 const data = @import("data");
 const geometry = @import("../geometry.zig");
 const Battlefield = @import("../battlefield.zig").Battlefield;
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
+const Model = @import("../unit.zig").Model;
 const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
+const followers_action = @import("../actions/followers.zig");
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
@@ -50,6 +54,12 @@ pub const Reach = struct {
     distance: ?u32 = null,
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
     facing: ?geometry.Facing = null,
+    /// The ability whose path this is (Blink, Go! Go! Go!), shaded by its own rule. `distance`
+    /// is then ignored and `leader` null means Model 0.
+    ability: ?data.AbilityId = null,
+    /// The path of a Close Ranks: 3 inches, ending closer (rules 8.8.1). `distance` is then
+    /// ignored.
+    close_ranks: bool = false,
 };
 
 pub const Shading = struct {
@@ -61,38 +71,146 @@ pub const Shading = struct {
     /// Row by row, one character a cell: '#' the Model may end its move with its centre there,
     /// '.' it may not.
     cells: []const u8,
+    /// The Base the cells are centres of, where it is not the Unit's own (SUMMON).
+    base: ?geometry.Base = null,
 };
 
-/// For Move, Run and Disengage.
+/// For Move, Run, Disengage and an ability's path.
 pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement.Error!Shading {
     var scratch: Scratch = .{ .arena = arena };
     const board = try scratch.boardOf(view);
     const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
+    const shaded = if (reach.ability) |ability|
+        try abilityReach(&reader, board, reach, ability)
+    else
+        try ordinaryReach(&reader, board, reach);
+    try scratch.check();
+    return shaded;
+}
+
+fn ordinaryReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+) movement.Error!Shading {
     const named = reach.leader;
     const leader =
-        try movement.leadingModel(&reader, board, reach.unit, named orelse 0, reach.facing);
-    const distance = try movement.distanceOf(&reader, &leader, reach.distance);
-    try scratch.check();
-    if (distance > shading_distance_max) return error.DistanceTooLong;
+        try movement.leadingModel(reader, board, reach.unit, named orelse 0, reach.facing);
+    const asked = if (reach.close_ranks)
+        close_combat.close_ranks_distance_max
+    else
+        reach.distance;
+    const distance = try movement.distanceOf(reader, &leader, asked);
+    const ending = if (reach.close_ranks)
+        try movement.closeRanksEnding(reader, &leader)
+    else
+        null;
     const all = leader.unit.models;
-    const models = if (named) |model| all[model..][0..1] else all;
+    const first = named orelse 0;
+    const models = if (named != null) all[first..][0..1] else all;
+    const led: Led = .{ .first = first, .models = models, .ending = ending };
+    return movesShading(reader.arena, &leader, led, distance, reach.facing);
+}
+
+fn abilityReach(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    reach: Reach,
+    ability: data.AbilityId,
+) movement.Error!Shading {
+    const model = reach.leader orelse 0;
+    const path =
+        try movement.abilityPath(reader, board, reach.unit, model, ability, reach.facing);
+    const leader = &path.leader;
+    switch (path.way) {
+        .move => |distance| {
+            const led: Led = .{ .first = model, .models = leader.unit.models[model..][0..1] };
+            const most: u32 = @intCast(@max(distance, 0));
+            return movesShading(reader.arena, leader, led, most, reach.facing);
+        },
+        .place => |placing| {
+            const span = std.math.clamp(placing.distance, 0, shading_distance_max);
+            const map = leader.obstacles.board.battlefield;
+            const grid = try Grid.init(reader.arena, map, leader.start, leader.start, span);
+            var move: movement.Move =
+                .{ .unit = reach.unit, .leader = model, .to = leader.start, .ability = ability };
+            move.facing = reach.facing;
+            // ponytail: one judge per cell, endRule included; cache the rule if a PLACE shading
+            // shows in a profile.
+            for (grid.cells, 0..) |*cell, index| {
+                move.to = grid.centre(index);
+                if (try movement.placeable(reader, leader, move, path.way)) cell.* = '#';
+            }
+            return grid.shading();
+        },
+        .summon => {
+            const ends = try summon_query.legalEnds(reader.arena, leader);
+            const span = summon_query.spanOf(leader);
+            var low = leader.unit.models[0].position;
+            var high = low;
+            for (leader.unit.models) |one| {
+                low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
+                high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
+            }
+            const map = leader.obstacles.board.battlefield;
+            const grid = try Grid.init(reader.arena, map, low, high, span);
+            // Base contact is a ring far thinner than a cell: a cell is open when a legal end
+            // rounds to it, and the snap finds the end itself.
+            for (ends) |end| {
+                const column = @divFloor(end.x - grid.x.first + cell_step / 2, cell_step);
+                const row = @divFloor(end.y - grid.y.first + cell_step / 2, cell_step);
+                if (column < 0 or column >= grid.x.count) continue;
+                if (row < 0 or row >= grid.y.count) continue;
+                const across: usize = @intCast(column);
+                grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
+            }
+            var shaded = grid.shading();
+            shaded.base = summon_query.baseOf(reader, ability);
+            return shaded;
+        },
+        // `abilityPath` refuses the rest.
+        .ordinary, .no_path, .unchecked => unreachable,
+    }
+}
+
+/// The Models a shading is of: `models` of the Unit from its Model `first` on.
+const Led = struct {
+    first: ids.ModelIndex,
+    models: []const Model,
+    /// A Close Ranks' end rule; null is a move's.
+    ending: ?movement.Ending = null,
+};
+
+/// Where any of `led`, leading, may end a move of `distance`.
+fn movesShading(
+    arena: Allocator,
+    leader: *const movement.Leader,
+    led: Led,
+    distance: u32,
+    facing: ?geometry.Facing,
+) movement.Error!Shading {
+    if (distance > shading_distance_max) return error.DistanceTooLong;
+    const models = led.models;
     var low = models[0].position;
     var high = low;
     for (models) |model| {
         low = .{ .x = @min(low.x, model.position.x), .y = @min(low.y, model.position.y) };
         high = .{ .x = @max(high.x, model.position.x), .y = @max(high.y, model.position.y) };
     }
-    const grid = try Grid.init(arena, board.battlefield, low, high, @intCast(distance));
-    for (models) |model| {
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(arena, map, low, high, @intCast(distance));
+    for (models, led.first..) |model, index_of_model| {
         const obstacles = try arena.create(Obstacles);
-        obstacles.* = leader.obstacles.faced(reach.facing orelse model.facing);
+        obstacles.* = leader.obstacles.faced(facing orelse model.facing);
         const found =
             try geometry.reach.reachFrom(arena, obstacles, model.position, distance);
         for (grid.cells, 0..) |*cell, index| {
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             // The reach first: its straight-line check turns a cell out of range down at once.
-            const legal = geometry.reach.reachable(&found, end) and
+            const legal = geometry.reach.reachable(&found, end) and if (led.ending) |ending|
+                movement.endAllowed(ending, obstacles, @intCast(index_of_model), model, end)
+            else
                 geometry.movement_rules.moveEndpointLegal(obstacles, end);
             if (legal) cell.* = '#';
         }
@@ -102,7 +220,8 @@ pub fn moveReach(arena: Allocator, view: *const GameView, reach: Reach) movement
 
 /// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
 /// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
-/// Models of `placed`. Coherency Links are not judged here.
+/// Models of `placed`, and joined to the Leading Model by Coherency Links, through those placed
+/// and those the engine sets for the rest.
 pub fn followerReach(
     arena: Allocator,
     view: *const GameView,
@@ -122,17 +241,24 @@ pub fn followerReach(
     const end = found.check.path[found.check.path.len - 1];
     const facing = if (preview.handOf(placed, model)) |hand| hand.facing else null;
     const own = obstacles.faced(facing);
-    const taken = try takenBases(arena, obstacles, end, placed, .{ move.leader, model });
+    const others = try othersOf(arena, &legal, move, found.check.path, placed, model);
+    const taken = others.linking[0..others.taken];
+    const asked = others.linking.len - 1;
     const leader = obstacles.mover.at(end);
     const distance = obstacles.mover.coherency_distance;
     const span = distance + obstacles.mover.reach();
+    const links =
+        try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
-        if (!preview.overlapsAny(taken, base)) cell.* = '#';
+        if (preview.overlapsAny(taken, base)) continue;
+        others.linking[asked] = base;
+        const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
+        if (linked.isSet(asked)) cell.* = '#';
     }
     return grid.shading();
 }
@@ -183,22 +309,42 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
     return grid.shading();
 }
 
-/// The Leading Model's Base at its end, and those of the placed Models not `left_out`.
-fn takenBases(
+/// The Bases a Follower is shaded against.
+const Others = struct {
+    /// The Leading Model's and those of the placed Models, then those the engine sets for the
+    /// rest, then one slot for the Model asked about.
+    linking: []Circle,
+    /// How many of `linking`, from the first, are in the way; a Model not placed may still move.
+    taken: usize,
+};
+
+/// Every Model but `model` once, however often `placed` names it.
+fn othersOf(
     arena: Allocator,
-    obstacles: *const Obstacles,
-    end: Point,
+    legal: *const movement.Judged.Legal,
+    move: movement.Move,
+    path: []const Point,
     placed: []const preview.HandPlaced,
-    left_out: [2]ids.ModelIndex,
-) movement.Error![]const Circle {
-    var taken: std.ArrayList(Circle) = .empty;
-    try taken.append(arena, obstacles.mover.at(end));
-    for (placed) |hand| {
-        if (std.mem.findScalar(ids.ModelIndex, &left_out, hand.model) != null) continue;
-        if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
-        try taken.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+    model: ids.ModelIndex,
+) movement.Error!Others {
+    const obstacles = &legal.leader.obstacles;
+    const spots = try movement.followersOf(arena, legal, move, path);
+    var linking: std.ArrayList(Circle) = .empty;
+    try linking.append(arena, obstacles.mover.at(path[path.len - 1]));
+    var set: std.ArrayList(Circle) = .empty;
+    for (spots) |spot| {
+        if (spot.model == model) continue;
+        if (preview.handOf(placed, spot.model)) |hand| {
+            if (!scene.onBattlefield(obstacles.board.battlefield, hand.at)) continue;
+            try linking.append(arena, obstacles.faced(hand.facing).mover.at(hand.at));
+        } else if (spot.at) |at| {
+            try set.append(arena, obstacles.faced(spot.facing).mover.at(at));
+        }
     }
-    return taken.items;
+    const taken = linking.items.len;
+    try linking.appendSlice(arena, set.items);
+    _ = try linking.addOne(arena);
+    return .{ .linking = linking.items, .taken = taken };
 }
 
 const Grid = struct {

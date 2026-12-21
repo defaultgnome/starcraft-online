@@ -8,7 +8,6 @@ import { paths } from "../router";
 import { useTitle } from "../shell/title";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
-import { ResumeButton } from "../ui/ResumeButton";
 import { EmptyState } from "../ui/states";
 import { FACTION_NAMES, RESULT_LABELS, scaleLabel } from "../ui/values";
 
@@ -16,7 +15,6 @@ import { FACTION_NAMES, RESULT_LABELS, scaleLabel } from "../ui/values";
 const statuses: Record<GameStatus, string> = {
   setup: "Setup",
   live: "Live",
-  saved: "Saved",
   finished: "Finished",
   abandoned: "Abandoned",
 };
@@ -96,21 +94,22 @@ function Row(props: { entry: HistoryEntry }) {
       <span class="t1 w-28 text-sm max-md:hidden">
         {date_format.format(props.entry.created_at_s * 1000)}
       </span>
-      <Show when={props.entry.status === "saved"} fallback={<ReplayButton entry={props.entry} />}>
-        <ResumeButton game_id={props.entry.game_id} />
-      </Show>
+      <ReplayButton entry={props.entry} />
     </div>
   );
 }
 
 function ReplayButton(props: { entry: HistoryEntry }) {
-  const watchable = () => props.entry.status === "finished" && props.entry.readable;
+  const watchable = () =>
+    props.entry.status === "finished" && props.entry.readable && !props.entry.replay_purged;
+  const why = () =>
+    props.entry.replay_purged ? "Replays are deleted after a week" : "No replay for this game";
   return (
     <Button
       size="small"
       href={paths.game(props.entry.game_id).replay()}
       disabled={!watchable()}
-      title={watchable() ? undefined : "No replay for this game"}
+      title={watchable() ? undefined : why()}
       class="max-md:!px-3"
     >
       Replay

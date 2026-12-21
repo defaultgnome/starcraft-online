@@ -4,6 +4,8 @@ const std = @import("std");
 const api = @import("api");
 const App = @import("../App.zig");
 const Client = @import("../client_test.zig");
+const history = @import("../store/history.zig");
+const retention = @import("../store/retention.zig");
 
 fn insertGame(app: *App, comptime status: []const u8, comptime id: []const u8) !void {
     try app.store.db.exec(
@@ -145,6 +147,35 @@ test "a flood of 404s from many addresses evicts no other window" {
         try std.testing.expectEqual(404, (try client.get("/api/games/7/export.json")).status);
     }
     try std.testing.expect(!app.rate_limit.allow(.login, "10.9.9.9", client.now_s));
+}
+
+test "a purged game keeps its score, and has no export, replay or room" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = try App.createForTest();
+    defer app.destroyForTest();
+    var mira = try Client.signUp(app, arena, "Mira");
+    _ = try Client.signUp(app, arena, "Vex");
+    try insertGame(app, "finished", "7");
+    try app.store.db.exec(
+        \\UPDATE games SET settings_json = '{"limits":{"scale":"standard"},"clock_minutes":90,
+        \\  "ranked":true,"map":"hollowmere_divide","private":false}';
+        \\UPDATE game_players SET vp = 4 + seat, result = iif(seat = 0, 'loss', 'win')
+    );
+    const kept = try (try mira.get("/api/games/7")).json(api.GameInfo, arena);
+    try std.testing.expectEqual(null, kept.summary);
+    try std.testing.expectEqual(1, try retention.purgeReplays(&app.store, mira.now_s +| 1 << 30));
+
+    const found = try (try mira.get("/api/games/7")).json(api.GameInfo, arena);
+    try std.testing.expectEqual(4, found.summary.?[0].vp);
+    try std.testing.expectEqual(@as(?api.GameResult, .win), found.summary.?[1].result);
+    try std.testing.expectEqual(404, (try mira.get("/api/games/7/export.json")).status);
+    try std.testing.expectEqual(404, (try mira.get("/api/games/7/replay")).status);
+    const page = try history.page(&app.store, arena, 1, null, 10);
+    try std.testing.expect(page.entries[0].replay_purged);
+    try std.testing.expectEqual(4, page.entries[0].me.vp);
+    try std.testing.expectError(error.ReplayPurged, app.rooms.ensure(&app.sockets, 7, 1));
 }
 
 test "a replay needs a sign-in and a finished game" {

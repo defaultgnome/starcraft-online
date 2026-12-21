@@ -1,9 +1,8 @@
-// When the result screen is up: it opens itself once the result is due, and can be reopened.
+// When the result screen is up: it opens itself once there is a result, and can be reopened.
 import { useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
 import { keys } from "../data/keys";
 import type { RoomStatus } from "../gen/engine";
-import { resultScreenDue } from "./room-status";
 
 // What a finished game changes elsewhere: it left the live games and joined the finished ones.
 const stale_after_a_game = [
@@ -14,11 +13,11 @@ const stale_after_a_game = [
   keys.leaderboard,
 ];
 
-export function useResultScreen(room: () => RoomStatus, over: () => boolean) {
+export function useResultScreen(room: () => RoomStatus) {
   const client = useQueryClient();
   const [open, setOpen] = createSignal(false);
   createEffect(
-    () => resultScreenDue(room(), over()),
+    () => room().result !== null,
     (due) => {
       setOpen(due);
       if (!due) return;

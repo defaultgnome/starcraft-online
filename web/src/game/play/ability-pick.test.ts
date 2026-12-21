@@ -1,6 +1,6 @@
 // The ability flows through the play controller: from the action bar, a Reaction, an input.
 import { createRoot, createSignal, flush } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { Command, Decision, GameView, Unit } from "../../gen/engine";
@@ -35,8 +35,14 @@ const content = {
     { id: "ravager", name: "Ravager", base_diameter_mm: 50, base_shape: { round: {} } },
   ],
   faction_cards: [
-    { id: "khalai", name: "Khalai", resource: 2, abilities: [text("daeuhl")] },
-    { id: "daelaam", name: "Daelaam", resource: 1, abilities: [text("ancestral_wisdom")] },
+    { id: "khalai", name: "Khalai", faction: "protoss", resource: 2, abilities: [text("daeuhl")] },
+    {
+      id: "daelaam",
+      name: "Daelaam",
+      faction: "protoss",
+      resource: 1,
+      abilities: [text("ancestral_wisdom")],
+    },
   ],
   tactical_cards: [],
   creep_cards: [],
@@ -47,6 +53,7 @@ const unitAt = (id: number, owner: number, x: number) => ({
   owner,
   profile: "marine",
   activated_in: null,
+  deployed: true,
   models: [{ position: { x, y: 100 }, base: { circle: { radius: 40 } } }],
 });
 
@@ -55,7 +62,8 @@ const oval = { oval: { radius: 79, half_spine: 118 } };
 // `shaped`: Unit 1 is an oval turned 4 steps; Unit 3, in Reserves, is a Hydralisk.
 const unitsOf = (shaped: boolean, models: number) => {
   const one = unitAt(1, 0, 100);
-  const mine = { ...one, models: Array.from({ length: models }, () => one.models).flat() };
+  const stand = (_: unknown, index: number) => unitAt(1, 0, 100 + 200 * index).models;
+  const mine = { ...one, models: Array.from({ length: models }, stand).flat() };
   const own = shaped
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
@@ -110,8 +118,16 @@ const engine = {
     return { ok: { cells: targets.length < takes ? "#" : "." } };
   },
   // Every Deploy at an indicator is drawn up to the same spot.
-  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 } } }),
+  checkDeploy: () => ({ ok: { to: { x: 940, y: 900 }, edges: [], starts: [], zones: [] } }),
   legalActions: () => ({ ok: [] }),
+  // A one-target ability: once it is named, no other may follow it.
+  abilityTargets: (_: GameView, { targets }: { targets: unknown[] }) => ({
+    ok: targets.length === 0 ? reach : [],
+  }),
+  // What the cards still owe: a card discount takes 1 off, a Consume all of it.
+  abilityDue: (_: GameView, __: unknown, discounts: object[]) => ({
+    ok: discounts.reduce<number>((due, one) => Math.max(0, due - ("card" in one ? 1 : 2)), owed),
+  }),
   usableAbilities: () => ({
     ok: [
       { ...orders, payers: [0, 1], named: [] },
@@ -122,6 +138,14 @@ const engine = {
   tokenBase: () => ({ ok: { oval: { radius: 79, half_spine: 118 } } }),
   eligibleReactions: () => ({ ok: [{ ...daeuhl, payers: [1], named: [2, 1] }] }),
 } as unknown as Engine;
+
+// What the mock engine takes as a first target, and what an ability costs after passives.
+let reach = [2];
+let owed = 2;
+afterEach(() => {
+  reach = [2];
+  owed = 2;
+});
 
 const centre = { x: 900, y: 900 };
 const spot = { base: { circle: { radius: 40 } } };
@@ -152,6 +176,7 @@ function setup(
   shaped = false,
   extra: unknown[] = [],
   models = 1,
+  other: Engine | null = null,
 ) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   const board = {
@@ -181,7 +206,7 @@ function setup(
     const play = createPlay({
       view,
       seat: () => 0,
-      engine: () => (extra.length > 0 ? listing(extra) : engine),
+      engine: () => other ?? (extra.length > 0 ? listing(extra) : engine),
       content: () => content,
       open: () => true,
       send: (command) => sent.push(command),
@@ -392,6 +417,205 @@ describe("aiming an ability", () => {
       ?.rows.flat()
       .map((entry) => entry.label) ?? [];
 
+  it.each([
+    [
+      true,
+      { unit: 1, leader: 0, distance: null, facing: null, ability: "blink", close_ranks: false },
+    ],
+    [false, null],
+  ])("shades where an ability may move its Unit, when it can be: %s", (shaded, reach) => {
+    const listed = { ...blink, shaded, payers: [], named: [] };
+    const made = setup(activation(), [], false, [{ ...listed, ability: "leap" }, listed]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("blink");
+    expect(made.board.setReach).toHaveBeenLastCalledWith(reach);
+    made.act(made.play.back);
+    expect(made.board.setReach).toHaveBeenLastCalledWith(null);
+    made.dispose();
+  });
+
+  it("summons where tapped, on the acting Unit's Base too (#89)", () => {
+    const decoy = { owner: { unit: 1 }, ability: "holo_decoy", ...only, ...aims(null, true) };
+    const made = setup(activation(), [], false, [{ ...decoy, payers: [], named: [] }]);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("holo_decoy");
+    made.act(() => made.play.tap(1, { x: 135, y: 100 }));
+    expect(made.board.setDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: { x: 135, y: 100 } }),
+    );
+    made.dispose();
+  });
+
+  describe("placing the rest of a Unit by hand after it moved", () => {
+    // The first shaded cell nearest a tap; Auto coherency's spot; what the engine accepts.
+    const cells = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
+    const auto = { x: 700, y: 700 };
+    const manual = [{ x: 400, y: 400 }];
+    const placing = {
+      ...listing([{ ...blink, shaded: true, payers: [], named: [] }]),
+      followerReach: vi.fn(() => ({ ok: cells })),
+      autoCoherency: () => ({ ok: { spots: [{ model: 1, at: auto }], in_coherency: true } }),
+      previewMove: (_: GameView, __: unknown, placed: unknown[]) => ({
+        ok: {
+          check: { problem: null },
+          spots: [{ model: 1, at: auto, in_coherency: true, facing: 0 }],
+          followers_check: placed.length > 0 ? { problem: null, out_of_coherency: [] } : null,
+          reach: null,
+          snapped: null,
+        },
+      }),
+    } as unknown as Engine;
+
+    const moved = (preview?: object, engine = placing) => {
+      const made = setup(activation(), [], false, [], 2, engine);
+      if (preview) made.board.preview.mockReturnValue({ kind: "ok", value: preview } as never);
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(() => made.play.chooseAction("ability"));
+      made.choose("blink");
+      made.act(() => made.play.tap(null, { x: 300, y: 500 }));
+      return made;
+    };
+    const aimOf = (made: ReturnType<typeof moved>) => made.board.setFollowerAim.mock.lastCall?.[0];
+
+    it("shades where the next Follower may go, in place of the reach", () => {
+      const made = moved();
+      expect(aimOf(made)).toMatchObject({ model: 1, placed: [], move: { ability: "blink" } });
+      expect(made.board.setReach).toHaveBeenLastCalledWith(null);
+      expect(made.play.cohering()).toBe(true);
+      made.dispose();
+    });
+
+    it("places it where tapped, and sends every Follower where it is", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      made.act(made.play.confirm);
+      expect(made.sent[0]).toMatchObject({ use_ability: { path: { followers: manual } } });
+      made.dispose();
+    });
+
+    it("places them for the player with Auto coherency", () => {
+      const made = moved();
+      made.act(made.play.autoCoherency);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: auto }]);
+      made.dispose();
+    });
+
+    it("holds the send while the engine would refuse the Followers", () => {
+      const move = { unit: 1, leader: 0, to: { x: 300, y: 500 } };
+      const refused = { move, check: { problem: null }, lost: [] };
+      const made = moved({ ...refused, hand_problem: "not_in_coherency" });
+      expect(made.play.preview()).toMatchObject({ ready: false, bad: true });
+      expect(made.play.confirmable()).toBe(false);
+      made.dispose();
+    });
+
+    // Unit 1's Models stand at (100,100) and (300,100): taps there hit them, not ghosts.
+    it("places on a tap on the Unit's own Models, keeping the Leading Model down", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
+    it("takes the Leading Model back up on a tap on its ghost, to be named and put again", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("only names a Leading Model tapped off its centre, or after one is taken back", () => {
+      const made = moved();
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      made.act(() => made.play.tap(1, { x: 320, y: 110 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 1, to: { x: 300, y: 100 } } });
+      made.act(() => made.play.tap(1, { x: 120, y: 90 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 100, y: 100 } } });
+      made.act(() => made.play.tap(null, { x: 600, y: 600 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+
+    it("clears the hand placements where Auto coherency leaves a Model with no spot", () => {
+      const spots = [
+        { model: 1, at: auto },
+        { model: 2, at: null },
+      ];
+      const short = () => ({ ok: { spots, in_coherency: false } });
+      const made = moved(undefined, { ...placing, autoCoherency: short } as unknown as Engine);
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      made.act(made.play.autoCoherency);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      made.dispose();
+    });
+
+    it("holds the send where a Model with no spot is left and others are placed by hand", () => {
+      const move = { unit: 1, leader: 0, to: { x: 300, y: 500 } };
+      const placed = [{ model: 1, at: manual[0] }];
+      const short = { move, check: { problem: null }, lost: [2], manual: [], placed };
+      const made = moved({ ...short, hand_problem: null });
+      expect(made.play.preview()).toMatchObject({ ready: false, bad: true, lost: [2] });
+      expect(made.play.confirmable()).toBe(false);
+      made.dispose();
+    });
+
+    it("holds a Model dragged into terrain there, and snaps it out on release (#89)", () => {
+      const inside = { x: 600, y: 600 };
+      const engine = {
+        ...placing,
+        checkMove: () => ({ ok: { problem: "end_illegal" } }),
+        previewMove: (_: GameView, move: { to: { x: number } }) => ({
+          ok: {
+            check: { problem: null },
+            spots: [],
+            followers_check: null,
+            snapped: move.to.x === inside.x ? { x: 300, y: 500 } : null,
+          },
+        }),
+      } as unknown as Engine;
+      const made = moved(undefined, engine);
+      const drag = (phase: "move" | "end" | "cancel", leading_model: number) =>
+        made.act(() => made.play.drag({ phase, unit: 1, leading_model, to: inside }));
+      drag("move", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: inside }]);
+      drag("cancel", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      drag("move", 1);
+      drag("end", 1);
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: manual[0] }]);
+      made.act(() => made.play.tap(1, { x: 310, y: 505 }));
+      drag("move", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: inside } });
+      drag("cancel", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      drag("move", 0);
+      drag("end", 0);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
+      made.dispose();
+    });
+
+    it("drops the hand placements when the Leading Model moves", () => {
+      const made = moved();
+      made.act(() => made.play.tap(null, { x: 420, y: 420 }));
+      const drag = { phase: "end" as const, unit: 1, leading_model: 0, to: { x: 600, y: 600 } };
+      made.act(() => made.play.drag(drag));
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      expect(made.play.staged()).toMatchObject({ path: { to: { x: 600, y: 600 } } });
+      made.dispose();
+    });
+  });
+
   it("draws the new Ravager where Ravager Morph would set it", () => {
     const kind = aims("model", true);
     const morph = { owner: { card: 0 }, ability: "ravager_morph", ...only, ...kind };
@@ -413,7 +637,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.chooseAction("ability", "card"));
     made.choose("comsat_station (Khalai)");
     const lines = free.map(({ line }) => line);
-    const shown = (edges: unknown[]) => ({ edges, reach: null, ghost: null });
+    const shown = (edges: unknown[]) => ({ edges, reach: null, zones: [], ghost: null });
     expect(made.board.setDeployPick).toHaveBeenLastCalledWith(shown(lines));
     made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.act(() => made.play.tap(null, { x: 100, y: 700 }));
@@ -500,6 +724,60 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
+  it("shades where the Unit may arrive at the Faction Indicator (#89)", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const at = { x: 1000, y: 900 };
+    const starts = [{ a: at, b: at }];
+    const ok = { to: at, placed: true, range: 300, reach: 0, starts, edges: [], zones: [] };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { ...ok, radius: 50 } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    expect(made.board.setDeployPick).toHaveBeenLastCalledWith({
+      edges: [],
+      reach: { lines: starts, distance: 300, inset: 50 },
+      zones: [],
+      ghost: null,
+    });
+    check.mockRestore();
+    made.dispose();
+  });
+
+  it("shows an arrival at a Faction Indicator in the enemy's Zone of Influence as refused", () => {
+    const input = {
+      ability_input: {
+        player: 0,
+        owner: { card: 0 },
+        ability: "ready_for_dust_off",
+        kind: "generic",
+        indicator: 4,
+      },
+    } as unknown as Decision;
+    const to = { x: 940, y: 900 };
+    const check = vi.spyOn(engine, "checkDeploy");
+    check.mockReturnValue({ ok: { to, in_zone: true, edges: [], starts: [], zones: [] } } as never);
+    const made = setup(input, [], true);
+    made.act(() => made.play.select(3));
+    made.act(() => made.play.tap(null, to));
+    expect(made.board.setGhosts).toHaveBeenLastCalledWith([
+      expect.objectContaining({ at: to, bad: true }),
+    ]);
+    expect(made.play.preview()).toMatchObject({
+      lines: ["That is inside an enemy Zone of Influence."],
+      ready: false,
+    });
+    check.mockRestore();
+    made.dispose();
+  });
+
   it("drags the Leading Model only while aiming a move, then draws and names it", () => {
     const own = { id: 1 } as unknown as Unit;
     expect(aimed().play.draggable(own)).toBe(false);
@@ -523,6 +801,8 @@ describe("aiming an ability", () => {
         move: { unit: 1, leader: 0, to: { x: 300, y: 500 } },
         check: { problem, path: [], length: 0 },
         lost,
+        placed: [],
+        manual: [],
       },
     });
     const dragged = (answer: unknown) => {
@@ -586,6 +866,7 @@ describe("aiming an ability", () => {
 
   it("offers the cards that discount, and sends the one named", () => {
     const made = aimed();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.choose("Discount: Daelaam");
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({ use_ability: { discounts: [{ card: 1 }] } });
@@ -594,11 +875,12 @@ describe("aiming an ability", () => {
 
   it("names the Model a Consume removes", () => {
     const made = aimed();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
     made.choose("Consume");
     made.act(() => made.play.tap(1, { x: 100, y: 100 }));
     made.act(made.play.confirm);
     expect(made.sent[0]).toMatchObject({
-      use_ability: { targets: [], discounts: [{ consume: { unit: 1, model: 0 } }] },
+      use_ability: { targets: [{ unit: 2 }], discounts: [{ consume: { unit: 1, model: 0 } }] },
     });
     made.dispose();
   });
@@ -721,6 +1003,161 @@ describe("turning an ability's path (R-192)", () => {
     const made = moving(false);
     made.act(() => made.play.drag({ phase: "end", unit: 1, leading_model: 0, to }));
     expect(made.play.turnable()).toBe(false);
+    made.dispose();
+  });
+});
+
+describe("aim first, then pay from the Cards tab", () => {
+  const aimedAt = (name: string, extra: unknown[] = []) => {
+    const made = setup(activation(), [], false, extra);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose(name);
+    return made;
+  };
+  const named = () => {
+    const made = aimedAt("orders");
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    return made;
+  };
+  const free = {
+    owner: { unit: 1 },
+    ability: "consume",
+    ...only,
+    ...aims("unit"),
+    payers: [],
+    named: [],
+  };
+
+  it("asks for payment only once the ability is aimed, and lists no Pay chips", () => {
+    const made = aimedAt("orders");
+    expect(made.play.paying()).toBeNull();
+    expect(chips(made.play)).toEqual(["Critical Hit (2)", "Ignore Disengage", orders_options[2]]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.play.paying()).toEqual({ payable: [0, 1], paid: [], due: "2 PE" });
+    expect(chips(made.play)).toContain("Discount: Daelaam");
+    expect(chips(made.play).filter((label) => label.startsWith("Pay "))).toEqual([]);
+    made.dispose();
+  });
+
+  it("marks the Units the engine says it may target", () => {
+    const made = aimedAt("orders");
+    expect(made.board.setMarked).toHaveBeenLastCalledWith([2]);
+    made.dispose();
+  });
+
+  // The Khalai card gives 2 and the Daelaam card 1; 2 is owed.
+  it("sends once the cards cover what is owed", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    expect(made.sent).toEqual([]);
+    expect(made.play.paying()?.paid).toEqual([1]);
+    // The Daelaam card's 1 leaves 1 to pay.
+    expect(made.play.paying()?.due).toBe("1 PE");
+    made.act(() => made.play.pay(1));
+    expect(made.play.paying()?.paid).toEqual([]);
+    made.act(() => made.play.pay(0));
+    expect(made.sent).toEqual([expect.objectContaining({ use_ability: expect.anything() })]);
+    expect(made.sent[0]).toMatchObject({
+      use_ability: { targets: [{ unit: 2 }], payment: [0] },
+    });
+    made.dispose();
+  });
+
+  it("unlocks a card the cost no longer needs, and sends without it", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    made.act(() => made.play.pay(0));
+    expect(made.sent).toMatchObject([{ use_ability: { payment: [0] } }]);
+    made.dispose();
+  });
+
+  it("sends once a discount covers what is owed", () => {
+    const made = named();
+    made.act(() => made.play.pay(1));
+    made.choose("Discount: Daelaam");
+    expect(made.sent).toEqual([]);
+    made.choose("Consume");
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    expect(made.sent).toMatchObject([{ use_ability: { payment: [] } }]);
+    made.dispose();
+  });
+
+  it("asks for no card where nothing is owed", () => {
+    owed = 0;
+    const made = named();
+    expect(made.play.paying()).toBeNull();
+    expect(made.play.menu()?.note).toBe("Confirm to use it.");
+    made.dispose();
+  });
+
+  const targets = (made: ReturnType<typeof setup>) => {
+    const staged = made.play.staged();
+    return staged?.kind === "use_ability" ? staged.targets : null;
+  };
+  const tapThree = (made: ReturnType<typeof setup>) =>
+    made.act(() => made.play.tap(3, { x: 700, y: 100 }));
+
+  it("ignores a tap on a Unit the engine would not take", () => {
+    const made = aimedAt("orders");
+    tapThree(made);
+    expect(targets(made)).toEqual([]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    tapThree(made);
+    expect(targets(made)).toEqual([{ unit: 2 }]);
+    made.dispose();
+  });
+
+  it("replaces the only target with another the engine would take", () => {
+    reach = [2, 3];
+    const made = named();
+    tapThree(made);
+    expect(targets(made)).toEqual([{ unit: 3 }]);
+    made.dispose();
+  });
+
+  it("filters a side panel pick as a tap, and still takes a named one back", () => {
+    const made = aimedAt("orders");
+    made.act(() => made.play.select(3));
+    expect(targets(made)).toEqual([]);
+    expect(made.play.paying()).toBeNull();
+    made.act(() => made.play.select(2));
+    expect(targets(made)).toEqual([{ unit: 2 }]);
+    made.act(() => made.play.select(2));
+    expect(targets(made)).toEqual([]);
+    made.dispose();
+  });
+
+  // A check that needs two targets lists none for the first.
+  it("names a tapped Unit while the engine lists no first target", () => {
+    reach = [];
+    const made = named();
+    expect(targets(made)).toEqual([{ unit: 2 }]);
+    made.dispose();
+  });
+
+  it("keeps the target, and sends nothing, when it is tapped again unpaid", () => {
+    const made = named();
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toEqual([]);
+    expect(made.play.staged()).toMatchObject({ targets: [{ unit: 2 }] });
+    made.dispose();
+  });
+
+  it("sends a free ability when its target is tapped again", () => {
+    const made = aimedAt("consume", [free]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toEqual([]);
+    made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+    expect(made.sent).toMatchObject([{ use_ability: { targets: [{ unit: 2 }] } }]);
+    made.dispose();
+  });
+
+  it("cancels on a tap of the acting Unit where it is no target", () => {
+    const made = named();
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    expect(made.play.staged()).toBeNull();
+    expect(made.play.paying()).toBeNull();
     made.dispose();
   });
 });

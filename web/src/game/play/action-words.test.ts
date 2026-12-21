@@ -1,9 +1,7 @@
 import { expect, it } from "vitest";
-import type { ActionKind } from "../../gen/engine";
-import { action_labels, isBuilt } from "./action-words";
+import { action_labels } from "./action-words";
 
-it("names every Action, and plays all but Close Ranks", () => {
-  const kinds = Object.keys(action_labels) as ActionKind[];
-  expect(kinds.filter((kind) => !isBuilt(kind))).toEqual(["close_ranks"]);
+it("names Close Combat Attack and Close Ranks apart", () => {
   expect(action_labels.close_combat_attack).toBe("Close Combat Attack");
+  expect(action_labels.close_ranks).toBe("Close Ranks");
 });

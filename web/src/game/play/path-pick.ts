@@ -2,7 +2,13 @@
 // its preview.
 import type { Unit } from "../../gen/engine";
 import type { Declared } from "./charge-memory";
-import { type PathStaged, type Preview, previewOf, withFollowers } from "./path-answer";
+import {
+  type PathPreviewed,
+  type PathStaged,
+  type Preview,
+  previewOf,
+  withFollowers,
+} from "./path-answer";
 import { createPathChanges, createPathGestures, newPick } from "./path-gestures";
 import { autoCoherency } from "./path-place";
 import {
@@ -60,7 +66,7 @@ export function createPathPick(options: PathPickOptions) {
     /** The Model the turn controls would turn is not round. */
     turnable: stage.turnable,
     /** What the board's engine answer says of a staged path. */
-    preview(staged: PathStaged): Preview {
+    preview(staged: PathPreviewed): Preview {
       const pick = stage.current();
       const blind = pick?.kind === "charge_move" && pick.targets === null;
       const found = previewOf(staged, options.board, blind);

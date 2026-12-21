@@ -12,7 +12,9 @@ const full = { map, units, players: [], removed_terrain: [] } as unknown as Game
 
 const engine = {
   moveReach: (_view: GameView, reach: { unit: number }) =>
-    reach.unit === 1 ? { ok: { cells: "#" } } : { failure: "No such reach." },
+    reach.unit === 1
+      ? { ok: { first: { x: 100, y: 100 }, step: 25, columns: 1, rows: 1, cells: "#" } }
+      : { failure: "No such reach." },
 } as unknown as Engine;
 
 function setup() {
@@ -39,11 +41,27 @@ test("a selection of a Unit that left the board reads as none", () => {
 test("the shading follows the reach, and a refusal is the board's failure", () => {
   const { board, dispose } = setup();
   expect(board.shading().kind).toBe("waiting");
-  board.setReach({ unit: 1, leader: 0, distance: null, facing: null });
+  board.setReach({
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
-  expect(board.shading()).toMatchObject({ kind: "ok", value: { cells: "#" } });
+  // Grown from the one legal centre to the Leading Model's whole Base.
+  const shading = board.shading();
+  expect(shading.kind === "ok" && shading.value.columns).toBeGreaterThan(1);
   expect(board.failure()).toBeNull();
-  board.setReach({ unit: 2, leader: 0, distance: null, facing: null });
+  board.setReach({
+    unit: 2,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
   expect(board.failure()).toBe("No such reach.");
   dispose();
@@ -115,7 +133,14 @@ test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
   const destroyed = unitAt(4, [], { destroyed: true });
   setView({ ...full, units: [...units, reserved, destroyed] });
   board.select(3);
-  board.setReach({ unit: 3, leader: 0, distance: null, facing: null });
+  board.setReach({
+    unit: 3,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  });
   flush();
   expect(board.selected()).toBe(3);
   expect(board.observer()).toBeNull();

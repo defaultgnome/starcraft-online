@@ -154,7 +154,7 @@ pub fn bringIn(
     if (problem(exec, unit, path)) |why| return ctx.refuse(why);
     const rule: movement_rules.EndRule = switch (keeps) {
         .out_of_zones => .{
-            .deploy = try movement.enemyZones(exec, unit.owner) orelse
+            .deploy = try movement.enemyZones(exec.arena, exec.view(), unit.owner) orelse
                 return ctx.refuse(.not_eligible_now),
         },
         .out_of_engagement => .move,

@@ -34,10 +34,14 @@ interface StagedAttack {
   target: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  /** The targeting Reactions said no to; not sent. */
+  declined?: AbilityId[];
   /** Blast Template weapons: the Model of the target the template is centred on. */
   target_model: number | null;
   /** Where the template was slid to on that Model's base; null: centred. */
   template_at: Point | null;
+  /** The Close Ranks made first (rules 8.8.1); null attacks from where the Unit stands. */
+  close_ranks: LeaderPath | null;
 }
 
 interface StagedUse {
@@ -78,6 +82,8 @@ export type Staged =
   | ({ kind: PathKind; unit: number; leader: number; to: Point } & Turned)
   | StagedDeploy
   | StagedAttack
+  // The Leading Model's end of a Close Ranks: it goes into its attack, never sent alone.
+  | { kind: "close_ranks"; unit: number; leader: number; to: Point; facing?: number }
   | { kind: "declare_charge"; unit: number; leader: number; targets: number[] }
   | ({ kind: "charge_move"; unit: number; leader: number; to: Point } & Turned)
   | { kind: "mission_action"; unit: number; marker: number; action: CommandMissionActionKind }
@@ -135,6 +141,8 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
     }
     case "ability_input":
       return inputOf(staged, decision);
+    case "close_ranks":
+      return null;
     case "displace":
       return "displacement" in decision ? { displace: { to: staged.at } } : null;
     default:
@@ -144,7 +152,11 @@ export function commandOf(staged: Staged, decision: Decision): Command | null {
 
 /** C5: what is staged when a decision becomes yours. It is never sent without Confirm. */
 export function defaultStaged(decision: Decision): Staged | null {
-  if ("choice" in decision) return { kind: "choose", option: decision.choice.option_default };
+  // A Colour is the player's own pick: none is pre-selected.
+  if ("choice" in decision) {
+    const { kind, option_default } = decision.choice;
+    return kind === "colour" ? null : { kind: "choose", option: option_default };
+  }
   if ("reaction_window" in decision) return { kind: "pass" };
   if ("casualties" in decision) {
     return { kind: "remove_casualties", models: decision.casualties.default };
@@ -230,7 +242,7 @@ function attackOf(staged: StagedAttack): Command {
     target,
     weapon,
     spotter,
-    close_ranks: null,
+    close_ranks: staged.close_ranks,
     targets: [],
     uses,
     target_model,

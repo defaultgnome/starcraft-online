@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { CardsView } from "./CardsView";
+import { type CardPaying, CardsView } from "./CardsView";
 import { type UnitPicking, UnitsView } from "./UnitsView";
 import type { SideModel } from "./view-model";
 
@@ -13,10 +13,10 @@ const tab_names: [SideTab, string][] = [
 type SideContentProps = UnitPicking & {
   side: SideModel;
   tab: SideTab;
-  paying?: string | null;
-  /** The held cards that can be clicked to use, and the click. */
+  pay?: CardPaying;
+  /** The cards (by index) that can be clicked to use, and the click. */
   usableCards?: number[];
-  onCard?: (held: number) => void;
+  onCard?: (index: number) => void;
 };
 
 export function SideContent(props: SideContentProps) {
@@ -26,7 +26,7 @@ export function SideContent(props: SideContentProps) {
       fallback={
         <CardsView
           cards={props.side.cards}
-          paying={props.paying}
+          pay={props.pay}
           usable={props.usableCards}
           onUse={props.onCard}
         />

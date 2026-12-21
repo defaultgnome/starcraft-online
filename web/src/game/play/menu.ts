@@ -12,8 +12,6 @@ export interface MenuEntry {
 export interface Menu {
   rows: MenuEntry[][];
   note: string | null;
-  /** What a cost still needs paid, e.g. "2 CP"; the side column asks for it in cards. */
-  pay?: string | null;
 }
 
 /** A pick's state: `now` for the events of one tick, `read` for what is shown. */

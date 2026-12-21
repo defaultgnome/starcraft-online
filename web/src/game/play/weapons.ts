@@ -1,15 +1,16 @@
 // The weapons a Unit can pick for an attack: the engine's loadout slots, named from content.
 import { byId } from "../../data/ids";
 import type { ContentData, Weapon, WeaponPhase } from "../../gen/data";
-import type { UnitWeapon } from "../../gen/engine";
+import type { UnitWeapon, WeaponId } from "../../gen/engine";
 
 export interface WeaponChoice {
   /** The slot index an attack names. */
   slot: number;
+  id: WeaponId;
   name: string;
 }
 
-/** The carried weapons of one Phase. */
+/** The carried weapons of one Phase that may be picked now. */
 export function weaponsFor(
   content: ContentData,
   profile: string,
@@ -17,10 +18,10 @@ export function weaponsFor(
   phase: WeaponPhase,
 ): WeaponChoice[] {
   const known = weaponsOf(content, profile);
-  return slots.flatMap(({ weapon, models }, slot) => {
+  return slots.flatMap(({ weapon, models, usable }, slot) => {
     const found = byId(known, weapon);
-    if (models === 0 || found?.phase !== phase) return [];
-    return [{ slot, name: found.name }];
+    if (models === 0 || !usable || found?.phase !== phase) return [];
+    return [{ slot, id: weapon, name: found.name }];
   });
 }
 

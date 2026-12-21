@@ -200,6 +200,18 @@ test "E18a a Size 3 model climbs a ramp wide enough for it" {
     try std.testing.expectEqual(traverse.PathCheck{ .blocked_leg = 0 }, try rampPath(690));
 }
 
+test "R-034 without the ramp's upper access point the platform stays shut" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.platform, 3, 0, 0, 1000, 1000);
+    const ramp = s.rectangle(.ramp, 1, 400, 1000, 700, 1600);
+    s.accessPoint(ramp, at(400, 1600), at(700, 1600));
+    var built = Built.init(&s);
+    defer built.deinit();
+    const obstacles = try built.obstacles(stalker, &.{});
+    const walked = traverse.checkPath(&obstacles, at(550, 1800), &.{}, at(550, 700));
+    try std.testing.expectEqual(traverse.PathCheck{ .blocked_leg = 0 }, walked);
+}
+
 test "R-035 E20 a model may end hanging over a platform's edge" {
     var s = Scenario.init(5400, 3600);
     const high = s.rectangle(.platform, 3, 1000, 1000, 1200, 1100);

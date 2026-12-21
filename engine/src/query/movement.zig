@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abilities = @import("../abilities.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const data = @import("data");
 const followers_action = @import("../actions/followers.zig");
 const movement_action = @import("../actions/movement.zig");
@@ -10,7 +11,9 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const place_query = @import("place.zig");
+const summon_query = @import("summon.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
+const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
@@ -65,7 +68,8 @@ pub const Move = struct {
     /// Which way the Leading Model ends facing; null keeps its facing (R-192).
     facing: ?geometry.Facing = null,
 
-    pub const Kind = enum { move, run, disengage, charge };
+    /// A `close_ranks` goes `close_combat.close_ranks_distance_max` unless `distance` says.
+    pub const Kind = enum { move, run, disengage, charge, close_ranks };
 };
 
 pub const MoveCheck = struct {
@@ -105,6 +109,8 @@ pub const Judged = struct {
         leader: Leader,
         /// Where the Unit's Models may end.
         rule: movement_rules.EndRule,
+        /// Where its Followers go.
+        goal: geometry.place_followers.Goal,
     };
 };
 
@@ -144,7 +150,8 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
     const ending = try endingOf(reader, &leader, move, way);
     const check = try judge(reader, &leader, move, way, ending);
     if (check.problem != null) return .{ .check = check, .legal = null };
-    return .{ .check = check, .legal = .{ .leader = leader, .rule = ending.rule } };
+    const legal: Judged.Legal = .{ .leader = leader, .rule = ending.rule, .goal = goalOf(ending) };
+    return .{ .check = check, .legal = legal };
 }
 
 /// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
@@ -158,17 +165,18 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     }
     const way = try wayOf(reader, move);
     const asked: ?u32 = switch (way) {
-        .ordinary => move.distance,
+        .ordinary => askedOf(move),
         .move => |distance| @intCast(distance),
-        .place => null,
+        .place, .summon => null,
         .no_path, .unchecked => return null,
     };
     const board = try reader.scratch.?.boardOf(reader.view);
     const leader = try leaderFor(reader, board, move, way);
     if (way == .place) return nearestPlaced(reader, &leader, move, way);
+    if (way == .summon) return summon_query.nearest(reader.arena, &leader, move.to);
     const ending = try endingOf(reader, &leader, move, way);
     const distance = try distanceOf(reader, &leader, asked);
-    return nearestLegalEnd(reader.arena, &leader, ending, move.to, distance);
+    return nearestLegalEnd(reader.arena, &leader, move.leader, ending, move.to, distance);
 }
 
 /// Where the Unit's other Models go when the Leading Model makes `move`, which must be legal.
@@ -193,11 +201,13 @@ pub fn followersOf(
     move: Move,
     path: []const Point,
 ) Error![]const geometry.place_followers.Spot {
+    // A SUMMON moves none of the acting Unit's Models.
+    if (legal.leader.obstacles.mover.unit != move.unit) return &.{};
     const placement = geometry.place_followers.placeFollowers(
         arena,
         &legal.leader.obstacles,
         legal.rule,
-        .keep_shape,
+        legal.goal,
         move.leader,
         path,
     ) catch |err| switch (err) {
@@ -249,9 +259,11 @@ pub fn followersCheckOf(
     followers: []const Point,
     follower_facings: []const geometry.Facing,
 ) Error!FollowersCheck {
+    if (legal.leader.obstacles.mover.unit != move.unit) return .{ .problem = null };
     const request: followers_action.Request = .{
         .path = path,
         .rule = legal.rule,
+        .goal = legal.goal,
         .manual = followers,
         .removes_out_of_coherency = true,
     };
@@ -293,13 +305,41 @@ pub fn leadingModel(
     return leaderIn(reader, board, unit_id, model, false, facing);
 }
 
+/// An ability's path as `moveReach` shades it: its Leading Model, and its way, a move or a
+/// PLACE.
+pub const AbilityPath = struct { leader: Leader, way: Way };
+
+/// error.UnitCannotMove for a path with no reach to shade (MORPH, none).
+pub fn abilityPath(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    unit_id: ids.UnitId,
+    model: ids.ModelIndex,
+    ability: data.AbilityId,
+    facing: ?geometry.Facing,
+) Error!AbilityPath {
+    const unit = reader.view.findUnit(unit_id) orelse return error.UnknownUnit;
+    if (model >= unit.models.len) return error.UnknownModel;
+    const start = unit.models[model].position;
+    var move: Move = .{ .unit = unit_id, .leader = model, .to = start, .ability = ability };
+    move.facing = facing;
+    const way = try wayOf(reader, move);
+    switch (way) {
+        .move, .place, .summon => {},
+        .ordinary, .no_path, .unchecked => return error.UnitCannotMove,
+    }
+    return .{ .leader = try leaderFor(reader, board, move, way), .way = way };
+}
+
 /// How the ability behind a path moves the Unit.
-const Way = union(enum) {
+pub const Way = union(enum) {
     /// The Unit's own move, as far as `Move.distance` says.
     ordinary,
     /// An ordinary move of at most this many 1/100 inch.
     move: i32,
     place: place_query.Placing,
+    /// A new Unit of this profile is set beside the acting Unit (SUMMON).
+    summon: data.UnitProfileId,
     /// The ability reads no path.
     no_path,
     unchecked,
@@ -314,6 +354,7 @@ fn wayOf(reader: *const Reader, move: Move) Error!Way {
     return switch (written.path_rule) {
         .move => |distance| .{ .move = distance },
         .place => |rule| .{ .place = rule },
+        .summon => |profile| .{ .summon = profile },
         .morph, .none => .unchecked,
     };
 }
@@ -324,6 +365,7 @@ fn leaderFor(
     move: Move,
     way: Way,
 ) Error!Leader {
+    if (way == .summon) return summon_query.leader(reader, board, move.unit, way.summon);
     return leaderIn(reader, board, move.unit, move.leader, way == .place, move.facing);
 }
 
@@ -380,26 +422,66 @@ pub fn reachOf(reader: *const Reader, move: Move) ?u32 {
         if (!written.takes_path) return null;
         return switch (written.path_rule) {
             .move => |distance| std.math.cast(u32, distance),
-            .place, .morph, .none => null,
+            .place, .summon, .morph, .none => null,
         };
     }
-    if (move.distance) |distance| return distance;
+    if (askedOf(move)) |distance| return distance;
     const inches = characteristics.speed(reader, move.unit) orelse return null;
     return @min(@as(u32, inches) * units_per_inch, limits.distance_query_max);
 }
 
+/// The distance the move names, or that its kind fixes; null is the card's Speed.
+fn askedOf(move: Move) ?u32 {
+    if (move.distance) |distance| return distance;
+    return if (move.kind == .close_ranks) close_combat.close_ranks_distance_max else null;
+}
+
 /// How the move's end is judged.
-const Ending = struct {
+pub const Ending = struct {
     rule: movement_rules.EndRule,
     /// The Units the Leading Model must each end Engaged with: the charged ones still standing.
     engaged: []const ids.UnitId = &.{},
+    /// A Close Ranks: the enemy Units to end closer to (R-085), and the Models that stay.
+    closing: []const ids.UnitId = &.{},
+    pinned: []const ids.ModelIndex = &.{},
 };
+
+/// Rules 8.8.1: no new Engagement; a Model in Base contact neither moves nor leads.
+pub fn closeRanksEnding(reader: *const Reader, leader: *const Leader) Error!Ending {
+    const board = leader.obstacles.board;
+    const unit = leader.unit.id;
+    const engaged = try close_combat.engagedUnits(reader.arena, board, unit);
+    return .{
+        .rule = .{ .charge = engaged },
+        .closing = engaged,
+        .pinned = try close_combat.pinnedModels(reader.arena, board, unit, engaged),
+    };
+}
+
+/// Whether the Unit's Model `index`, leading, may end at `end`, the way there aside.
+pub fn endAllowed(
+    ending: Ending,
+    obstacles: *const geometry.obstacles.Obstacles,
+    index: ids.ModelIndex,
+    model: Model,
+    end: Point,
+) bool {
+    if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) return false;
+    // Engaged with none, a Close Ranks has nothing to close on.
+    if (ending.closing.len == 0) return true;
+    if (std.mem.findScalar(ids.ModelIndex, ending.pinned, index) != null) return false;
+    // R-085: as the Model stands, not as it ends turned.
+    const mover = obstacles.faced(model.facing).mover;
+    return close_combat.closesIn(obstacles.board, mover, model.position, end, ending.closing);
+}
 
 /// The end rule of the way: a PLACE may engage in the Assault Phase, a Charge its targets.
 fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!Ending {
     if (way == .place) {
         return .{ .rule = try place_query.endRule(reader, leader, move.to, way.place.rule) };
     }
+    if (way == .summon) return .{ .rule = .move };
+    if (move.kind == .close_ranks) return closeRanksEnding(reader, leader);
     if (move.kind != .charge) return .{ .rule = .move };
     const board = leader.obstacles.board;
     const owner = leader.unit.owner;
@@ -432,9 +514,10 @@ fn judge(
         return error.OutsideBattlefield;
     }
     return switch (way) {
-        .ordinary => judgeMove(reader, leader, move, move.distance, ending),
+        .ordinary => judgeMove(reader, leader, move, askedOf(move), ending),
         .move => |distance| judgeMove(reader, leader, move, @intCast(distance), ending),
         .place => |placed| place_query.judge(reader, leader, move, placed, ending.rule),
+        .summon => summon_query.judge(reader.arena, leader, move),
         .no_path => .{ .problem = .end_illegal, .path = &.{}, .length = 0 },
         .unchecked => .{ .problem = .not_previewed, .path = &.{}, .length = 0 },
     };
@@ -457,14 +540,46 @@ fn judgeMove(
         try drawnPath(arena, leader, waypoints, move.to, distance)
     else
         try shortestPath(arena, leader, move.to, distance);
-    if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, move.to)) {
+    const model = leader.unit.models[move.leader];
+    if (!endAllowed(ending, obstacles, move.leader, model, move.to)) {
         found.problem = .end_illegal;
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
         }
+    } else if (found.problem == null and ending.closing.len > 0) {
+        const kept = try keepsEngagement(arena, obstacles, move.leader, ending, found.path);
+        if (!kept) found.problem = .end_illegal;
     }
     return found;
+}
+
+fn goalOf(ending: Ending) geometry.place_followers.Goal {
+    if (ending.closing.len == 0) return .keep_shape;
+    return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+}
+
+/// Rules 8.8.1: a Close Ranks may not Disengage, which only its Followers' spots can tell.
+fn keepsEngagement(
+    arena: Allocator,
+    obstacles: *const geometry.obstacles.Obstacles,
+    leader: ids.ModelIndex,
+    ending: Ending,
+    path: []const Point,
+) Allocator.Error!bool {
+    const placement = geometry.place_followers.placeFollowers(
+        arena,
+        obstacles,
+        ending.rule,
+        goalOf(ending),
+        leader,
+        path,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // Only a Deploy is refused.
+        error.DeployRefused => unreachable,
+    };
+    return placement.engagement_kept;
 }
 
 /// Staying where it is, Engaged, with no legal end within `distance`: as `disengage` judges it.
@@ -540,10 +655,12 @@ fn drawnPath(
     return .{ .problem = problem, .path = points, .length = length };
 }
 
-/// `ending.engaged` needs the way there too, which is asked of the ends nearest `to` first.
+/// `ending.engaged` and `ending.closing` need the way there too, which is asked of the ends
+/// nearest `to` first.
 fn nearestLegalEnd(
     arena: Allocator,
     leader: *const Leader,
+    index: ids.ModelIndex,
     ending: Ending,
     to: Point,
     distance: u32,
@@ -564,6 +681,7 @@ fn nearestLegalEnd(
     }
     var optimistic = obstacles.*;
     optimistic.board = &bare;
+    const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
     var y = gridFirst(leader.start.y - span);
@@ -572,20 +690,25 @@ fn nearestLegalEnd(
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             // Ties keep the first: the smaller y, then x.
-            if (ending.engaged.len == 0) {
+            if (!needs_way) {
                 if (best) |nearest| if (!nearer(to, end, nearest)) continue;
             }
             if (!geometry.reach.reachable(&found, end)) continue;
-            if (!movement_rules.modelEndpointLegal(obstacles, ending.rule, end)) continue;
-            if (ending.engaged.len == 0) {
+            if (!endAllowed(ending, obstacles, index, leader.unit.models[index], end)) continue;
+            if (!needs_way) {
                 best = end;
-            } else if (movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged)) {
+            } else if (ending.closing.len > 0 or
+                movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged))
+            {
                 try engaging.append(arena, end);
             }
         }
     }
-    if (ending.engaged.len == 0) return best;
+    if (!needs_way) return best;
     std.mem.sort(Point, engaging.items, to, nearer);
+    if (ending.closing.len > 0) {
+        return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
+    }
     return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
 }
 
@@ -610,11 +733,16 @@ fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: 
     for (ends.items[0..@min(ends.items.len, place_tries_max)]) |end| {
         var tried = move;
         tried.to = end;
-        const ending = try endingOf(reader, leader, tried, way);
-        const check = try judge(reader, leader, tried, way, ending);
-        if (check.problem == null) return end;
+        if (try placeable(reader, leader, tried, way)) return end;
     }
     return null;
+}
+
+/// Whether the Leading Model may end at `move.to`.
+pub fn placeable(reader: *const Reader, leader: *const Leader, move: Move, way: Way) Error!bool {
+    const ending = try endingOf(reader, leader, move, way);
+    const check = try judge(reader, leader, move, way, ending);
+    return check.problem == null;
 }
 
 /// The first of `ends` a Charge may end on by the way there.
@@ -629,6 +757,23 @@ fn firstCharging(
     for (ends[0..@min(ends.len, charge_tries_max)]) |end| {
         const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
         if (movement_rules.chargeEndpointLegal(obstacles, path.points, targets)) return end;
+    }
+    return null;
+}
+
+/// The first of `ends` a Close Ranks may end on, its Followers keeping every Engagement.
+fn firstKeeping(
+    arena: Allocator,
+    reach: *const geometry.reach.Reach,
+    obstacles: *const geometry.obstacles.Obstacles,
+    index: ids.ModelIndex,
+    ending: Ending,
+    ends: []const Point,
+) Allocator.Error!?Point {
+    // ponytail: the nearest `place_tries_max` ends only; placing the Followers is what costs.
+    for (ends[0..@min(ends.len, place_tries_max)]) |end| {
+        const path = try geometry.reach.reachPath(arena, reach, end) orelse continue;
+        if (try keepsEngagement(arena, obstacles, index, ending, path.points)) return end;
     }
     return null;
 }

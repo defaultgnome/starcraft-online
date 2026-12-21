@@ -225,6 +225,12 @@ Two Bases touching, with a gap of at most 0.02" (R-024). A Charge and Close Rank
 where they can. Zig: `inBaseContact`.
 _Avoid_: touching, b2b
 
+**Close Ranks**:
+The 3" move of the Leading Model, ending closer to the enemy, made before a Close Combat Attack
+(rules 8.8.1). The UI offers it as its own petal in the Combat Phase; the Command is the attack
+with `close_ranks` filled.
+_Avoid_: pile in
+
 **Pinned**:
 A Model already in Base-to-Base contact when Close Ranks starts, which is not moved. Zig:
 `CloseRanks.pinned`.
@@ -270,7 +276,8 @@ The level a Model stands at, derived from its position. Zig: `Elevation`, `stand
 _Avoid_: altitude, floor
 
 **Access Point**:
-A stretch of a platform's or ramp's edge where elevation changes. Zig: `Terrain.access_points`.
+A stretch of a ramp's edge where elevation changes; along a platform's edge it leads onto the
+platform. Zig: `Terrain.access_points`.
 _Avoid_: door, entrance
 
 **Gap Clearance**:
@@ -384,8 +391,8 @@ _Avoid_: game size, mode
 
 **Army List**:
 A player's chosen Units, upgrades and cards, including 2 Mission and 2 Deployment Cards, checked for
-legality. "Open Lists" show it; "Closed
-Lists" hide the undeployed roster.
+legality. Lists are always open; only games from before that hide the undeployed roster ("Closed
+Lists").
 _Avoid_: roster (only for the hidden part), deck
 
 **Violation**:
@@ -532,7 +539,7 @@ Everything one player or a Spectator may see of a game; the browser holds it. Zi
 _Avoid_: client state, snapshot
 
 **Spectator**:
-Someone watching a game without a seat; under Closed Lists both players' undeployed rosters are
+Someone watching a game without a seat; in an old Closed Lists game both players' undeployed rosters are
 hidden from them. Zig: a null `PlayerId`.
 _Avoid_: observer
 
@@ -653,7 +660,8 @@ Both players roll 2D6; the higher total wins and ties are rolled again. Zig: `di
 _Avoid_: initiative roll (one use of it)
 
 **Choice default**:
-The option the engine pre-selects for a Choice. Zig: `option_default`.
+The option the engine names for a Choice: the UI pre-selects it, and a timeout takes it. The
+Colour Choice pre-selects nothing, so its default applies only on timeout. Zig: `option_default`.
 _Avoid_: suggestion
 
 **Rejection**:
@@ -680,7 +688,7 @@ A hash of a player's view sent with events so the browser can detect a desync.
 _Avoid_: checksum
 
 **Seed**:
-The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed, unless more dice may be rolled from it (a resumed or resumable chain, or a loss on time that may be played on). A resumed game goes on with its parent's seed.
+The per-game PRNG seed. It and the PRNG state never leave the server while the game is in progress; a finished game's export includes the seed, except for games resumed before saving was removed and the games they were resumed from, which share dice.
 _Avoid_: random state
 
 **Position (units)**:
@@ -695,7 +703,7 @@ command log. Reached only through `RoomHost`.
 _Avoid_: lobby, session, match
 
 **Command log**:
-Append-only `game_commands` rows; the source of truth for a game.
+Append-only `game_commands` rows; the source of truth for a game. Deleted a week after the game ends.
 _Avoid_: save file, history
 
 **Channel**:
@@ -712,7 +720,7 @@ _Avoid_: version, sequence number
 
 **Server message kinds**:
 `view` (catch-up), `events`, `room`, `reject`, `presence` (not sent yet), and the notice
-`refused`. Client kinds: `subscribe`, `command`, `play_on`, `save`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
+`refused`. Client kinds: `subscribe`, `command`, `review_ok`, `unsubscribe`. Zig: `ServerMessage`, `ClientMessage`.
 _Avoid_: packet types
 
 **Client id**:
@@ -723,17 +731,13 @@ _Avoid_: request id
 Each player's chess clock, owned by the room; a player whose Clock runs out loses.
 _Avoid_: timer
 
-**Play on**:
-Both players agree to continue untimed after a loss on time; the result stays.
-_Avoid_: overtime, resume (that is a saved game)
-
 **Score review**:
 Between Rounds, both players see the scoring; the game goes on when both press OK or after 30 s.
 No Clock runs.
-_Avoid_: pause (that is the clock pause at a server stop, or Save)
+_Avoid_: pause (that is the clock pause at a server stop)
 
 **Room entry**:
-A command log row the room writes itself, with no user: flag, play-on, save, save withdrawal, score review OK or end, clock pause or resume.
+A command log row the room writes itself, with no user: flag, score review OK or end, clock pause or resume. Logs from before #86 also hold play-on, save and save withdrawal, which do nothing.
 Zig: `RoomEntry`.
 _Avoid_: system command
 
@@ -772,21 +776,16 @@ _Avoid_: intent, draft (the Draft is card selection)
 The rulebook's Mission and Deployment selection between players.
 _Avoid_: vote
 
-**Save and resume**:
-Saving marks a game saved; resuming starts a child game (always unranked) with the same
-Rules Version.
-_Avoid_: pause, load
-
 **Ladder**:
 The ranking of players by their Ranked record; the Leaderboard page shows it.
 _Avoid_: standings, league
 
 **Ranked / Casual**:
-Ranked games count for rating and achievements; resumed games are always Casual.
+Ranked games count for rating and achievements.
 _Avoid_: competitive
 
 **Replay**:
-A finished game replayed from its events by the current wasm `apply`.
+A finished game re-run from its commands and seed, shown with the current wasm `apply`; available for 7 days after the game ends.
 _Avoid_: recording
 
 **Builder Step**:

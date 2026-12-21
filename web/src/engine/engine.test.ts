@@ -65,6 +65,8 @@ function fakeExports(
     checkDeploy: answer,
     deployWays: answer,
     pointTargets: answer,
+    abilityTargets: answer,
+    abilityDue: answer,
     freeEdges: answer,
     casualtyChoices: answer,
     visibleModelsAll: answer,
@@ -73,7 +75,7 @@ function fakeExports(
     legalActions: answer,
     unitWeapons: answer,
     validTargets: answer,
-    chargeTargets: answer,
+    chargeOptions: answer,
     usableAbilities: answer,
     eligibleReactions: answer,
     triggerNamed: answer,
@@ -218,7 +220,14 @@ test("the board's queries send the view's handle with their argument", () => {
   });
   const engine = engineFrom(fake.exports);
   const view = { round: 1 } as unknown as GameView;
-  const reach = { unit: 1, leader: 0, distance: null, facing: null };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    ability: null,
+    close_ranks: false,
+  };
   const rest = { waypoints: null, charge_targets: [], ability: null };
   const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };
   const placed = [{ model: 1, at: { x: 3, y: 4 } }];
@@ -269,11 +278,11 @@ test("the attack queries send the view's handle, the Unit and the weapon slot", 
   const view = { round: 1 } as unknown as GameView;
   engine.unitWeapons(view, 4);
   engine.validTargets(view, 4, 1);
-  engine.chargeTargets(view, 4);
+  engine.chargeOptions(view, 4, [8]);
   expect(seen).toEqual([
     '{"view":1,"unit":4}',
     '{"view":1,"unit":4,"weapon":1}',
-    '{"view":1,"unit":4}',
+    '{"view":1,"unit":4,"targets":[8]}',
   ]);
   expectAllFreed(fake);
 });

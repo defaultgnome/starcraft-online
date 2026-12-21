@@ -1,7 +1,6 @@
 // How the Models after the Leading Model are placed: by hand or keeping the Unit's shape (a
-// Charge: by the engine), and Auto coherency for the ones left out (#79).
+// Charge: by the engine). Auto coherency is a petal of the action ring.
 import { Show } from "solid-js";
-import { Button } from "../../ui/Button";
 import { ChipGroup } from "../../ui/ChipGroup";
 import { IconButton } from "../../ui/IconButton";
 import { isPath } from "./action-words";
@@ -33,11 +32,6 @@ export function FormationControls(props: { play: Play }) {
           onClick={() => props.play.resetPlaced()}
         />
       </div>
-      <Show when={moving() && props.play.committed()}>
-        <Button size="small" color="secondary" onClick={() => props.play.autoCoherency()}>
-          Auto coherency
-        </Button>
-      </Show>
     </Show>
   );
 }

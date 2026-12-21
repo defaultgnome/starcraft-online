@@ -8,6 +8,7 @@ const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
 const GameView = @import("../game_view.zig").GameView;
 const moving = @import("movement.zig");
+const summon_query = @import("summon.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
@@ -37,6 +38,9 @@ pub const MovePreview = struct {
     /// The end used in place of an illegal `move.to` (`moving.snappedEnd`): the rest of the
     /// preview is of the move there. Null when `move.to` is as asked.
     snapped: ?Point,
+    /// The Base of the Unit the move's ability summons at its end, which is what goes there; null
+    /// where the Leading Model goes there itself.
+    summoned: ?geometry.Base,
 };
 
 /// `checkMove` (an illegal end snapped to the nearest legal one), then `placeFollowers` for a
@@ -62,6 +66,7 @@ pub fn previewMove(
         .followers_check = null,
         .reach = reach,
         .snapped = snap.snapped,
+        .summoned = if (move.ability) |ability| summon_query.baseOf(&reader, ability) else null,
     };
     const legal = found.legal orelse return refused;
     const spots = try moving.followersOf(arena, &legal, move, check.path);

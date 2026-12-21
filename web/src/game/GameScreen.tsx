@@ -8,6 +8,7 @@ import type { GameView } from "../gen/engine";
 import { Button } from "../ui/Button";
 import { seatOf } from "./board/board-palette";
 import { BoardSlot } from "./BoardSlot";
+import type { CardPaying } from "./CardsView";
 import { MatchBar } from "./MatchBar";
 import { Sheet } from "./Sheet";
 import { SideContent, type SideTab, SideTabs } from "./SideContent";
@@ -55,11 +56,12 @@ export interface GameScreenProps {
   /** The Unit ringed on the board, and the rows' way to ring one. */
   hovered?: number | null;
   onHover?: (unit: number | null) => void;
-  /** What the viewer still owes for the ability they aim, e.g. "2 CP". */
-  paying?: string | null;
-  /** The viewer's held cards whose ability they may use now, and a click to use one. */
+  /** The ability you are paying for, by card index; your Cards tab opens for it. */
+  paying?: Omit<CardPaying, "onPay"> | null;
+  onPay?: (index: number) => void;
+  /** Your cards (by index) whose ability you may use now, and a click to use one. */
   usableCards?: number[];
-  onCard?: (held: number) => void;
+  onCard?: (index: number) => void;
 }
 
 function ringOf(props: GameScreenProps, sides: () => [SideModel, SideModel]) {
@@ -76,35 +78,6 @@ function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefi
     .find((each) => each.id === unit);
 }
 
-function foldedPanels() {
-  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
-  const fold = (seat: Seat, collapsed: boolean) =>
-    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
-  return [folded, fold] as const;
-}
-
-/**
- * Which tab each side shows. Owing a cost shows the viewer's own cards, once
- * per prompt, so a player who then looks at Units is left there.
- */
-function sideTabs(props: GameScreenProps) {
-  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
-  const swap = (seat: Seat, tab: SideTab) =>
-    setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
-  const payingSeat = (seat: Seat) => (props.you === seat ? (props.paying ?? null) : null);
-  createEffect(
-    () => (props.paying != null && (props.you === 0 || props.you === 1) ? props.you : null),
-    (seat) => {
-      if (seat !== null) swap(seat, "cards");
-    },
-  );
-  // Only the viewer's own cards can be used.
-  const usableSeat = (seat: Seat) => (props.you === seat ? props.usableCards : undefined);
-  const cardSeat = (seat: Seat) => (props.you === seat ? props.onCard : undefined);
-  const [folded, fold] = foldedPanels();
-  return { tabs, swap, payingSeat, usableSeat, cardSeat, folded, fold };
-}
-
 export function GameScreen(props: GameScreenProps) {
   const { engine } = useEngine();
   const supply = createMemo(() => supplyReport(engine(), props.view));
@@ -113,8 +86,8 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const { tabs, swap, payingSeat, usableSeat, cardSeat, folded, fold } = sideTabs(props);
-  const [sheet, setSheet] = createSignal<Seat | null>(null);
+  const { tabs, swap, sheet, setSheet, payOf, usableOf, cardOf, folded, fold } =
+    createSideViews(props);
 
   const order = () => seatsLeftToRight(props.you);
   const panel = (at: "left" | "right") => {
@@ -127,9 +100,9 @@ export function GameScreen(props: GameScreenProps) {
         player={props.players[seat()]}
         side={sides()[seat()]}
         tab={tabs()[seat()]}
-        paying={payingSeat(seat())}
-        usableCards={usableSeat(seat())}
-        onCard={cardSeat(seat())}
+        pay={payOf(seat())}
+        usableCards={usableOf(seat())}
+        onCard={cardOf(seat())}
         onTab={(tab) => swap(seat(), tab)}
         collapsed={folded()[seat()]}
         onCollapse={(collapsed) => fold(seat(), collapsed)}
@@ -184,9 +157,9 @@ export function GameScreen(props: GameScreenProps) {
           player={props.players[sheet() ?? 0]}
           side={sides()[sheet() ?? 0]}
           tab={tabs()[sheet() ?? 0]}
-          paying={payingSeat(sheet() ?? 0)}
-          usableCards={usableSeat(sheet() ?? 0)}
-          onCard={cardSeat(sheet() ?? 0)}
+          pay={payOf(sheet() ?? 0)}
+          usableCards={usableOf(sheet() ?? 0)}
+          onCard={cardOf(sheet() ?? 0)}
           onTab={(tab) => swap(sheet() ?? 0, tab)}
           selected={props.selected}
           onSelect={props.onUnit}
@@ -197,17 +170,75 @@ export function GameScreen(props: GameScreenProps) {
   );
 }
 
+/** The viewer's seat: 0 unless told otherwise; none for a spectator. */
+const yourSeat = (props: GameScreenProps): Seat | null =>
+  props.you === null ? null : props.you === 1 ? 1 : 0;
+
+/** The tab each side shows, the side open as a sheet on a phone, and folded panels. */
+function createSideViews(props: GameScreenProps) {
+  const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const [sheet, setSheet] = createSignal<Seat | null>(null);
+  const swap = (seat: Seat, tab: SideTab) =>
+    setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
+  const payOf = createPaySide(props, { tabs, swap, sheet, setSheet });
+  // Only your own cards can be used.
+  const usableOf = (seat: Seat) => (seat === yourSeat(props) ? props.usableCards : undefined);
+  const cardOf = (seat: Seat) => (seat === yourSeat(props) ? props.onCard : undefined);
+  const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
+  const fold = (seat: Seat, collapsed: boolean) =>
+    setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
+  return { tabs, swap, sheet, setSheet, payOf, usableOf, cardOf, folded, fold };
+}
+
+/**
+ * While you pay, your side shows Cards (on a phone, its sheet opens), then what it showed.
+ * Returns what a side's cards may be paid with.
+ */
+function createPaySide(
+  props: GameScreenProps,
+  side: {
+    tabs: () => readonly [SideTab, SideTab];
+    swap: (seat: Seat, tab: SideTab) => void;
+    sheet: () => Seat | null;
+    setSheet: (seat: Seat | null) => void;
+  },
+) {
+  let before: { seat: Seat; tab: SideTab; opened: boolean } | null = null;
+  createEffect(
+    () => props.paying != null,
+    (paying) => {
+      const seat = yourSeat(props);
+      if (paying && seat !== null) {
+        before = { seat, tab: side.tabs()[seat], opened: side.sheet() !== seat };
+        side.swap(seat, "cards");
+        // Drawn on a phone only.
+        side.setSheet(seat);
+      } else if (before !== null) {
+        side.swap(before.seat, before.tab);
+        if (before.opened && side.sheet() === before.seat) side.setSheet(null);
+        before = null;
+      }
+    },
+    { defer: true },
+  );
+  return (seat: Seat): CardPaying | undefined => {
+    const { paying, onPay } = props;
+    if (!paying || !onPay || seat !== yourSeat(props)) return undefined;
+    return { payable: paying.payable, paid: paying.paid, due: paying.due, onPay };
+  };
+}
+
 /** A side on a phone. It covers the board, so picking a Unit closes it. */
 function PhoneSheet(
   props: UnitPicking & {
     player: PlayerInfo;
     side: SideModel;
     tab: SideTab;
-    paying?: string | null;
     usableCards?: number[];
-    onCard?: (held: number) => void;
+    onCard?: (index: number) => void;
     onTab(tab: SideTab): void;
     onClose(): void;
+    pay?: CardPaying;
   },
 ) {
   return (
@@ -217,11 +248,11 @@ function PhoneSheet(
       <SideContent
         side={props.side}
         tab={props.tab}
-        paying={props.paying}
+        pay={props.pay}
         usableCards={props.usableCards}
         // The sheet covers the board, so using a card closes it.
-        onCard={(held) => {
-          props.onCard?.(held);
+        onCard={(index) => {
+          props.onCard?.(index);
           props.onClose();
         }}
         selected={props.selected}

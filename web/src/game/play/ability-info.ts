@@ -69,54 +69,25 @@ export function ownerName(
   return unitName(content, view, owner.unit);
 }
 
-/** The cards the engine says may pay, by card index, with what each gives. */
-export function payers(
+/** What the player's card at `index` gives when Exhausted; 0 for a Creep Card. */
+export function resourceAt(
   content: ContentData,
   view: GameView,
   seat: number,
-  indexes: readonly number[],
-): { index: number; label: string }[] {
-  const held = view.players[seat]?.cards ?? [];
-  return indexes.flatMap((index) => {
-    const card = held[index] && cardOf(content, held[index].card);
-    const resource = card !== undefined && "resource" in card ? card.resource : 0;
-    return card ? [{ index, label: `Pay ${card.name} (${resource})` }] : [];
-  });
+  index: number,
+): number {
+  const held = view.players[seat]?.cards[index];
+  const card = held === undefined ? undefined : cardOf(content, held.card);
+  return card !== undefined && "resource" in card ? card.resource : 0;
 }
 
 export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {
   return units.filter((unit) => unit.owner === seat && unit.models.length > 0);
 }
 
-/**
- * What the player still owes for the ability aimed, e.g. "2 CP": its printed cost less the
- * cards and discounts named (each takes off 1, as the engine prices it). An "X" cost is owed
- * until a card or discount is named. Null when it costs nothing or is paid. The engine's passive
- * reductions are not known here.
- */
-export function dueOf(
-  content: ContentData,
-  view: GameView,
-  seat: number,
-  draft: {
-    owner: AbilityOwner;
-    ability: AbilityId;
-    payment: readonly number[];
-    discounts?: readonly unknown[];
-  },
-): string | null {
-  const cost = textOf(content, view, seat, draft.owner, draft.ability)?.cost;
-  if (!cost) return null;
-  const held = view.players[seat]?.cards ?? [];
-  const cards = held.map((each) => cardOf(content, each.card));
+/** The resource the player's cards give, e.g. "CP", from their Faction Card; "" without one. */
+export function resourceNameOf(content: ContentData, view: GameView, seat: number): string {
+  const cards = (view.players[seat]?.cards ?? []).map((each) => cardOf(content, each.card));
   const faction = cards.find((card) => card && "faction" in card);
-  const resource = faction && "faction" in faction ? RESOURCE_NAMES[faction.faction] : "";
-  const paid = draft.payment.reduce((sum, at) => {
-    const card = cards[at];
-    return sum + (card && "resource" in card ? card.resource : 0);
-  }, 0);
-  const off = draft.discounts?.length ?? 0;
-  if ("variable" in cost) return paid > 0 || off > 0 ? null : `X ${resource}`.trim();
-  const owed = cost.amount - paid - off;
-  return owed > 0 ? `${owed} ${resource}`.trim() : null;
+  return faction && "faction" in faction ? RESOURCE_NAMES[faction.faction] : "";
 }

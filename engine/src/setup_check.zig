@@ -70,8 +70,8 @@ fn checkDeployment(
             .radius = geometry.limits.marker_radius,
         };
         // R-074
-        for (map.terrain) |piece| {
-            if (!geometry.isImpassable(piece)) continue;
+        for (map.terrain, 0..) |piece, index| {
+            if (!geometry.isImpassable(map.terrain, @intCast(index))) continue;
             if (geometry.polygon.circleOverlaps(piece.footprint, marker)) {
                 return error.MarkerOnImpassable;
             }

@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
 import { judgedEnd, measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { grownShading } from "./shading-mask";
 import { unitAt } from "./test-units";
 
 const view = {
@@ -25,9 +26,16 @@ const spots = [
 ];
 
 test("without an engine or a question, the answer is waiting", () => {
-  expect(shadingOf(null, view, { unit: 1, leader: 0, distance: null, facing: null }).kind).toBe(
-    "waiting",
-  );
+  expect(
+    shadingOf(null, view, {
+      unit: 1,
+      leader: 0,
+      distance: null,
+      facing: null,
+      ability: null,
+      close_ranks: false,
+    }).kind,
+  ).toBe("waiting");
   expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
   expect(previewOf(null, view, move).kind).toBe("waiting");
   expect(sightOf(null, view, 1).kind).toBe("waiting");
@@ -115,6 +123,30 @@ test("a move's Followers stand where they are: out of Coherency is lost on Confi
   });
 });
 
+test("an ability's move puts its Followers where placed, the engine's spots for the rest", () => {
+  const moved: Move = { ...move, kind: "move", ability: "blink" };
+  const all = [spots[0], { model: 2, at: { x: 3, y: 3 }, in_coherency: true, facing: 4 }];
+  const placed = [{ model: 2, at: { x: 9, y: 9 } }];
+  const check = (problem: string | null) => {
+    const followers_check = { problem, out_of_coherency: [] };
+    return previewing({ check: legal, spots: all, followers_check }).engine;
+  };
+  expect(previewOf(check(null), view, moved, placed)).toMatchObject({
+    kind: "ok",
+    value: {
+      manual: [
+        { x: 2, y: 2 },
+        { x: 9, y: 9 },
+      ],
+      hand_problem: null,
+    },
+  });
+  expect(previewOf(check("not_in_coherency"), view, moved, placed)).toMatchObject({
+    kind: "ok",
+    value: { manual: [], hand_problem: "not_in_coherency" },
+  });
+});
+
 test("an end the engine snaps is the one used, and an illegal one is not legal (#79)", () => {
   const snapped = { x: 7, y: 8 };
   const found = previewing({ check: legal, spots: [], followers_check: null, snapped });
@@ -141,4 +173,28 @@ test("a failure carries the engine's words", () => {
   expect(sight).toEqual({ kind: "failed", message: "No." });
   const engine = { measure: () => ({ failure: "No." }) } as unknown as Engine;
   expect(measureOf(engine, view, 1, 2)).toEqual({ kind: "failed", message: "No." });
+});
+
+test.each(["end_illegal", "too_far", "no_way"])(
+  "a snapped answer says why the asked end is refused: %s (#89)",
+  (problem) => {
+    const answer = { check: legal, spots, followers_check: null, snapped: { x: 7, y: 8 } };
+    const engine = {
+      previewMove: () => ({ ok: answer }),
+      checkMove: () => ({ ok: { problem, path: [], length: 9 } }),
+    } as unknown as Engine;
+    expect(previewOf(engine, view, move)).toMatchObject({
+      kind: "ok",
+      value: { check: { problem, length: 9 }, held: true, followers: [], lost: [] },
+    });
+  },
+);
+
+test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
+  const found = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
+  const base = { circle: { radius: 160 } };
+  const engine = { moveReach: () => ({ ok: { ...found, base } }) } as unknown as Engine;
+  const reach = { unit: 1, leader: 0, distance: null, facing: null, close_ranks: false };
+  const answer = shadingOf(engine, view, { ...reach, ability: "holo_decoy" });
+  expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
 });

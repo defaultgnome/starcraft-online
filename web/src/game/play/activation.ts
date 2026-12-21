@@ -8,13 +8,14 @@ import type { LeadingModelDrag } from "../board/board-state";
 import { modelAt } from "../board/hit";
 import {
   type AbilitySource,
+  type AbilityPickOptions,
   createAbilityPick,
   sourceOf,
   sourcesOf,
   useOpening,
   usableOf,
 } from "./ability-pick";
-import { isBuilt, isPath } from "./action-words";
+import { isPath } from "./action-words";
 import { type AttackPickOptions, createAttackPick } from "./attack-pick";
 import type { Declared } from "./charge-memory";
 import { createChargePick } from "./charge-pick";
@@ -23,7 +24,11 @@ import { createMissionPick } from "./mission-pick";
 import { createPathPick, type PathPickOptions, type PathStaged } from "./path-pick";
 import type { Staged } from "./staged";
 
-export interface ActivationOptions extends PathPickOptions, EntryPickOptions, AttackPickOptions {
+export interface ActivationOptions
+  extends PathPickOptions,
+    EntryPickOptions,
+    AttackPickOptions,
+    Pick<AbilityPickOptions, "covered"> {
   seat: () => number | null;
   /** An Action is asked of you. */
   asked: () => boolean;
@@ -51,7 +56,6 @@ export function createActivation(options: ActivationOptions) {
     from: AbilitySource | null = null,
     card: number | null = null,
   ) => {
-    if (!isBuilt(kind)) return;
     // Run after a drag keeps where the Move was going.
     if (isPath(kind) && picks.rekind(unit, kind)) return void setAction(kind);
     drop();
@@ -256,13 +260,39 @@ function nextUnit(
   return stepped(able.length > 0 ? able : own, options.board.selected(), step);
 }
 
-type Picked = Exclude<ActionKind, "ability" | "close_ranks">;
+type Picked = Exclude<ActionKind, "ability">;
+
+/** The path and attack picks: a Close Ranks opens both, the path's end going to the attack. */
+function createPathAndAttack(options: ActivationOptions) {
+  const attack = createAttackPick(options);
+  let ranks = false;
+  const path = createPathPick({
+    ...options,
+    stage: (staged) =>
+      ranks
+        ? attack.closeRanks(staged?.kind === "close_ranks" ? staged : null)
+        : options.stage(staged),
+  });
+  return {
+    path,
+    attack,
+    closeRanks(unit: number, leader: number) {
+      ranks = true;
+      attack.start(unit, "close_combat_attack", true);
+      path.start(unit, "close_ranks", leader);
+    },
+    dropBoth() {
+      ranks = false;
+      path.drop();
+      attack.drop();
+    },
+  };
+}
 
 /** The picks an Action can open; one at a time. */
 function createPicks(options: ActivationOptions) {
-  const path = createPathPick(options);
+  const { path, attack, closeRanks, dropBoth } = createPathAndAttack(options);
   const entry = createEntryPick(options);
-  const attack = createAttackPick(options);
   const charge = createChargePick(options);
   const mission = createMissionPick(options);
   const ability = createAbilityPick(options);
@@ -274,21 +304,22 @@ function createPicks(options: ActivationOptions) {
     marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
     start(unit: number, kind: Picked, leader: number) {
       if (isPath(kind)) return path.start(unit, kind, leader);
+      if (kind === "close_ranks") return closeRanks(unit, leader);
       if (kind === "deploy") return entry.start(unit);
       if (kind === "charge") return charge.start(unit);
       if (kind === "sabotage" || kind === "gather") return mission.start(unit, kind);
       if (kind === "ranged_attack" || kind === "close_combat_attack") attack.start(unit, kind);
     },
     drop() {
-      path.drop();
+      dropBoth();
       entry.drop();
-      attack.drop();
       charge.drop();
       mission.drop();
       ability.drop();
     },
     /** What the rest of play asks of whichever pick is open. */
     used: {
+      badges: () => [...attack.badges(), ...charge.badges()],
       menu: () =>
         attack.menu() ?? charge.menu() ?? mission.menu() ?? entry.menu() ?? ability.menu(),
       draggable: (unit: Unit) =>
@@ -311,7 +342,6 @@ function createPicks(options: ActivationOptions) {
       setFormation: path.setFormation,
       resetPlaced: path.reset,
       handed: path.handed,
-      autoCoherency: path.autoCoherency,
       committed: path.committed,
       /**
        * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
@@ -321,17 +351,44 @@ function createPicks(options: ActivationOptions) {
         path.committed() &&
         !path.owns(unit) &&
         modelAt(options.view().units, world, 0)?.unit !== unit,
+      /** A tap on the selected Unit backs out, unless the open path has a use for it. */
+      backsOut: (unit: number, world: Point) => !path.owns(unit) || path.onLeader(world),
       /** A tap on a Model of the Unit whose path is open is the path's. */
       tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
-      aimed: ability.shown,
       blast: () => attack.blast() ?? ability.blast(),
-      targeted: ability.target,
+      ...coherencyOf(path, ability),
+      ...abilityAsked(ability),
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
       sent: (staged: Staged, remove = false): Staged =>
-        isPathStaged(staged) ? path.withFollowers(staged, remove) : staged,
+        isPathStaged(staged) ? path.withFollowers(staged, remove) : ability.withFollowers(staged),
     },
+  };
+}
+
+/** Auto coherency, for whichever of a path or an ability has its Leading Model down. */
+function coherencyOf(
+  path: ReturnType<typeof createPathPick>,
+  ability: ReturnType<typeof createAbilityPick>,
+) {
+  return {
+    autoCoherency: () => path.autoCoherency() || ability.autoCoherency(),
+    cohering: () => path.committed() || ability.committed(),
+  };
+}
+
+/** What the rest of play asks of the ability being aimed. */
+function abilityAsked(ability: ReturnType<typeof createAbilityPick>) {
+  return {
+    aimed: ability.shown,
+    /** Why the ability may not be sent as aimed, where only its draft can say. */
+    abilityRefusal: ability.refusal,
+    targeted: ability.target,
+    paying: ability.paying,
+    pay: ability.pay,
+    settled: ability.settled,
+    namedTarget: ability.named,
   };
 }
 

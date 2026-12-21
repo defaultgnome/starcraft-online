@@ -32,6 +32,8 @@ export type SideCards = Pick<ListInput, "faction_card" | "tactical_cards" | "cre
 
 export interface CardModel {
   id: string;
+  /** Its place in the player's cards of the Game View, as a payment names it; null off them. */
+  index: number | null;
   name: string;
   /** The resource the card gives when Exhausted, e.g. "2 CP". */
   worth: string | null;
@@ -39,8 +41,6 @@ export interface CardModel {
   value: number | null;
   abilities: { name: string; text: string }[];
   status: "ready" | "active" | "spent";
-  /** Where the player holds it, the `card` of an ability's owner; null off a table. */
-  held: number | null;
 }
 
 export interface UnitModel {
@@ -254,12 +254,12 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
 function withStatus(models: CardModel[], held: CardState[]): CardModel[] {
   const taken = new Set<number>();
   return models.map((model) => {
-    const at = held.findIndex(
-      ({ card }, index) => !taken.has(index) && Object.values(card)[0] === model.id,
+    const index = held.findIndex(
+      ({ card }, at) => !taken.has(at) && Object.values(card)[0] === model.id,
     );
-    if (at < 0) return model;
-    taken.add(at);
-    return { ...model, held: at, status: held[at]?.exhausted ? "spent" : model.status };
+    if (index < 0) return model;
+    taken.add(index);
+    return { ...model, index, status: held[index]?.exhausted ? "spent" : model.status };
   });
 }
 
@@ -269,12 +269,12 @@ function cardModel(
 ): CardModel {
   return {
     id: card.id,
+    index: null,
     name: card.name,
     worth: resource ? `${resource.value} ${resource.name}` : null,
     value: resource?.value ?? null,
     abilities: card.abilities.map(({ name, text }) => ({ name, text })),
     status: "ready",
-    held: null,
   };
 }
 

@@ -140,8 +140,6 @@ export type ClientEnvelope =
   | { channel: string; seq: number; type: "subscribe"; payload: ClientMessageSubscribe }
   | { channel: string; seq: number; type: "unsubscribe"; payload: ClientMessageUnsubscribe }
   | { channel: string; seq: number; type: "command"; payload: ClientMessageCommandMessage }
-  | { channel: string; seq: number; type: "play_on"; payload: ClientMessagePlayOn }
-  | { channel: string; seq: number; type: "save"; payload: ClientMessageSave }
   | { channel: string; seq: number; type: "review_ok"; payload: ClientMessageReviewOk };
 
 export type ServerEnvelope =
@@ -231,9 +229,12 @@ export interface DeployCheck {
   length: number;
   reach: number;
   within: boolean;
+  zones: Zone[];
+  in_zone: boolean;
   edges: Segment[];
   starts: Segment[];
   radius: number;
+  range: number;
 }
 
 export interface Spot {
@@ -266,6 +267,7 @@ export interface Shading {
   columns: number;
   rows: number;
   cells: string;
+  base: Base | null;
 }
 
 export interface PointAim {
@@ -314,6 +316,12 @@ export interface TokenBaseInput {
   kind: TokenKind;
 }
 
+export interface ChargeOptionsInput {
+  view: GameView;
+  unit: number;
+  targets: number[];
+}
+
 export interface ValidTargetsInput {
   view: GameView;
   unit: number;
@@ -325,6 +333,11 @@ export interface TargetOption {
   dice: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+}
+
+export interface ChargeOption {
+  unit: number;
+  needs: (number | null)[];
 }
 
 export interface BlastCoverInput {
@@ -349,6 +362,7 @@ export interface UnitWeapon {
   weapon: WeaponId;
   upgrade: UpgradeId | null;
   models: number;
+  usable: boolean;
 }
 
 export interface EligibleReactionsInput {
@@ -366,6 +380,7 @@ export interface AbilityOption {
   named: number[];
   target_kind: TargetKind | null;
   takes_path: boolean;
+  shaded: boolean;
 }
 
 export interface DeployWay {
@@ -907,14 +922,6 @@ export interface ClientMessageCommandMessage {
   command: Command;
 }
 
-export interface ClientMessagePlayOn {
-}
-
-export interface ClientMessageSave {
-  action: ClientMessageSaveAction;
-  offer: number;
-}
-
 export interface ClientMessageReviewOk {
 }
 
@@ -1016,6 +1023,10 @@ export type DeployVia =
   | { entry_unit: DeployViaFromUnit }
   | { faction_indicator: DeployViaIndicator };
 
+export interface Zone {
+  box: Box;
+}
+
 export interface Segment {
   a: Point;
   b: Point;
@@ -1028,7 +1039,14 @@ export interface Reach {
   leader: number | null;
   distance: number | null;
   facing: number | null;
+  ability: AbilityId | null;
+  close_ranks: boolean;
 }
+
+export type Base =
+  | { circle: BaseCircle }
+  | { oval: BaseCapsule }
+  | { cross: BaseCapsule };
 
 export type AbilityOwner =
   | { unit: number }
@@ -1212,17 +1230,10 @@ export type DecisionDisplacementThing =
   | { token: number }
   | { unit: number };
 
-export type ClientMessageSaveAction = "propose" | "accept" | "withdraw";
-
 export interface RoomStatus {
   clock: Clock | null;
   result: Result | null;
-  play_on: boolean[];
-  untimed: boolean;
   closed: boolean;
-  save: boolean[];
-  saved: boolean;
-  save_offer: number;
   review: Review | null;
 }
 
@@ -1245,7 +1256,7 @@ export type ListLocation =
   | { upgrade: ListLocationUpgradeAt }
   | { slot: ArmySlot };
 
-export type MoveKind = "move" | "run" | "disengage" | "charge";
+export type MoveKind = "move" | "run" | "disengage" | "charge" | "close_ranks";
 
 export interface DeployViaTableEdge {
   edge: EdgeRef;
@@ -1263,6 +1274,20 @@ export interface DeployViaEnabled {
 
 export interface DeployViaIndicator {
   token: number;
+}
+
+export interface Box {
+  min: Point;
+  max: Point;
+}
+
+export interface BaseCircle {
+  radius: number;
+}
+
+export interface BaseCapsule {
+  radius: number;
+  half_spine: number;
 }
 
 export interface TriggerAttack {
@@ -1346,11 +1371,6 @@ export interface Portal {
 
 export type TerrainKind = "wall" | "platform" | "ramp" | "grass";
 
-export type Base =
-  | { circle: BaseCircle }
-  | { oval: BaseCapsule }
-  | { cross: BaseCapsule };
-
 export type EffectKind =
   | { buff: EffectChange }
   | { debuff: EffectChange }
@@ -1385,7 +1405,7 @@ export interface Review {
   remaining_ms: number;
 }
 
-export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "offer_withdrawn" | "save_offers_spent" | "score_review" | "game_too_long" | "unavailable";
+export type RoomRefusal = "not_seated" | "result_recorded" | "not_allowed" | "score_review" | "game_too_long" | "unavailable";
 
 export interface ListLocationUpgradeAt {
   unit: number;
@@ -1393,15 +1413,6 @@ export interface ListLocationUpgradeAt {
 }
 
 export type ArmySlot = "core" | "elite" | "support" | "hero" | "rockstar";
-
-export interface BaseCircle {
-  radius: number;
-}
-
-export interface BaseCapsule {
-  radius: number;
-  half_spine: number;
-}
 
 export interface EffectChange {
   characteristic: EffectCharacteristic;
@@ -1516,7 +1527,8 @@ export interface EngineExports {
    * inch, rounded down) and `reach` the Unit's Speed in Reserves. A `placed` way has no `from`
    * and `reach` is its PLACE distance. Walls are left to Confirm. `edges` are the edges the
    * way comes over, `starts` where a Base of `radius` touches each from outside. `via` and
-   * `to` are what the command sends.
+   * `to` are what the command sends; a spot out of reach or range comes back pulled into it
+   * where that leaves the Base on the battlefield.
    */
   checkDeploy(ptr: number, len: number): number;
   /**
@@ -1557,13 +1569,15 @@ export interface EngineExports {
    * the Leading Model's centre may end; cell (column, row) is centred on
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
    * `reach.leader` null marks where any Model of the Unit, leading, may end.
+   * `reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
    */
   moveReach(ptr: number, len: number): number;
   /**
    * Where a Follower may be set In Coherency range after a legal move: JSON
    * `FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
-   * clear of the Leading Model's end and the other Models of `placed`; Coherency Links are not
-   * judged (`previewMove`'s `followers_check` reports them).
+   * clear of the Leading Model's end and the other Models of `placed`, and joined to the
+   * Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
+   * rest.
    */
   followerReach(ptr: number, len: number): number;
   /**
@@ -1572,6 +1586,16 @@ export interface EngineExports {
    * `aim.targets` and that point; an ability that takes several shades only the last.
    */
   pointTargets(ptr: number, len: number): number;
+  /**
+   * The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
+   * out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+   */
+  abilityTargets(ptr: number, len: number): number;
+  /**
+   * What the cards must still pay: JSON `AbilityDueInput` in, `WasmResult<number | null>`
+   * out; null when the player chooses the amount or the use is refused.
+   */
+  abilityDue(ptr: number, len: number): number;
   /**
    * JSON `AvailableSupplyInput` in, `WasmResult<FreeEdge[]>` out: the stretches of table
    * edge that are no Entry Edge and not denied to `player`.
@@ -1612,10 +1636,10 @@ export interface EngineExports {
    */
   tokenBase(ptr: number, len: number): number;
   /**
-   * JSON `UnitInput` in, `WasmResult<number[]>` out: the enemy Units a Charge may name.
-   * Distance is not considered.
+   * JSON `ChargeOptionsInput` in, `WasmResult<ChargeOption[]>` out: the enemy Units a
+   * Charge may name, with the roll each Model needs to lead into each and the chosen ones.
    */
-  chargeTargets(ptr: number, len: number): number;
+  chargeOptions(ptr: number, len: number): number;
   /** JSON `UnitInput` in, `WasmResult<AbilityOption[]>` out. */
   usableAbilities(ptr: number, len: number): number;
   /** JSON `EligibleReactionsInput` in, `WasmResult<AbilityOption[]>` out. */

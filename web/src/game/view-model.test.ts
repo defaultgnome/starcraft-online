@@ -344,7 +344,7 @@ describe("card status", () => {
     const [own] = sides(shown as unknown as GameView, null);
     expect(own.cards.map((card) => card.status)).toEqual(["ready", "spent", "ready", "ready"]);
     // Two Barracks keep their own place in the player's cards.
-    expect(own.cards.map((card) => card.held)).toEqual([0, 1, 2, null]);
+    expect(own.cards.map((card) => card.index)).toEqual([0, 1, 2, null]);
   });
 });
 

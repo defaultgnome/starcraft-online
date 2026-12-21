@@ -134,9 +134,7 @@ fn routeGame(
             sent.command,
             now_ms,
         ),
-        .play_on => games.agree(app, arena, socket, game_id, .play_on, now_ms),
-        .review_ok => games.agree(app, arena, socket, game_id, .review_ok, now_ms),
-        .save => |ask| games.agree(app, arena, socket, game_id, .{ .save = ask }, now_ms),
+        .review_ok => games.reviewOk(app, arena, socket, game_id, now_ms),
         .unsubscribe => unreachable,
     };
     done catch |err| {
@@ -226,7 +224,6 @@ test "the lobby takes no commands; a game's id is a number" {
     }{
         .{ .name = "lobby", .message = subscribe, .refusal = null },
         .{ .name = "lobby", .message = command, .refusal = .no_commands },
-        .{ .name = "lobby", .message = .{ .play_on = .{} }, .refusal = .no_commands },
         .{ .name = "lobby", .message = .{ .review_ok = .{} }, .refusal = .no_commands },
         .{ .name = "game:7", .message = subscribe, .refusal = null },
         .{ .name = "game:7", .message = command, .refusal = null },

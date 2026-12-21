@@ -233,11 +233,11 @@ fn onBattlefield(obstacles: *const Obstacles, centre: Point) bool {
     return int_math.pointSegmentWithin(centre, entry, obstacles.mover.reach());
 }
 
-/// False only for an IMPASSABLE platform that no access point, ramp or entry edge leads onto.
+/// False only for an IMPASSABLE platform that no entry edge or other part of its piece leads onto.
 fn enterable(obstacles: *const Obstacles, id: TerrainId) bool {
     if (obstacles.mover.flying) return true;
     const terrain = obstacles.board.battlefield.terrain;
-    if (!terrain_rules.isImpassable(terrain[id])) return true;
+    if (!terrain_rules.isImpassable(terrain, id)) return true;
     for (0..terrain.len) |other| {
         if (obstacles.open & terrainBit(@intCast(other)) == 0) continue;
         if (terrain_rules.sameGroup(terrain, id, @intCast(other))) return true;

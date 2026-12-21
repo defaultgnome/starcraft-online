@@ -38,6 +38,15 @@ pub const Loadout = struct {
         return keywords.has(slot.weapon.keywords, .siege_mode) == carried.siege_mode;
     }
 
+    /// Whether some Model has a weapon of `phase` the Unit may use now.
+    pub fn armed(carried: *const Loadout, phase: @FieldType(content.Weapon, "phase")) bool {
+        for (carried.slots()) |*slot| {
+            if (slot.carriers == 0 or slot.weapon.phase != phase) continue;
+            if (carried.usableNow(slot)) return true;
+        }
+        return false;
+    }
+
     /// A slot's index holds only until an upgrade is lost; a weapon is kept by its id.
     pub fn slotOf(carried: *const Loadout, id: data.WeaponId) ?u8 {
         for (carried.slots(), 0..) |*slot, index| {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Draft, draftOf, edit, stagedOf, targets_max } from "./ability-draft";
+import { aimed, type Draft, draftOf, edit, stagedOf, targets_max } from "./ability-draft";
 
 const use = draftOf({ mode: "use", unit: 1, owner: { unit: 1 }, ability: "orders" });
 
@@ -16,6 +16,22 @@ describe("ability draft", () => {
     let draft = use;
     for (let unit = 0; unit <= targets_max; unit++) draft = edit(draft, { target: { unit } });
     expect(draft.targets).toHaveLength(targets_max);
+  });
+
+  it("is aimed once its targets and path are named", () => {
+    const opening = { mode: "use", unit: 1, owner: { unit: 1 }, ability: "orders" } as const;
+    const path = { path: { leader: 0, to: { x: 1, y: 1 } } };
+    const target = { target: { unit: 2 } };
+    expect(aimed(draftOf(opening))).toBe(true);
+    const unit = draftOf({ ...opening, target_kind: "unit" });
+    expect(aimed(unit)).toBe(false);
+    expect(aimed(edit(unit, target))).toBe(true);
+    const moves = draftOf({ ...opening, takes_path: true });
+    expect(aimed(moves)).toBe(false);
+    expect(aimed(edit(moves, path))).toBe(true);
+    const both = draftOf({ ...opening, target_kind: "unit", takes_path: true });
+    expect(aimed(edit(both, target))).toBe(false);
+    expect(aimed(edited(both, target, path))).toBe(true);
   });
 
   it("toggles the cards that pay", () => {
