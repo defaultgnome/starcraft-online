@@ -90,14 +90,20 @@ export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {
 
 /**
  * What the player still owes for the ability aimed, e.g. "2 CP": its printed cost less the
- * cards named. An "X" cost is owed until a card is named. Null when it costs nothing or is paid.
- * Reductions are the engine's, so a discount is not counted here.
+ * cards and discounts named (each takes off 1, as the engine prices it). An "X" cost is owed
+ * until a card or discount is named. Null when it costs nothing or is paid. The engine's passive
+ * reductions are not known here.
  */
 export function dueOf(
   content: ContentData,
   view: GameView,
   seat: number,
-  draft: { owner: AbilityOwner; ability: AbilityId; payment: readonly number[] },
+  draft: {
+    owner: AbilityOwner;
+    ability: AbilityId;
+    payment: readonly number[];
+    discounts?: readonly unknown[];
+  },
 ): string | null {
   const cost = textOf(content, view, seat, draft.owner, draft.ability)?.cost;
   if (!cost) return null;
@@ -109,7 +115,8 @@ export function dueOf(
     const card = cards[at];
     return sum + (card && "resource" in card ? card.resource : 0);
   }, 0);
-  if ("variable" in cost) return paid > 0 ? null : `X ${resource}`.trim();
-  const owed = cost.amount - paid;
+  const off = draft.discounts?.length ?? 0;
+  if ("variable" in cost) return paid > 0 || off > 0 ? null : `X ${resource}`.trim();
+  const owed = cost.amount - paid - off;
   return owed > 0 ? `${owed} ${resource}`.trim() : null;
 }

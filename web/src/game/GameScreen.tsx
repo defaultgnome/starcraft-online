@@ -73,19 +73,25 @@ function unitIn(sides: [SideModel, SideModel], unit: number): UnitModel | undefi
     .find((each) => each.id === unit);
 }
 
-/** Which tab each side shows. Owing a cost shows the viewer's own cards. */
+/**
+ * Which tab each side shows, and the phone sheet. Owing a cost shows the viewer's own cards, once
+ * per prompt, so a player who then looks at Units is left there.
+ */
 function sideTabs(props: GameScreenProps) {
   const [tabs, setTabs] = createSignal<readonly [SideTab, SideTab]>(["units", "units"]);
+  const [sheet, setSheet] = createSignal<Seat | null>(null);
   const swap = (seat: Seat, tab: SideTab) =>
     setTabs(([first, second]) => (seat === 0 ? [tab, second] : [first, tab]));
   const payingSeat = (seat: Seat) => (props.you === seat ? (props.paying ?? null) : null);
   createEffect(
-    () => payingSeat(0) ?? payingSeat(1),
-    (due) => {
-      if (due !== null && (props.you === 0 || props.you === 1)) swap(props.you, "cards");
+    () => props.paying != null && (props.you === 0 || props.you === 1),
+    (owing) => {
+      if (!owing || (props.you !== 0 && props.you !== 1)) return;
+      swap(props.you, "cards");
+      setSheet(props.you);
     },
   );
-  return { tabs, swap, payingSeat };
+  return { tabs, swap, payingSeat, sheet, setSheet };
 }
 
 export function GameScreen(props: GameScreenProps) {
@@ -96,9 +102,8 @@ export function GameScreen(props: GameScreenProps) {
     const [first, second] = props.players;
     return sidesOf(props.view, props.content, supply(), [first.cards, second.cards], named());
   });
-  const { tabs, swap, payingSeat } = sideTabs(props);
+  const { tabs, swap, payingSeat, sheet, setSheet } = sideTabs(props);
   const [folded, setFolded] = createSignal<readonly [boolean, boolean]>([false, false]);
-  const [sheet, setSheet] = createSignal<Seat | null>(null);
   const fold = (seat: Seat, collapsed: boolean) =>
     setFolded(([first, second]) => (seat === 0 ? [collapsed, second] : [first, collapsed]));
 

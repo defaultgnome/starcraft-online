@@ -37,6 +37,15 @@ describe("dueOf", () => {
     expect(dueOf(content, view, 0, draft(1, "x", [0]))).toBe("1 CP");
     expect(dueOf(content, view, 0, draft(1, "x", [0, 2]))).toBeNull();
   });
+  it("takes 1 off for each discount named", () => {
+    const named = { ...draft(1, "x", []), discounts: [{ card: 2 }] };
+    expect(dueOf(content, view, 0, named)).toBe("2 CP");
+    expect(dueOf(content, view, 0, { ...named, payment: [0] })).toBeNull();
+  });
+  it("owes an X nothing once a discount is named", () => {
+    const named = { ...draft(2, "x", []), discounts: [{ card: 1 }] };
+    expect(dueOf(content, view, 0, named)).toBeNull();
+  });
   it("owes an X until a card is named", () => {
     expect(dueOf(content, view, 0, draft(2, "x", []))).toBe("X CP");
     expect(dueOf(content, view, 0, draft(2, "x", [0]))).toBeNull();
