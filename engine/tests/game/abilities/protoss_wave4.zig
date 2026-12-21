@@ -1,0 +1,637 @@
+//! Game tests: the wave 4 Protoss abilities (Alarak, Slayer, Reaver, Scarabs, Tal'darim Pylon).
+
+const std = @import("std");
+const data = @import("data");
+const engine = @import("engine");
+const at = GameScenario.at;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const GameScenario = engine.GameScenario;
+const Point = engine.geometry.Point;
+const protoss_support = @import("protoss_support.zig");
+const terran_support = @import("terran_support.zig");
+
+const evadeGranted = protoss_support.evadeGranted;
+const exhausted = protoss_support.exhausted;
+const keywordsOf = protoss_support.keywordsOf;
+const open_ground = protoss_support.open_ground;
+const positionOf = protoss_support.positionOf;
+const reaction_cards = protoss_support.reaction_cards;
+const valueOf = protoss_support.valueOf;
+
+const tal_darim: engine.CardState = .{ .card = .{ .faction = .tal_darim } };
+const robotics: engine.CardState = .{ .card = .{ .tactical = .robotics_support_bay } };
+
+fn zones(s: *GameScenario) !void {
+    try s.apply(.{ .deployment_set = .acropolis });
+    try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+}
+
+fn radiusOf(profile: data.UnitProfileId) i32 {
+    return engine.base_size.fixtureRadius(profile);
+}
+
+/// Player `player` has lost `count` Supply: Zealots far away that began as two Models and now
+/// stand as one.
+fn lose(s: *GameScenario, player: engine.PlayerId, count: i32) !void {
+    var y: i32 = 200;
+    for (0..@intCast(count)) |_| {
+        const zealot = try s.put(player, .zealot, .{ .at = &.{at(4200, y)} });
+        var held = s.unitOf(zealot).*;
+        held.model_count_starting = 2;
+        try s.replaceUnit(held);
+        y += 150;
+    }
+}
+
+/// The Unit's Turn, before its Action.
+fn turn(s: *GameScenario, phase: engine.Phase, unit: engine.UnitId) !void {
+    const player = s.unitOf(unit).owner;
+    try s.activation(phase, player);
+    try s.decide(.{ .unit_turn = .{ .player = player, .unit = unit, .stage = .before_action } });
+}
+
+fn keywordOf(f: *Fixture, tag: anytype) ?u8 {
+    return valueOf(keywordsOf(&f.s, f.alarak, .bane_blades, f.enemy) catch unreachable, tag);
+}
+
+fn rateOf(f: *Fixture) u8 {
+    const stats = protoss_support.statsOf(&f.s, f.alarak, .bane_blades, f.enemy) catch unreachable;
+    return stats.rate_of_attack;
+}
+
+fn damageOf(s: *const GameScenario, unit: engine.UnitId) u16 {
+    return s.unitOf(unit).damage;
+}
+
+fn impactDice(s: *GameScenario, alarak: engine.UnitId, enemy: engine.UnitId) u8 {
+    const reader = s.reader();
+    var question: engine.rules.question.Question = .{ .impact = .{
+        .attacker = alarak,
+        .target = enemy,
+        .dice_per_model = 6,
+    } };
+    engine.rules.ask.ask(&reader, alarak, &question);
+    return question.impact.dice_per_model;
+}
+
+const Fixture = struct {
+    s: GameScenario,
+    alarak: engine.UnitId,
+    friend: engine.UnitId,
+    enemy: engine.UnitId,
+
+    /// Alarak with a Zealot 5" away and a Goliath 7" away, `lost` Supply down.
+    fn init(lost: i32) !Fixture {
+        var s = GameScenario.init(open_ground);
+        errdefer s.deinit();
+        const alarak = try s.put(0, .alarak, .{ .at = &.{at(2000, 1000)} });
+        const friend = try s.put(0, .zealot, .{ .at = &.{at(2000, 1500)} });
+        const enemy = try s.put(1, .goliath, .{ .at = &.{at(2700, 1000)} });
+        try lose(&s, 0, lost);
+        return .{ .s = s, .alarak = alarak, .friend = friend, .enemy = enemy };
+    }
+
+    fn use(f: *Fixture, ability: data.AbilityId, to: ?Point, enemy: bool) !engine.StepResult {
+        const targets: []const engine.Target = if (enemy)
+            &.{ .{ .unit = f.friend }, .{ .unit = f.enemy } }
+        else
+            &.{.{ .unit = f.friend }};
+        return f.s.use(.{
+            .unit = f.alarak,
+            .ability = ability,
+            .targets = targets,
+            .path = if (to) |end| .{ .to = end } else null,
+        });
+    }
+};
+
+test "Highlord: 3 more IMPACT dice from 2 lost Supply" {
+    var one = try Fixture.init(1);
+    defer one.s.deinit();
+    try expectEqual(6, impactDice(&one.s, one.alarak, one.enemy));
+    var two = try Fixture.init(2);
+    defer two.s.deinit();
+    try expectEqual(9, impactDice(&two.s, two.alarak, two.enemy));
+}
+
+test "Highlord: INSTANT from 4 lost Supply" {
+    var three = try Fixture.init(3);
+    defer three.s.deinit();
+    try expectEqual(null, keywordOf(&three, .instant));
+    var four = try Fixture.init(4);
+    defer four.s.deinit();
+    try expectEqual(0, keywordOf(&four, .instant));
+}
+
+test "Destruction Wave: the friend suffers 2 and the Enemy HITS 4, HITS 6 when Empowered" {
+    var plain = try Fixture.init(0);
+    defer plain.s.deinit();
+    try turn(&plain.s, .assault, plain.alarak);
+    try plain.s.forceDice(&@as([32]engine.Event.DieFace, @splat(1)));
+    try expect(try plain.use(.destruction_wave, null, true) == .accepted);
+    try expectEqual(2, damageOf(&plain.s, plain.friend));
+    try expectEqual(4, damageOf(&plain.s, plain.enemy));
+
+    var strong = try Fixture.init(6);
+    defer strong.s.deinit();
+    try turn(&strong.s, .assault, strong.alarak);
+    try strong.s.forceDice(&@as([32]engine.Event.DieFace, @splat(1)));
+    try expect(try strong.use(.destruction_wave, null, true) == .accepted);
+    try expectEqual(6, damageOf(&strong.s, strong.enemy));
+}
+
+test "Destruction Wave: refused for a Friendly Unit out of reach, or for a Friendly enemy target" {
+    var f = try Fixture.init(0);
+    defer f.s.deinit();
+    try turn(&f.s, .assault, f.alarak);
+    const own = try f.s.use(.{
+        .unit = f.alarak,
+        .ability = .destruction_wave,
+        .targets = &.{ .{ .unit = f.friend }, .{ .unit = f.friend } },
+    });
+    try expect(own == .rejected);
+    const alone = try f.use(.destruction_wave, null, false);
+    try expect(alone == .rejected);
+}
+
+test "Wrath of the Highlord: a 4 inch Run, 6 inches when Empowered" {
+    var plain = try Fixture.init(0);
+    defer plain.s.deinit();
+    try turn(&plain.s, .assault, plain.alarak);
+    try expect(try plain.use(.wrath_of_the_highlord, at(1400, 1000), false) == .rejected);
+    try expect(try plain.use(.wrath_of_the_highlord, at(1600, 1000), false) == .accepted);
+    try expectEqual(1600, positionOf(&plain.s, plain.alarak).x);
+    try expectEqual(2, damageOf(&plain.s, plain.friend));
+
+    var strong = try Fixture.init(6);
+    defer strong.s.deinit();
+    try turn(&strong.s, .assault, strong.alarak);
+    try expect(try strong.use(.wrath_of_the_highlord, at(1400, 1000), false) == .accepted);
+    try expectEqual(1400, positionOf(&strong.s, strong.alarak).x);
+}
+
+test "Empower Me: the friend suffers 2 and the Bane Blades get BUFF RoA 4, or 6 Empowered" {
+    var plain = try Fixture.init(0);
+    defer plain.s.deinit();
+    const printed = rateOf(&plain);
+    try turn(&plain.s, .assault, plain.alarak);
+    try expect(try plain.use(.empower_me, null, false) == .accepted);
+    try expectEqual(2, damageOf(&plain.s, plain.friend));
+    const buffed = rateOf(&plain);
+    try expectEqual(printed + 4, buffed);
+
+    var strong = try Fixture.init(6);
+    defer strong.s.deinit();
+    try turn(&strong.s, .assault, strong.alarak);
+    try expect(try strong.use(.empower_me, null, false) == .accepted);
+    const empowered = rateOf(&strong);
+    try expectEqual(printed + 6, empowered);
+}
+
+/// The Goliath hits Alarak with every die; `sacrifice` answers the window (null: declines).
+/// Returns Alarak's and the friend's Damage.
+fn goliathShot(lost: i32, sacrifice: bool) ![2]u16 {
+    var f = try Fixture.init(lost);
+    defer f.s.deinit();
+    try f.s.deal(0, reaction_cards);
+    try f.s.activation(.assault, 1);
+    var faces: [32]engine.Event.DieFace = @splat(1);
+    @memset(faces[0..8], 6);
+    try f.s.forceDice(&faces);
+    const fired = try f.s.command(1, .{ .ranged_attack = .{
+        .unit = f.enemy,
+        .weapon = 0,
+        .target = f.alarak,
+    } });
+    try expect(fired == .accepted);
+    for (0..4) |_| {
+        const top = f.s.view().decisionTop() orelse break;
+        if (top != .reaction_window) break;
+        const answered: engine.StepResult = if (sacrifice) try f.s.command(0, .{ .react = .{
+            .unit = f.alarak,
+            .ability = .sacrifice,
+            .targets = &.{.{ .unit = f.friend }},
+            .payment = &.{0},
+        } }) else .{ .rejected = .target_illegal };
+        if (answered == .rejected) {
+            _ = try f.s.command(top.reaction_window.player, .decline_reaction);
+        }
+    }
+    return .{ damageOf(&f.s, f.alarak), damageOf(&f.s, f.friend) };
+}
+
+test "Sacrifice: 2 less Damage to Alarak and 2 to the friend, 3 less when Empowered" {
+    const without = try goliathShot(0, false);
+    try expect(without[0] > 3);
+    const plain = try goliathShot(0, true);
+    try expectEqual(without[0] - 2, plain[0]);
+    try expectEqual(2, plain[1]);
+    const none = try goliathShot(6, false);
+    const strong = try goliathShot(6, true);
+    try expectEqual(none[0] - 3, strong[0]);
+}
+
+test "Chain of Ascension: PRECISION (1) from 4 lost Supply, spent by the first Batch" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .goliath, .{ .at = &.{at(1900, 1000)} });
+    try lose(&s, 0, 3);
+    try s.deal(0, &.{tal_darim});
+    try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+    try lose(&s, 0, 1);
+    try expectEqual(1, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+    try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .critical_hit));
+    try s.activation(.assault, 0);
+    try expect(try protoss_support.shoot(&s, marine, enemy) == .accepted);
+    try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+}
+
+test "Chain of Ascension: a first Batch below 4 lost Supply is spent too, until next Round" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .goliath, .{ .at = &.{at(1900, 1000)} });
+    try s.deal(0, &.{tal_darim});
+    try s.activation(.assault, 0);
+    try expect(try protoss_support.shoot(&s, marine, enemy) == .accepted);
+    try lose(&s, 0, 4);
+    try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+    try s.apply(.round_cleaned_up);
+    try expectEqual(1, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+}
+
+test "Chain of Ascension: CRITICAL HIT (1) too from 6 lost Supply" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .goliath, .{ .at = &.{at(1900, 1000)} });
+    try lose(&s, 0, 6);
+    try s.deal(0, &.{tal_darim});
+    try expectEqual(1, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .critical_hit));
+}
+
+test "Nimble: the Scarab is granted EVADE, another Unit is not" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try s.put(0, .scarab, .{ .at = &.{at(1000, 1000)} });
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(1500, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(2500, 1000)} });
+    try s.deal(0, reaction_cards);
+    try expect(evadeGranted(&s, scarab, enemy));
+    try expect(!evadeGranted(&s, zealot, enemy));
+}
+
+fn useRobotics(s: *GameScenario, unit: engine.UnitId) !engine.StepResult {
+    return s.use(.{ .unit = unit, .ability = .master_of_robotics, .owner = .{ .card = 1 } });
+}
+
+test "Master of Robotics: HEAL (2) for a Mechanical Unit only" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 2000)} });
+    try s.deal(0, &.{ protoss_support.nerazim, robotics });
+    try s.apply(.{ .damage_added = .{ .unit = goliath, .amount = 3, .non_lethal = true } });
+    try turn(&s, .movement, marine);
+    const biological = try useRobotics(&s, marine);
+    try expect(biological == .rejected);
+    try s.decide(.{ .unit_turn = .{ .player = 0, .unit = goliath, .stage = .before_action } });
+    const healed = try useRobotics(&s, goliath);
+    try expect(healed == .accepted);
+    try expectEqual(1, damageOf(&s, goliath));
+}
+
+test "Proxy Pylon: sets the Tal'darim Pylon, which has no abilities that Round, and no second" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    try zones(&s);
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(500, 500)} });
+    try s.deal(0, &.{tal_darim});
+    try turn(&s, .movement, zealot);
+    const used: GameScenario.Use = .{
+        .unit = zealot,
+        .ability = .proxy_pylon,
+        .owner = .{ .card = 0 },
+        .path = .{ .to = at(2000, 2000) },
+    };
+    try expect(try s.use(used) == .accepted);
+    const pylon: engine.UnitId = @intCast(s.view().units.len);
+    try expectEqual(.tal_darim_pylon, s.unitOf(pylon).profile);
+    try expect(s.reader().setThisRound(pylon));
+    var again = used;
+    again.path = .{ .to = at(3000, 2000) };
+    try expect(try s.use(again) == .rejected);
+}
+
+/// A Tal'darim Pylon at (2000, 1500), set a Round ago unless `fresh`, with `card` Exhausted.
+fn pylonAt(s: *GameScenario, fresh: bool) !engine.UnitId {
+    const pylon = try s.put(0, .tal_darim_pylon, .{ .at = &.{at(2000, 1500)} });
+    if (fresh) {
+        try s.apply(.{ .effect_added = .{ .unit = pylon, .effect = .{
+            .source = .pylon_warp_in,
+            .kind = .{ .ability_defined = .{ 0, 0 } },
+        } } });
+    }
+    return pylon;
+}
+
+fn monumentReadies(fresh: bool, gap: i32) !bool {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try pylonAt(&s, fresh);
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(2000 + gap, 1500)} });
+    try s.deal(0, &.{
+        .{ .card = .{ .faction = .nerazim } },
+        .{ .card = .{ .tactical = .gateway }, .exhausted = true },
+    });
+    try s.fire(.{ .supply_reduced = .{
+        .unit = zealot,
+        .owner = 0,
+        .amount = 1,
+        .stood = &.{.{ .centre = at(2000 + gap, 1500), .radius = radiusOf(.zealot) }},
+    } });
+    return !exhausted(&s, 0, 1);
+}
+
+test "Bloodshard Monument: readies a Tactical Card for Supply lost within 8 inches" {
+    try expect(try monumentReadies(false, 600));
+    try expect(!try monumentReadies(false, 1200));
+    try expect(!try monumentReadies(true, 600));
+}
+
+/// A Marine `gap` from the Pylon at (2000, 1500).
+fn beyondPylon(gap: i32) Point {
+    return at(2000 + radiusOf(.tal_darim_pylon) + gap + radiusOf(.marine), 1500);
+}
+
+fn overwatchOpens(gap: i32, fresh: bool) !bool {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try pylonAt(&s, fresh);
+    const marine = try s.put(1, .marine, .{ .at = &.{beyondPylon(gap)} });
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    try s.apply(.{ .unit_activated = .{ .unit = marine } });
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
+    try expect(try s.command(1, .end_activation) == .accepted);
+    return windowOpen(&s);
+}
+
+fn windowOpen(s: *const GameScenario) bool {
+    const top = s.view().decisionTop() orelse return false;
+    return top == .reaction_window;
+}
+
+test "Pylon Overwatch: a Ranged Attack at an Enemy ending its Activation within 8 inches" {
+    try expect(try overwatchOpens(700, false));
+    try expect(!try overwatchOpens(900, false));
+    try expect(!try overwatchOpens(700, true));
+
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const pylon = try pylonAt(&s, false);
+    const marine = try s.put(1, .marine, .{ .at = &.{beyondPylon(700)} });
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    try s.apply(.{ .unit_activated = .{ .unit = marine } });
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
+    try expect(try s.command(1, .end_activation) == .accepted);
+    try s.forceDice(&@as([32]engine.Event.DieFace, @splat(1)));
+    const react: engine.Command.React = .{
+        .unit = pylon,
+        .ability = .pylon_overwatch,
+        .payment = &.{0},
+    };
+    const fired = try s.command(0, .{ .react = react });
+    try expect(fired == .accepted);
+    var declared: ?engine.Event = null;
+    for (fired.accepted) |event| {
+        if (event == .attack_declared) declared = event;
+    }
+    try expectEqual(pylon, declared.?.attack_declared.unit);
+    const slot = s.reader().loadout(pylon).slotOf(.overcharged_pylon).?;
+    try expectEqual(slot, declared.?.attack_declared.weapon);
+    try expectEqual(marine, declared.?.attack_declared.target);
+}
+
+const Reaver = struct {
+    s: GameScenario,
+    reaver: engine.UnitId,
+
+    fn init(upgrades: []const data.UpgradeId) !Reaver {
+        var s = GameScenario.init(terran_support.table);
+        errdefer s.deinit();
+        try zones(&s);
+        const reaver = try s.put(0, .reaver, .{ .at = &.{at(2000, 1500)}, .upgrades = upgrades });
+        try turn(&s, .movement, reaver);
+        return .{ .s = s, .reaver = reaver };
+    }
+
+    /// Beside the Reaver, in Base contact.
+    fn summon(r: *Reaver, ability: data.AbilityId, profile: data.UnitProfileId) !engine.StepResult {
+        const x = 2000 + radiusOf(.reaver) + radiusOf(profile);
+        return r.s.use(.{ .unit = r.reaver, .ability = ability, .path = .{ .to = at(x, 1500) } });
+    }
+
+    fn declineMove(r: *Reaver) !void {
+        try expect(try r.s.command(0, .{ .ability_input = .{ .decline = true } }) == .accepted);
+    }
+
+    fn count(r: *const Reaver, profile: data.UnitProfileId) usize {
+        var found: usize = 0;
+        for (r.s.view().units) |held| {
+            if (held.profile == profile and held.summoned_by == r.reaver) found += 1;
+        }
+        return found;
+    }
+};
+
+test "Scarab: summons a Scarab, and Limited AI refuses a second Scarab while it stands" {
+    var r = try Reaver.init(&.{ .solarite_scarab, .phasing_scarab });
+    defer r.s.deinit();
+    try expect(try r.summon(.scarab, .scarab) == .accepted);
+    try expectEqual(1, r.count(.scarab));
+    try r.declineMove();
+    const second = try r.summon(.solarite_scarab, .solarite_scarab);
+    try expectEqual(.not_eligible_now, second.rejected);
+    try expectEqual(0, r.count(.solarite_scarab));
+    // The gate lifts once the Scarab is gone.
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    try r.s.destroy(scarab, &.{0}, true);
+    try expect(try r.summon(.solarite_scarab, .solarite_scarab) == .accepted);
+    try expectEqual(1, r.count(.solarite_scarab));
+}
+
+test "Solarite Scarab and Phasing Scarab: each summons its own Unit" {
+    var solar = try Reaver.init(&.{.solarite_scarab});
+    defer solar.s.deinit();
+    try expect(try solar.summon(.solarite_scarab, .solarite_scarab) == .accepted);
+    try expectEqual(1, solar.count(.solarite_scarab));
+    var phasing = try Reaver.init(&.{.phasing_scarab});
+    defer phasing.s.deinit();
+    try expect(try phasing.summon(.phasing_scarab, .phasing_scarab) == .accepted);
+    try expectEqual(1, phasing.count(.phasing_scarab));
+}
+
+test "Scarab: the summoned Scarab may Move at once" {
+    var r = try Reaver.init(&.{});
+    defer r.s.deinit();
+    try expect(try r.summon(.scarab, .scarab) == .accepted);
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    const from = positionOf(&r.s, scarab);
+    const to = at(from.x + 300, from.y);
+    const moved = try r.s.command(0, .{ .ability_input = .{ .path = .{ .to = to } } });
+    try expect(moved == .accepted);
+    try expectEqual(from.x + 300, positionOf(&r.s, scarab).x);
+}
+
+fn triangulate(
+    s: *GameScenario,
+    reaver: engine.UnitId,
+    scarab: engine.UnitId,
+    to: Point,
+) !engine.StepResult {
+    return s.use(.{
+        .unit = reaver,
+        .ability = .siege_triangulation,
+        .targets = &.{.{ .unit = scarab }},
+        .path = .{ .to = to },
+        .payment = &.{0},
+    });
+}
+
+test "Siege Triangulation: moves the Reaver's own Scarab up to 5 inches" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const reaver = try s.put(0, .reaver, .{ .at = &.{at(1000, 1000)} });
+    const own = try s.put(0, .scarab, .{ .at = &.{at(1500, 1500)} });
+    const other = try s.put(0, .scarab, .{ .at = &.{at(1500, 2000)} });
+    var held = s.unitOf(own).*;
+    held.summoned_by = reaver;
+    try s.replaceUnit(held);
+    held = s.unitOf(other).*;
+    held.summoned_by = other;
+    try s.replaceUnit(held);
+    try s.deal(0, reaction_cards);
+    try turn(&s, .assault, reaver);
+    const far = try triangulate(&s, reaver, own, at(2100, 1500));
+    try expect(far == .rejected);
+    const foreign = try triangulate(&s, reaver, other, at(1700, 2000));
+    try expectEqual(.target_illegal, foreign.rejected);
+    const moved = try triangulate(&s, reaver, own, at(2000, 1500));
+    try expect(moved == .accepted);
+    try expectEqual(2000, positionOf(&s, own).x);
+}
+
+test "Large: the Reaver needs a 3 inch gap and removes Size 1 terrain; other Units do not" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const reaver = try s.put(0, .reaver, .{ .at = &.{at(1000, 1000)} });
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(1500, 1000)} });
+    const asked = struct {
+        fn of(game: *GameScenario, unit: engine.UnitId) engine.rules.question.MovementRules {
+            const reader = game.reader();
+            var question: engine.rules.question.Question = .{ .movement_rules = .{ .unit = unit } };
+            engine.rules.ask.ask(&reader, unit, &question);
+            return question.movement_rules;
+        }
+    };
+    try expectEqual(300, asked.of(&s, reaver).gap_clearance.?);
+    try expectEqual(1, asked.of(&s, reaver).removes_size_max.?);
+    try expectEqual(null, asked.of(&s, zealot).gap_clearance);
+}
+
+/// A Zealot of `models` Models loses its first or all; the Slayer, 10 inches off, may react.
+fn seekBloodshed(models: u8, destroy_all: bool) !Point {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const slayer = try s.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+    const squad: []const Point = &.{ at(1000, 2000), at(1200, 2000) };
+    const zealot = try s.put(0, .zealot, .{ .at = squad[0..models] });
+    var held = s.unitOf(zealot).*;
+    held.model_count_starting = models;
+    try s.replaceUnit(held);
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    var stood: [2]engine.geometry.Circle = undefined;
+    for (squad[0..models], 0..) |place, index| {
+        stood[index] = .{ .centre = place, .radius = radiusOf(.zealot) };
+    }
+    const both = [_]engine.ModelIndex{ 0, 1 };
+    try s.destroy(zealot, if (destroy_all) both[0..models] else both[0..1], true);
+    try s.fire(.{ .supply_reduced = .{
+        .unit = zealot,
+        .owner = 0,
+        .amount = 1,
+        .stood = stood[0..models],
+    } });
+    try expect(windowOpen(&s));
+    const react: engine.Command.React = .{
+        .unit = slayer,
+        .ability = .seek_bloodshed,
+        .payment = &.{0},
+    };
+    const reacted = try s.command(0, .{ .react = react });
+    try expect(reacted == .accepted);
+    return positionOf(&s, slayer);
+}
+
+// A lone Slayer has Speed 8, so a 4 inch hop is not the bound.
+test "Seek Bloodshed: the Slayer moves towards the friend that lost Supply, still there or gone" {
+    const present = try seekBloodshed(2, false);
+    try expect(present.y > 1000);
+    try expect(present.y <= 1800);
+    const gone = try seekBloodshed(1, true);
+    try expectEqual(at(1000, 1800), gone);
+}
+
+test "Seek Bloodshed: not offered beyond 12 inches" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    _ = try s.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+    const zealot = try s.put(0, .zealot, .{ .at = &.{at(1000, 2500)} });
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    try s.fire(.{ .supply_reduced = .{
+        .unit = zealot,
+        .owner = 0,
+        .amount = 1,
+        .stood = &.{.{ .centre = at(1000, 2500), .radius = radiusOf(.zealot) }},
+    } });
+    try expect(!windowOpen(&s));
+}
+
+test "Seek Bloodshed: a wiped out Unit is sought at the circle nearest the Slayer" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const slayer = try s.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+    // The first circle is not the nearest.
+    const far = at(1900, 1900);
+    const near = at(1000, 1900);
+    const zealot = try s.put(0, .zealot, .{ .at = &.{ far, near } });
+    var held = s.unitOf(zealot).*;
+    held.model_count_starting = 2;
+    try s.replaceUnit(held);
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    try s.destroy(zealot, &.{ 0, 1 }, true);
+    try s.fire(.{ .supply_reduced = .{
+        .unit = zealot,
+        .owner = 0,
+        .amount = 2,
+        .stood = &.{
+            .{ .centre = far, .radius = radiusOf(.zealot) },
+            .{ .centre = near, .radius = radiusOf(.zealot) },
+        },
+    } });
+    const react: engine.Command.React = .{
+        .unit = slayer,
+        .ability = .seek_bloodshed,
+        .payment = &.{0},
+    };
+    try expect(try s.command(0, .{ .react = react }) == .accepted);
+    try expectEqual(at(1000, 1800), positionOf(&s, slayer));
+}

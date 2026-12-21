@@ -36,6 +36,9 @@ const photon_hits = 3;
 
 const photon_damage = 1;
 
+/// Master of Robotics: HEAL (2).
+const robotics_heal = 2;
+
 pub const anakh_sun: Ability = .{
     .kind = .active,
     .check = aim.noTarget,
@@ -152,9 +155,13 @@ pub const zealous_charge: Ability = .{
     .resolve = zealousChargeResolve,
 };
 
-// A grant is refused where the Unit carries no weapon it could change.
-pub const master_of_robotics: Ability = Ability.todo(.active);
+pub const master_of_robotics: Ability = .{
+    .kind = .active,
+    .check = masterOfRoboticsCheck,
+    .resolve = masterOfRoboticsResolve,
+};
 
+// A grant is refused where the Unit carries no weapon it could change.
 fn anyWeaponCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return weaponCheck(reader, use, null);
 }
@@ -387,4 +394,14 @@ fn zealousChargeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
         .source = .zealous_charge,
         .kind = .{ .buff = .{ .characteristic = .speed, .amount = 2 } },
     });
+}
+
+/// "The active Mechanical Unit".
+fn masterOfRoboticsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
+    if (!reader.hasTag(use.acting_unit.?, .mechanical)) return .target_illegal;
+    return aim.noTarget(reader, use);
+}
+
+fn masterOfRoboticsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.heal(use.acting_unit.?, robotics_heal);
 }

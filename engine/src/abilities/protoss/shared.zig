@@ -5,6 +5,8 @@ const aim = @import("../aim.zig");
 const data = @import("data");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
+const lists = @import("../../lists.zig");
+const reader_file = @import("../reader.zig");
 const tokens = @import("../tokens.zig");
 const Ctx = @import("../ctx.zig").Ctx;
 const Question = @import("../../rules/question.zig").Question;
@@ -131,6 +133,36 @@ pub fn hasWeapon(
     const carried = reader.loadout(id);
     for (carried.slots()) |slot| {
         if (slot.weapon.phase == phase and slot.weapon.id == gun) return true;
+    }
+    return false;
+}
+
+/// The total lost Supply of the player's Units: each one's initial Supply Value (its card's
+/// bracket for the Models it began with) less its Current Supply Value. A Destroyed Unit has lost
+/// all of it.
+pub fn lostSupply(reader: *const Reader, player: ids.PlayerId) u16 {
+    var lost: u16 = 0;
+    for (reader.view.units) |held| {
+        if (held.owner != player or held.model_count_starting == 0) continue;
+        const initial = lists.bracketSupply(reader.profile(held.id), held.model_count_starting);
+        lost +|= initial -| reader.currentSupply(held.id);
+    }
+    return lost;
+}
+
+/// Whether `unit` stood within `distance` (1/100 inch) of any of the Circles `stood`: where the
+/// Unit that lost Supply was before the loss, which may have Destroyed it.
+pub fn stoodWithin(
+    reader: *const Reader,
+    unit: ids.UnitId,
+    stood: []const geometry.Circle,
+    distance: i32,
+) bool {
+    for (reader.unit(unit).models) |model| {
+        const from = reader_file.circleOf(model);
+        for (stood) |circle| {
+            if (geometry.circlesWithin(from, circle, distance)) return true;
+        }
     }
     return false;
 }
