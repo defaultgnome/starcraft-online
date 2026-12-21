@@ -53,6 +53,8 @@ pub const Charged = struct {
     /// Every declared target, in order, those destroyed since included: a split names one entry
     /// for each. A target no longer on the battlefield receives no dice, so its entry must be 0.
     targets: []const ids.UnitId,
+    /// An IMPACT another card gives (Terran Charge); null reads the Unit's Devastating Charge.
+    printed: ?Printed = null,
 };
 
 /// What the Charge leaves the charger's Impact Dice to go to.
@@ -159,7 +161,7 @@ fn planOf(exec: *Exec, charged: Charged) Exec.Error!Plan {
     const target_numbers = try exec.arena.alloc(u8, charged.targets.len);
     var receiving: TargetMask = 0;
     var dice_per_model: u8 = 0;
-    const card = printed(reader.profile(charged.unit));
+    const card = charged.printed orelse printed(reader.profile(charged.unit));
     for (charged.targets, target_numbers, 0..) |target, *number, index| {
         const asked = askImpact(&reader, charged.unit, target, card);
         if (index == 0) dice_per_model = asked.dice_per_model;

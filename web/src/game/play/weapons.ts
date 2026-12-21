@@ -7,6 +7,8 @@ export interface WeaponChoice {
   /** The slot index an attack names. */
   slot: number;
   name: string;
+  /** How many Models may attack with a Flamer Template (R-207). */
+  flamer_models: number;
 }
 
 /** The carried weapons of one Phase. */
@@ -17,10 +19,10 @@ export function weaponsFor(
   phase: WeaponPhase,
 ): WeaponChoice[] {
   const known = weaponsOf(content, profile);
-  return slots.flatMap(({ weapon, models }, slot) => {
+  return slots.flatMap(({ weapon, models, flamer_models }, slot) => {
     const found = byId(known, weapon);
     if (models === 0 || found?.phase !== phase) return [];
-    return [{ slot, name: found.name }];
+    return [{ slot, name: found.name, flamer_models }];
   });
 }
 

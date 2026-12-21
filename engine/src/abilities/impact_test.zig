@@ -171,6 +171,15 @@ const Game = struct {
         try impact.start(&game.exec, .{ .unit = charger, .targets = &.{target} }, &.{});
     }
 
+    fn strikeFixed(game: *Game, fixed: impact.Printed) !void {
+        game.exec.state.lookup = &impacting;
+        try impact.start(&game.exec, .{
+            .unit = charger,
+            .targets = &.{target},
+            .printed = fixed,
+        }, &.{});
+    }
+
     /// The IMPACT attack waiting on top, if one was started.
     fn started(game: *const Game) ?sequence.AttackSpec.Impact {
         const resolving = game.state.resolving;
@@ -200,6 +209,15 @@ test "My Life for Aiur: each eligible Model makes one more Impact Die" {
     try game.strike();
     // IMPACT (3) 4+, and one more, on each of two Models.
     try expectEqual(sequence.AttackSpec.Impact{ .dice = 8, .target_number = 4 }, game.started());
+}
+
+test "an IMPACT a card gives is rolled by a Unit that prints none" {
+    var game: Game = undefined;
+    try game.init(.marine, &.{}, &.{}, .marauder);
+    defer game.deinit();
+    try game.strikeFixed(.{ .dice_per_model = 1, .target_number = 4 });
+    // IMPACT (1) 4+ on each of two Models.
+    try expectEqual(sequence.AttackSpec.Impact{ .dice = 2, .target_number = 4 }, game.started());
 }
 
 test "a Unit immune to IMPACT receives no dice" {

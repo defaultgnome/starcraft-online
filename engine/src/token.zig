@@ -43,5 +43,6 @@ pub const Token = struct {
         psionic_storm,
         bile_bomb,
         ravager_burrow,
+        fire_wall,
     };
 };

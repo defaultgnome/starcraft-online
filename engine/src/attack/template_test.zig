@@ -180,3 +180,105 @@ test "a Blast Template covers a Hydralisk's whole oval Base where it wholly hold
     try expect(template.coversMost(oval, at(centre.x, centre.y + 123)));
     try expect(!template.coversMost(oval, at(centre.x, centre.y + 124)));
 }
+
+const polygon = engine.geometry.polygon;
+
+test "a Flamer Template runs 8 inches from the attacker's edge, 1 inch wide growing to 3" {
+    const attacker: engine.geometry.Circle = .{ .centre = at(0, 0), .radius = 50 };
+    const quad = template.flamer(attacker, at(1000, 0)).?;
+    try expect(polygon.hasPositiveWinding(&quad));
+    try expect(polygon.containsPoint(&quad, at(450, 0)));
+    try expect(polygon.containsPoint(&quad, at(850, 149)));
+    try expect(polygon.containsPoint(&quad, at(50, -49)));
+    try expect(!polygon.containsPoint(&quad, at(851, 0)));
+    try expect(!polygon.containsPoint(&quad, at(850, 151)));
+    try expect(!polygon.containsPoint(&quad, at(49, 0)));
+    try expect(!polygon.containsPoint(&quad, at(50, 51)));
+    // Aimed at its own centre it points nowhere.
+    try expectEqual(null, template.flamer(attacker, at(0, 0)));
+}
+
+/// A Marine at (1000, 1500) aims at a Zergling (the primary) at (1400, 1500).
+const Flame = struct {
+    s: GameScenario,
+    attacker: engine.UnitId,
+    primary: engine.UnitId,
+
+    fn init(map: engine.Battlefield) !Flame {
+        var s = GameScenario.init(map);
+        errdefer s.deinit();
+        const attacker = try s.put(0, .marine, .{ .at = &.{at(1000, 1500)} });
+        const primary = try s.put(1, .zergling, .{ .at = &.{at(1400, 1500)} });
+        return .{ .s = s, .attacker = attacker, .primary = primary };
+    }
+
+    fn covered(f: *Flame) ![]const template.Covered {
+        const reader = f.s.reader();
+        const body = f.s.unitOf(f.attacker).models[0].base.circle;
+        const from: engine.geometry.Circle = .{ .centre = at(1000, 1500), .radius = body.radius };
+        const quad = template.flamer(from, at(1400, 1500)).?;
+        return template.coverShape(&reader, .{ .flamer = quad }, .{ .weapon = .{
+            .primary = .{ .unit = f.primary, .model = 0 },
+            .target = .all,
+            .from = .{ .unit = f.attacker, .model = 0 },
+        } });
+    }
+};
+
+test "a Flamer Template covers Models beside its axis, not those behind the attacker" {
+    var f = try Flame.init(open_ground);
+    defer f.s.deinit();
+    const beside = try f.s.put(1, .zergling, .{ .at = &.{at(1400, 1600)} });
+    _ = try f.s.put(1, .zergling, .{ .at = &.{at(900, 1500)} });
+    _ = try f.s.put(1, .zergling, .{ .at = &.{at(1400, 1900)} });
+    const found = try f.covered();
+    try expectEqual(2, found.len);
+    try expectEqual(f.primary, found[0].unit);
+    try expectEqual(beside, found[1].unit);
+}
+
+test "Size 2 terrain between the attacker and a covered Model blocks it, beside it does not" {
+    const between: []const Point = &.{
+        .{ .x = 1200, .y = 1400 }, .{ .x = 1240, .y = 1400 },
+        .{ .x = 1240, .y = 1700 }, .{ .x = 1200, .y = 1700 },
+    };
+    const beside_target: []const Point = &.{
+        .{ .x = 1300, .y = 1540 }, .{ .x = 1500, .y = 1540 },
+        .{ .x = 1500, .y = 1560 }, .{ .x = 1300, .y = 1560 },
+    };
+    for ([_]struct { wall: []const Point, found: usize }{
+        .{ .wall = between, .found = 0 },
+        .{ .wall = beside_target, .found = 2 },
+    }) |case| {
+        var map = open_ground;
+        map.terrain = &.{.{ .kind = .wall, .size = 2, .footprint = case.wall }};
+        var f = try Flame.init(map);
+        defer f.s.deinit();
+        _ = try f.s.put(1, .zergling, .{ .at = &.{at(1400, 1600)} });
+        try expectEqual(case.found, (try f.covered()).len);
+    }
+}
+
+test "a Flamer Template never covers its own Model, whichever way it points" {
+    const aims = [_][2]i32{
+        .{ 300, 300 },  .{ 300, 0 },    .{ 300, -300 }, .{ 0, -300 }, .{ -300, -300 },
+        .{ -300, 0 },   .{ -300, 300 }, .{ 0, 300 },    .{ 300, 70 }, .{ 123, 291 },
+        .{ -271, 133 }, .{ 77, -299 },  .{ 211, 211 },  .{ 53, 311 }, .{ -199, -233 },
+    };
+    for (aims) |aim| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const attacker = try s.put(0, .marine, .{ .at = &.{at(1000, 1500)} });
+        const target = try s.put(1, .zergling, .{ .at = &.{at(1000 + aim[0], 1500 + aim[1])} });
+        const reader = s.reader();
+        const radius = s.unitOf(attacker).models[0].base.circle.radius;
+        const from: engine.geometry.Circle = .{ .centre = at(1000, 1500), .radius = radius };
+        const quad = template.flamer(from, at(1000 + aim[0], 1500 + aim[1])).?;
+        const found = try template.coverShape(&reader, .{ .flamer = quad }, .{ .weapon = .{
+            .primary = .{ .unit = target, .model = 0 },
+            .target = .all,
+            .from = .{ .unit = attacker, .model = 0 },
+        } });
+        for (found) |covered| try expect(covered.unit != attacker);
+    }
+}

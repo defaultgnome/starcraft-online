@@ -130,6 +130,8 @@ pub const WeaponQuestion = struct {
     /// Changes to the Range, in inches.
     range: Tally = .{},
     long_range_denied: bool = false,
+    /// How many of the attacker's Models attack with a Flamer Template instead of their dice.
+    flamer_models: u8 = 0,
 
     pub fn keywords(question: *const WeaponQuestion) []const effect.WeaponKeyword {
         return question.keywords_held[0..question.keyword_count];
@@ -194,7 +196,8 @@ pub const WeaponQuestion = struct {
         question.once_change_count += 1;
     }
 
-    fn spend(question: *WeaponQuestion, spent: Spend) void {
+    /// Spent by the Batch with no grant to keep: a record of the first Batch alone.
+    pub fn spend(question: *WeaponQuestion, spent: Spend) void {
         for (question.spends_held[0..question.spend_count]) |held| {
             if (held.source == spent.source) return;
         }

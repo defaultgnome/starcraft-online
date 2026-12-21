@@ -28,6 +28,7 @@ const Board = geometry.Board;
 const Body = geometry.Body;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
+const targeting = @import("../attack/targeting.zig");
 const TargetOption = @import("../attack/targeting.zig").TargetOption;
 const Split = sequence.AttackSpec.Split;
 
@@ -45,6 +46,8 @@ pub const CloseCombatResolution = struct {
     target: ids.UnitId,
     /// R-064: what a Model that could strike several Units strikes first.
     preferred: []const ids.UnitId,
+    /// The Models that strike with a Flamer Template where their weapon has one (R-207).
+    flamers: []const ids.ModelIndex = &.{},
     /// The Batches not yet declared; null until the attackers are.
     batches: ?[]const Batch = null,
 
@@ -79,6 +82,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
         .weapon = idOf(&carried, command.weapon),
         .target = command.target,
         .preferred = try exec.arena.dupe(ids.UnitId, command.targets),
+        .flamers = try exec.arena.dupe(ids.ModelIndex, command.flamers),
     } });
     const path = command.close_ranks orelse return null;
     return closeRanks(exec, command.unit, path, engaged);
@@ -100,7 +104,7 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
         var rest = resolution.*;
         rest.batches = batches[next..];
         if (next < batches.len) try stack.wait(exec, .{ .close_combat = rest });
-        return declare(exec, resolution.unit, slot, pools);
+        return declare(exec, resolution.unit, slot, pools, resolution.flamers);
     }
 }
 
@@ -137,7 +141,13 @@ fn idOf(carried: *const loadout.Loadout, slot: u8) ?data.WeaponId {
     return if (slot < carried.count) carried.weapons[slot].weapon.id else null;
 }
 
-fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
+fn declare(
+    exec: *Exec,
+    unit: ids.UnitId,
+    weapon: u8,
+    pools: []const Split,
+    flamers: []const ids.ModelIndex,
+) Exec.Error!void {
     assert(pools.len > 0);
     assert(pools.len <= sequence.pool_count_max);
     const carried = exec.reader().loadout(unit);
@@ -148,7 +158,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     const reader = exec.reader();
     const slot = &carried.weapons[weapon];
     const spent = try first_weapon.of(&reader, unit, slot, targets);
-    const spec: sequence.AttackSpec = .{
+    var spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = id,
         .target = pools[0].target,
@@ -160,6 +170,26 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .keywords = spent.kept.keywords,
         .changes = spent.kept.changes,
     };
+    // A Flamer Template the weapon does not give, or that reaches nothing, is not used.
+    var flaming: std.ArrayList(ids.ModelIndex) = .empty;
+    for (flamers) |model| {
+        if (targeting.poolTargetOf(spec, model) != null) try flaming.append(exec.arena, model);
+    }
+    if (flaming.items.len > 0) {
+        const acting = pools[0].acting_models;
+        const items = flaming.items;
+        const flamed = try targeting.flamerSpec(
+            &reader,
+            spec,
+            items,
+            null,
+            0,
+            acting,
+            .engaged,
+            true,
+        );
+        if (flamed == .spec) spec = flamed.spec;
+    }
     try sequence.start(exec, spec);
     try exec.emit(.{ .attack_declared = .{
         .unit = unit,

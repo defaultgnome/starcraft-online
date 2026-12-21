@@ -14,11 +14,13 @@ test {
     _ = @import("game/abilities/protoss_tactical_cards.zig");
     _ = @import("game/abilities/protoss_tassadar.zig");
     _ = @import("game/abilities/protoss_summoned.zig");
+    _ = @import("game/abilities/protoss_wave4.zig");
     _ = @import("game/abilities/protoss_who_acts.zig");
     _ = @import("game/abilities/protoss_zealot.zig");
     _ = @import("game/abilities/protoss_zeratul.zig");
     _ = @import("game/abilities/structure.zig");
     _ = @import("game/abilities/terran_faction_cards.zig");
+    _ = @import("game/abilities/terran_firebat.zig");
     _ = @import("game/abilities/terran_goliath.zig");
     _ = @import("game/abilities/terran_jim_raynor.zig");
     _ = @import("game/abilities/terran_marauder.zig");

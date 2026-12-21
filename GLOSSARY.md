@@ -217,6 +217,17 @@ The 5" circle a Blast weapon or ability sets over a target Model's Base; every M
 is covered (R-178). Zig: `attack/template.zig`.
 _Avoid_: area, splash
 
+**Flamer Template**:
+The 8" trapezoid, 1" wide at the attacker's base and 3" wide at its far end, a Firebat's Model
+attacks with in place of its Rate of Attack: a die for each Model under it (R-206, R-207). Zig:
+`attack/template.zig`.
+_Avoid_: cone, flame
+
+**Fire Wall**:
+The 28mm token Incinerator Gauntlets set; a Unit that ends or crosses a move near it burns and the
+token is removed (R-202, R-203). Zig: `abilities/fire_wall.zig`.
+_Avoid_: flame wall
+
 **Leading Model**:
 The one Model that measures and moves; all others are set in Coherency.
 _Avoid_: lead model, leader
