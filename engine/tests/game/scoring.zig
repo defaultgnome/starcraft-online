@@ -338,3 +338,16 @@ test "a Unit returned to Reserves counts as destroyed at the end" {
     try score(&s);
     try expectEqual([2]u16{ 1, 0 }, points(&s));
 }
+
+test "Media Blitz pays a neutral Marker 3 in Round 3 and 2 in Round 4" {
+    const expected = [_]u16{ 3, 2 };
+    for ([_]u8{ 3, 4 }, expected) |round, vp| {
+        var s = try begin(open_ground, .media_blitz, round);
+        defer s.deinit();
+        try marker(&s, 4, .{ .position = centre });
+        _ = try deployed(&s, 0, .marine, 6, .{ .x = 3000, .y = 1800 });
+        try bystanders(&s);
+        try score(&s);
+        try expectEqual([2]u16{ vp, 0 }, points(&s));
+    }
+}

@@ -119,6 +119,9 @@ pub fn mission(id: data.MissionCardId) Mission {
         .hold_position,
         .hold_position_skirmish,
         => @import("missions/hold_position.zig").mission,
+        .media_blitz,
+        .media_blitz_skirmish,
+        => @import("missions/media_blitz.zig").mission,
     };
 }
 

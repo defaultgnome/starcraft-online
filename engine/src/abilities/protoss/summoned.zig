@@ -18,6 +18,11 @@ pub const khalai_ingenuity: Ability = .{
 };
 pub const pylon_warp_conduit: Ability = .{ .kind = .passive, .arrive = conduitArrive };
 
+pub const bloodshard_monument: Ability = Ability.todo(.passive);
+pub const explosive_charge: Ability = Ability.todo(.passive);
+pub const nimble: Ability = Ability.todo(.passive);
+pub const proximity_detonation: Ability = Ability.todo(.passive);
+
 /// "This Unit's Activation ends": the Pylon's own, which it has none of, so the arriving Unit's.
 fn conduitArrive(reader: *const Reader, arrival: Arrival) Permit {
     if (arrival.via != .entry_unit) return .{ .refused = .not_eligible_now };

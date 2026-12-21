@@ -77,6 +77,9 @@ pub const pylon_warp_in: Ability = .{
     .resolve = pylonResolve,
 };
 
+pub const chain_of_ascension: Ability = Ability.todo(.passive);
+pub const proxy_pylon: Ability = Ability.todo(.active);
+
 fn pylonCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return set_structure.check(reader, use, .pylon);
 }

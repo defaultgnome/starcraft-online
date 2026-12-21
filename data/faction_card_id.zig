@@ -11,4 +11,5 @@ pub const FactionCardId = enum {
     daelaam,
     nerazim,
     templar_caste,
+    tal_darim,
 };

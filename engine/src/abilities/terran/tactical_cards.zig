@@ -146,6 +146,8 @@ pub const vehicle_weapons: Ability = .{
     .resolve = vehicleWeaponsResolve,
 };
 
+pub const terran_charge: Ability = Ability.todo(.reaction);
+
 fn biological(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .biological)) return .target_illegal;
     return aim.noTarget(reader, use);

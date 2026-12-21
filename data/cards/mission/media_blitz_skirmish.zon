@@ -1,0 +1,13 @@
+.{
+    .id = .media_blitz_skirmish,
+    .name = "Media Blitz",
+    .engagement_scale = .skirmish,
+    .game_length_rounds = 5,
+    .starting_supply = 3,
+    .supply_escalation = 1,
+    .mission_markers_start = .activated,
+    .instant_win_lead_vp = 8,
+    .parameters_text = "All Mission Markers are Activated.",
+    .scoring_text = "Score VPs equal to Enemy Supply destroyed this Round.\nEnd of Round 2 & 3:\nGain 1 VP for each Controlled Mission Marker that is associated with your colour.\nGain 2 VPs for each Controlled Mission Marker that is associated with Opponent colour.\nGain 3 VPs for each Controlled Mission Marker that is Neutral.\nEnd of Round 4 & 5:\nGain 1 VP for each Controlled Mission Marker that is associated with Opponent colour.\nGain 2 VPs for each Controlled Mission Marker that is Neutral.",
+    .additional_text = "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs.",
+}

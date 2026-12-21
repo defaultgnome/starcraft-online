@@ -1,0 +1,19 @@
+.{
+    .id = .robotics_support_bay,
+    .name = "Robotics Support Bay",
+    .faction = .protoss,
+    .wave = 4,
+    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .unique = true,
+    .slots = .{ .elite = 2 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .master_of_robotics,
+            .name = "Master of Robotics",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Mechanical Unit resolves the HEAL (2) effect.",
+        },
+    },
+}
