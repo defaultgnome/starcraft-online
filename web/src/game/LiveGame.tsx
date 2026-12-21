@@ -112,9 +112,13 @@ function LiveScreen(props: LiveScreenProps) {
     name: (unit) => unitLabel(props.content, unit),
     deployments: () => props.content.deployment_cards,
     seat: () => props.info.seat,
-    onTap: (unit, world) => play.tap(unit, world),
-    onLeadingModelDrag: (drag) => play.drag(drag),
-    draggable: (unit) => play.draggable(unit),
+    onTap: (unit, world) => {
+      if (feedback.ready()) play.tap(unit, world);
+    },
+    onLeadingModelDrag: (drag) => {
+      if (feedback.ready()) play.drag(drag);
+    },
+    draggable: (unit) => feedback.ready() && play.draggable(unit),
     onSpaceTap: () => {
       if (feedback.ready()) play.fire({ kind: "pass" });
     },
@@ -166,14 +170,14 @@ function LiveScreen(props: LiveScreenProps) {
         </Show>
       }
       actions={<Actions {...props} names={names()} />}
-      notice={<Notices {...props} names={names()} now_ms={now_ms()} told={feedback.settled()} />}
+      notice={<Notices {...props} names={names()} now_ms={now_ms()} settled={feedback.settled()} />}
     />
   );
 }
 
 /** The line under the match bar, and the score review. */
 function Notices(
-  props: LiveScreenProps & { names: [string, string]; now_ms: number; told: boolean },
+  props: LiveScreenProps & { names: [string, string]; now_ms: number; settled: boolean },
 ) {
   return (
     <>
@@ -185,7 +189,7 @@ function Notices(
         room={props.held.room}
         seat={props.info.seat}
         left_ms={reviewLeftMs(props.held, props.now_ms)}
-        told={props.told}
+        settled={props.settled}
         onOk={props.onReviewOk}
       />
     </>
