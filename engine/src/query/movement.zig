@@ -14,6 +14,7 @@ const place_query = @import("place.zig");
 const summon_query = @import("summon.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Model = @import("../unit.zig").Model;
+const Token = @import("../token.zig").Token;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const scene = @import("scene.zig");
@@ -89,7 +90,8 @@ pub const MoveCheck = struct {
         /// The waypoints' way is longer than the distance.
         too_far,
         target_not_engaged,
-        /// The ability sets a new Unit (MORPH): only its use can judge that.
+        /// Never given now that every ability's path is judged; the web still names it, and
+        /// drops it with its own branches.
         not_previewed,
         /// A Disengage with no legal end in reach stays and fails (R-063): its Leading Model is
         /// removed.
@@ -120,7 +122,25 @@ pub const Leader = struct {
     unit: *const Unit,
     start: Point,
     obstacles: geometry.obstacles.Obstacles,
+
+    /// The Unit as it was staged, on the view it was staged on.
+    pub fn ofStaged(staged: *const followers_action.Staged) Leader {
+        return .{
+            .view = staged.view,
+            .unit = staged.view.findUnit(staged.unit.id).?,
+            .start = staged.start(),
+            .obstacles = staged.obstacles,
+        };
+    }
 };
+
+/// A Scratch of its own, for the Board of a view staged apart from the Reader's: swapping the
+/// Reader's would rebuild its Board.
+pub fn ownScratch(reader: *const Reader) Allocator.Error!*Scratch {
+    const own = try reader.arena.create(Scratch);
+    own.* = .{ .arena = reader.arena };
+    return own;
+}
 
 pub fn checkMove(arena: Allocator, view: *const GameView, move: Move) Error!MoveCheck {
     var scratch: Scratch = .{ .arena = arena };
@@ -156,7 +176,7 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
 
 /// The legal end nearest the `move.to` that `problem` turned down (#79), on a grid of
 /// `snap_step` within the move's distance. Null when such a move is not snapped (drawn
-/// waypoints or a MORPH) or has no legal end.
+/// waypoints) or has no legal end.
 pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
     if (move.waypoints != null) return null;
     switch (problem) {
@@ -167,13 +187,23 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     const asked: ?u32 = switch (way) {
         .ordinary => askedOf(move),
         .move => |distance| @intCast(distance),
-        .place, .summon => null,
-        .no_path, .unchecked => return null,
+        .no_path => return null,
+        else => null,
     };
     const board = try reader.scratch.?.boardOf(reader.view);
     const leader = try leaderFor(reader, board, move, way);
-    if (way == .place) return nearestPlaced(reader, &leader, move, way);
-    if (way == .summon) return summon_query.nearest(reader.arena, &leader, move.to);
+    switch (way) {
+        .place => return nearestPlaced(reader, &leader, move, way),
+        .summon, .morph => {
+            const setting: summon_query.Setting = try .init(reader, &leader, move, way);
+            return summon_query.nearest(setting, move.to);
+        },
+        .at_token => |kind| return place_query.tokenCentre(reader, move.unit, kind),
+        // Every cell centre is a legal point, so the shading is what a tap snaps to.
+        .set_unit, .near_token, .near_owner => return null,
+        .ordinary, .move => {},
+        .no_path => unreachable,
+    }
     const ending = try endingOf(reader, &leader, move, way);
     const distance = try distanceOf(reader, &leader, asked);
     return nearestLegalEnd(reader.arena, &leader, move.leader, ending, move.to, distance);
@@ -201,8 +231,6 @@ pub fn followersOf(
     move: Move,
     path: []const Point,
 ) Error![]const geometry.place_followers.Spot {
-    // A SUMMON moves none of the acting Unit's Models.
-    if (legal.leader.obstacles.mover.unit != move.unit) return &.{};
     const placement = geometry.place_followers.placeFollowers(
         arena,
         &legal.leader.obstacles,
@@ -279,7 +307,6 @@ pub fn followersCheckOf(
     followers: []const Point,
     follower_facings: []const geometry.Facing,
 ) Error!FollowersCheck {
-    if (legal.leader.obstacles.mover.unit != move.unit) return .{ .problem = null };
     const request: followers_action.Request = .{
         .path = path,
         .rule = legal.rule,
@@ -329,7 +356,7 @@ pub fn leadingModel(
 /// PLACE.
 pub const AbilityPath = struct { leader: Leader, way: Way };
 
-/// error.UnitCannotMove for a path with no reach to shade (MORPH, none).
+/// error.UnitCannotMove for a path with no reach to shade (none).
 pub fn abilityPath(
     reader: *const Reader,
     board: *const geometry.Board,
@@ -339,14 +366,15 @@ pub fn abilityPath(
     facing: ?geometry.Facing,
 ) Error!AbilityPath {
     const unit = reader.view.findUnit(unit_id) orelse return error.UnknownUnit;
-    if (model >= unit.models.len) return error.UnknownModel;
-    const start = unit.models[model].position;
+    if (unit.models.len == 0) return error.UnknownModel;
+    // `model` is the arriving Unit's for a new Unit or an answer: leaderFor judges it.
+    const start = unit.models[if (model < unit.models.len) model else 0].position;
     var move: Move = .{ .unit = unit_id, .leader = model, .to = start, .ability = ability };
     move.facing = facing;
     const way = try wayOf(reader, move);
     switch (way) {
-        .move, .place, .summon => {},
-        .ordinary, .no_path, .unchecked => return error.UnitCannotMove,
+        .ordinary, .no_path => return error.UnitCannotMove,
+        else => {},
     }
     return .{ .leader = try leaderFor(reader, board, move, way), .way = way };
 }
@@ -360,22 +388,43 @@ pub const Way = union(enum) {
     place: place_query.Placing,
     /// A new Unit of this profile is set beside the acting Unit (SUMMON).
     summon: data.UnitProfileId,
+    /// One Model of this profile is set beside the acting Unit, which loses Models (MORPH).
+    morph: data.UnitProfileId,
+    /// A Unit a card sets where its text says (R-127).
+    set_unit: SetUnit,
+    /// The answer sets the acting Unit on its token of this kind (R-106).
+    at_token: Token.Kind,
+    /// The answer sets the acting Unit Within Coherency distance of its token (R-145).
+    near_token: Token.Kind,
+    /// The answer sets the Nova Surprise! names beside the Unit that owns it (R-199).
+    near_owner,
     /// The ability reads no path.
     no_path,
-    unchecked,
 };
+
+pub const SetUnit = @FieldType(abilities.Ability.PathRule, "set_unit");
 
 fn wayOf(reader: *const Reader, move: Move) Error!Way {
     if (move.kind != .charge and move.charge_targets.len > 0) return error.InvalidChargeTarget;
     const id = move.ability orelse return .ordinary;
     if (move.kind != .move) return error.InvalidChargeTarget;
     const written = reader.lookup(id);
-    if (!written.takes_path) return .no_path;
+    if (!written.takes_path) {
+        return switch (written.answer_path) {
+            .none => .no_path,
+            .at_token => |kind| .{ .at_token = kind },
+            .near_token => |kind| .{ .near_token = kind },
+            .near_owner => .near_owner,
+        };
+    }
     return switch (written.path_rule) {
         .move => |distance| .{ .move = distance },
         .place => |rule| .{ .place = rule },
         .summon => |profile| .{ .summon = profile },
-        .morph, .none => .unchecked,
+        .morph => |profile| .{ .morph = profile },
+        .set_unit => |set| .{ .set_unit = set },
+        // `takes_path` and `path_rule` agree (`abilities.flaw`).
+        .none => unreachable,
     };
 }
 
@@ -385,8 +434,11 @@ fn leaderFor(
     move: Move,
     way: Way,
 ) Error!Leader {
-    if (way == .summon) return summon_query.leader(reader, board, move.unit, way.summon);
-    return leaderIn(reader, board, move.unit, move.leader, way == .place, move.facing);
+    return switch (way) {
+        .summon, .morph, .set_unit => summon_query.leader(reader, move, way),
+        .at_token, .near_token, .near_owner => place_query.setLeader(reader, move, way),
+        else => leaderIn(reader, board, move.unit, move.leader, way == .place, move.facing),
+    };
 }
 
 /// `setting`: the Unit is set down, not moved (PLACE): no Gap Clearance, access points or
@@ -442,7 +494,7 @@ pub fn reachOf(reader: *const Reader, move: Move) ?u32 {
         if (!written.takes_path) return null;
         return switch (written.path_rule) {
             .move => |distance| std.math.cast(u32, distance),
-            .place, .summon, .morph, .none => null,
+            .place, .summon, .morph, .set_unit, .none => null,
         };
     }
     if (askedOf(move)) |distance| return distance;
@@ -500,7 +552,17 @@ fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) 
     if (way == .place) {
         return .{ .rule = try place_query.endRule(reader, leader, move.to, way.place.rule) };
     }
-    if (way == .summon) return .{ .rule = .move };
+    switch (way) {
+        .summon, .morph, .set_unit => {
+            const setting: summon_query.Setting = try .init(reader, leader, move, way);
+            return .{ .rule = setting.rule() };
+        },
+        .at_token, .near_token => {
+            return .{ .rule = try place_query.engagingRule(reader, leader, move.to) };
+        },
+        .near_owner => return .{ .rule = .move },
+        else => {},
+    }
     if (move.kind == .close_ranks) return closeRanksEnding(reader, leader);
     if (move.kind != .charge) return .{ .rule = .move };
     const board = leader.obstacles.board;
@@ -537,9 +599,11 @@ fn judge(
         .ordinary => judgeMove(reader, leader, move, askedOf(move), ending),
         .move => |distance| judgeMove(reader, leader, move, @intCast(distance), ending),
         .place => |placed| place_query.judge(reader, leader, move, placed, ending.rule),
-        .summon => summon_query.judge(reader.arena, leader, move),
+        .summon, .morph, .set_unit => summon_query.judge(reader, leader, move, way),
+        .at_token, .near_token, .near_owner => {
+            return place_query.setJudge(reader, leader, move, way, ending.rule);
+        },
         .no_path => .{ .problem = .end_illegal, .path = &.{}, .length = 0 },
-        .unchecked => .{ .problem = .not_previewed, .path = &.{}, .length = 0 },
     };
 }
 

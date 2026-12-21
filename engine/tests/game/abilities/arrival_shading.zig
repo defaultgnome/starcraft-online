@@ -1,0 +1,202 @@
+//! Game tests: the shading of where a SUMMON, a MORPH, a card-set Unit or an answer's Unit may
+//! arrive. Each asserts that a cell is '#' exactly where Confirm accepts it (a ring thinner than
+//! a cell goes through `previewMove`'s `snapped`, as the web does).
+
+const std = @import("std");
+const data = @import("data");
+const engine = @import("engine");
+const at = GameScenario.at;
+const expect = std.testing.expect;
+const GameScenario = engine.GameScenario;
+const Point = engine.geometry.Point;
+const terran_support = @import("terran_support.zig");
+const protoss_support = @import("protoss_support.zig");
+const zerg_support = @import("zerg_support.zig");
+
+/// One arrival: how the scenario stands, the Reach asked, and what Confirm says to a point.
+const Case = struct {
+    setup: *const fn (*GameScenario) anyerror!engine.UnitId,
+    ability: data.AbilityId,
+    accepts: *const fn (*GameScenario, engine.UnitId, Point) anyerror!bool,
+};
+
+fn cellCentre(shading: engine.query.Shading, index: usize) Point {
+    const columns: usize = shading.columns;
+    const step: i32 = @intCast(shading.step);
+    return .{
+        .x = shading.first.x + step * @as(i32, @intCast(index % columns)),
+        .y = shading.first.y + step * @as(i32, @intCast(index / columns)),
+    };
+}
+
+fn shadingOf(s: *GameScenario, unit: engine.UnitId, ability: data.AbilityId) !engine.query.Shading {
+    return engine.query.moveReach(s.arena.allocator(), s.view(), .{
+        .unit = unit,
+        .leader = 0,
+        .ability = ability,
+    });
+}
+
+/// What Confirm says to the cell: the snapped end where the ring is thinner than a cell.
+fn confirms(case: Case, index: usize, shading: engine.query.Shading) !bool {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const unit = try case.setup(&s);
+    var to = cellCentre(shading, index);
+    const preview = try engine.query.previewMove(s.arena.allocator(), s.view(), .{
+        .unit = unit,
+        .leader = 0,
+        .to = to,
+        .ability = case.ability,
+    }, &.{}, null);
+    if (preview.snapped) |snapped| to = snapped;
+    if (preview.check.problem != null) return false;
+    return case.accepts(&s, unit, to);
+}
+
+/// Every Nth cell of each kind, so a test costs a few scenarios.
+fn agree(case: Case) !void {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const unit = try case.setup(&s);
+    const shading = try shadingOf(&s, unit, case.ability);
+    var open: usize = 0;
+    var seen: usize = 0;
+    for (shading.cells, 0..) |cell, index| {
+        const is_open = cell == '#';
+        if (is_open) open += 1;
+        seen += 1;
+        // Open cells are rare in a ring; check a spread of them, and a spread of the closed.
+        if (is_open and open % 7 != 1) continue;
+        if (!is_open and seen % 211 != 0) continue;
+        try std.testing.expectEqual(is_open, try confirms(case, index, shading));
+    }
+    try expect(open > 0);
+}
+
+/// Red and Blue sit where the Deployment Zones tell the engine whom a Unit may be set near.
+fn zones(s: *GameScenario) !void {
+    try s.apply(.{ .deployment_set = .acropolis });
+    try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+}
+
+fn infestSetup(s: *GameScenario) !engine.UnitId {
+    try zones(s);
+    try s.deal(0, &.{
+        .{ .card = .{ .faction = .zerg_swarm } },
+        .{ .card = .{ .tactical = .lair } },
+    });
+    const corpser = try s.put(0, .corpser, .{ .at = &.{at(2000, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    try terran_support.beginHeroTurn(s, corpser, .movement);
+    return corpser;
+}
+
+fn infestAccepts(s: *GameScenario, corpser: engine.UnitId, to: Point) !bool {
+    const r = try s.use(.{
+        .unit = corpser,
+        .ability = .roachling_infestation,
+        .payment = &.{ 0, 1 },
+        .path = .{ .to = to },
+    });
+    return r == .accepted;
+}
+
+test "Roachling Infestation: '#' only in Base contact with the Corpser, as Confirm accepts" {
+    try agree(.{
+        .setup = infestSetup,
+        .ability = .roachling_infestation,
+        .accepts = infestAccepts,
+    });
+}
+
+fn morphSetup(s: *GameScenario) !engine.UnitId {
+    try zones(s);
+    const roach = try s.put(0, .roach, .{ .at = &.{at(2000, 1500)} });
+    try zerg_support.beginCocoonTurn(s);
+    return roach;
+}
+
+fn morphAccepts(s: *GameScenario, roach: engine.UnitId, to: Point) !bool {
+    return (try zerg_support.morph(s, roach, 0, to)) == .accepted;
+}
+
+test "Ravager Morph: '#' only in Base contact and 1\" from an enemy, as Confirm accepts" {
+    try agree(.{ .setup = morphSetup, .ability = .ravager_morph, .accepts = morphAccepts });
+}
+
+fn turretSetup(s: *GameScenario) !engine.UnitId {
+    try zones(s);
+    try s.deal(0, &.{terran_support.armed_forces});
+    const raven = try s.put(0, .raven, .{ .at = &.{at(2000, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(2900, 1500)} });
+    try terran_support.beginHeroTurn(s, raven, .movement);
+    return raven;
+}
+
+fn turretAccepts(s: *GameScenario, raven: engine.UnitId, to: Point) !bool {
+    return (try s.use(.{
+        .unit = raven,
+        .ability = .deploy_auto_turret,
+        .payment = &.{0},
+        .path = .{ .to = to },
+    })) == .accepted;
+}
+
+test "Deploy Auto-Turret: '#' within 6\" of the Raven, not near an enemy, as Confirm accepts" {
+    try agree(.{
+        .setup = turretSetup,
+        .ability = .deploy_auto_turret,
+        .accepts = turretAccepts,
+    });
+}
+
+/// A Ravager asked whether they come up at their token at (1500, 500).
+fn tunnelSetup(s: *GameScenario) !engine.UnitId {
+    const ravager = try s.put(0, .ravager, .{ .at = &.{at(500, 500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3000, 2000)} });
+    _ = try zerg_support.setToken(s, .ravager_burrow, .deep_tunnel, 0, ravager, at(1500, 500));
+    try zerg_support.beginBileTurn(s, .combat, 0);
+    try expect((try s.command(0, .pass)) == .accepted);
+    return ravager;
+}
+
+fn answerAccepts(s: *GameScenario, _: engine.UnitId, to: Point) !bool {
+    const answer: engine.Command.AbilityInput = .{ .path = .{ .to = to } };
+    return (try s.command(0, .{ .ability_input = answer })) == .accepted;
+}
+
+test "Deep Tunnel: '#' only round the token, as the answer is accepted" {
+    try agree(.{ .setup = tunnelSetup, .ability = .deep_tunnel, .accepts = answerAccepts });
+}
+
+fn transferSetup(s: *GameScenario) !engine.UnitId {
+    s.sizeTokens(protoss_support.token_radius);
+    const adept = try s.put(0, .adept, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2500)} });
+    try s.deal(0, &.{protoss_support.templar_caste});
+    try s.activation(.movement, 0);
+    const aimed = try protoss_support.aimed(s, .{
+        .unit = adept,
+        .ability = .psionic_transfer,
+        .payment = &.{0},
+    }, &.{at(2000, 1000)});
+    try expect((try s.use(aimed)) == .accepted);
+    try expect((try s.command(0, .{ .hold = .{ .unit = adept } })) == .accepted);
+    for (0..16) |_| {
+        const top = s.view().decisionTop().?;
+        if (top == .ability_input) return adept;
+        const command: engine.Command = switch (top) {
+            .activation => .pass,
+            .unit_turn => .end_activation,
+            else => .timeout,
+        };
+        try expect((try s.command(top.player(), command)) == .accepted);
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "Psionic Transfer: '#' only on the Shade's centre, as the answer is accepted" {
+    try agree(.{ .setup = transferSetup, .ability = .psionic_transfer, .accepts = answerAccepts });
+}

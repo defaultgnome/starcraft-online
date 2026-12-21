@@ -1568,7 +1568,11 @@ export interface EngineExports {
    * `{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
    * spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
    * snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
-   * (not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
+   * (not with waypoints): `snapped` is it, and the rest is of the move there. With
+   * `move.ability` a SUMMON, MORPH or card-set Unit, or an answer's ability (Deep Tunnel,
+   * Psionic Transfer, Surprise!), `move.unit` is the acting Unit (for an answer, the Unit that
+   * owns it) and `move.leader` is a Model of the Unit that arrives or is set: `spots` are its
+   * Followers and `summoned` the Base of a new Unit.
    * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
    * empty and covers every Spot with no place; `reach` is the most the move may go.
    * With `deploy` ({ via, from }) the Unit is in Reserves and `move` is its Leading Model's
@@ -1591,7 +1595,11 @@ export interface EngineExports {
    * the Leading Model's centre may end; cell (column, row) is centred on
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
    * `reach.leader` null marks where any Model of the Unit, leading, may end.
-   * `reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
+   * `reach.ability` shades an ability's path (a move, a PLACE, a SUMMON, a MORPH or a card-set
+   * Unit, whose Base is `base`) by its own rule; for an answer's ability (Deep Tunnel, Psionic
+   * Transfer, Surprise!) `reach.unit` is the Unit that owns it, and the shading is where the
+   * Unit it sets may put its Leading Model: a cell is '#' only where Confirm accepts it, or,
+   * for a thin ring or a token's one point, a cell a step from it.
    */
   moveReach(ptr: number, len: number): number;
   /**

@@ -40,6 +40,7 @@ test {
     _ = @import("game/abilities/zerg_kerrigan.zig");
     _ = @import("game/abilities/zerg_queen.zig");
     _ = @import("game/abilities/zerg_ravager.zig");
+    _ = @import("game/abilities/arrival_shading.zig");
     _ = @import("game/abilities/zerg_roach.zig");
     _ = @import("game/abilities/zerg_tactical_cards.zig");
     _ = @import("game/abilities/zerg_zagara.zig");

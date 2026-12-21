@@ -15,6 +15,7 @@ const scene = @import("scene.zig");
 const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const movement = @import("movement.zig");
+const place_query = @import("place.zig");
 const summon_query = @import("summon.zig");
 const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
@@ -129,48 +130,168 @@ fn abilityReach(
             const most: u32 = @intCast(@max(distance, 0));
             return movesShading(reader.arena, leader, led, most, reach.facing);
         },
-        .place => |placing| {
-            const span = std.math.clamp(placing.distance, 0, shading_distance_max);
-            const map = leader.obstacles.board.battlefield;
-            const grid = try Grid.init(reader.arena, map, leader.start, leader.start, span);
-            var move: movement.Move =
-                .{ .unit = reach.unit, .leader = model, .to = leader.start, .ability = ability };
-            move.facing = reach.facing;
-            // ponytail: one judge per cell, endRule included; cache the rule if a PLACE shading
-            // shows in a profile.
-            for (grid.cells, 0..) |*cell, index| {
-                move.to = grid.centre(index);
-                if (try movement.placeable(reader, leader, move, path.way)) cell.* = '#';
-            }
-            return grid.shading();
+        .place => return placeShading(reader, leader, reach, ability, path.way),
+        .summon, .morph => return contactShading(reader, leader, reach, ability, path.way),
+        .set_unit => return setUnitShading(reader, leader, reach, ability, path.way),
+        .at_token, .near_token, .near_owner => {
+            return answerShading(reader, leader, reach, ability, path.way);
         },
-        .summon => {
-            const ends = try summon_query.legalEnds(reader.arena, leader);
-            const span = summon_query.spanOf(leader);
-            var low = leader.unit.models[0].position;
+        // `abilityPath` refuses the rest.
+        .ordinary, .no_path => unreachable,
+    }
+}
+
+/// The move of the Leading Model `reach` names, as each cell of its shading is judged.
+fn abilityMove(
+    reach: Reach,
+    leader: *const movement.Leader,
+    ability: data.AbilityId,
+) movement.Move {
+    return .{
+        .unit = reach.unit,
+        .leader = reach.leader orelse 0,
+        .to = leader.start,
+        .ability = ability,
+        .facing = reach.facing,
+    };
+}
+
+fn placeShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const span = std.math.clamp(way.place.distance, 0, shading_distance_max);
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(reader.arena, map, leader.start, leader.start, span);
+    var move = abilityMove(reach, leader, ability);
+    // ponytail: one judge per cell, endRule included; cache the rule if a PLACE shading
+    // shows in a profile.
+    for (grid.cells, 0..) |*cell, index| {
+        move.to = grid.centre(index);
+        if (try movement.placeable(reader, leader, move, way)) cell.* = '#';
+    }
+    return grid.shading();
+}
+
+/// A SUMMON or MORPH: Base contact is a ring far thinner than a cell, so a cell is open when a
+/// legal end rounds to it, and the snap finds the end itself.
+fn contactShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const setting: summon_query.Setting =
+        try .init(reader, leader, abilityMove(reach, leader, ability), way);
+    const ends = try summon_query.legalEnds(reader.arena, setting);
+    var low = setting.parent.models[0].position;
+    var high = low;
+    for (setting.parent.models) |one| {
+        low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
+        high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
+    }
+    const map = leader.obstacles.board.battlefield;
+    const grid = try Grid.init(reader.arena, map, low, high, summon_query.spanOf(setting));
+    for (ends) |end| {
+        const column = @divFloor(end.x - grid.x.first + cell_step / 2, cell_step);
+        const row = @divFloor(end.y - grid.y.first + cell_step / 2, cell_step);
+        if (column < 0 or column >= grid.x.count) continue;
+        if (row < 0 or row >= grid.y.count) continue;
+        const across: usize = @intCast(column);
+        grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
+    }
+    var shaded = grid.shading();
+    shaded.base = summon_query.baseOf(reader, ability);
+    return shaded;
+}
+
+/// A Unit a card sets: anywhere its `check` and the end rule allow.
+// ponytail: the whole battlefield, every call, as `pointTargets`; coarser cells if it shows in
+// a profile.
+fn setUnitShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    const setting: summon_query.Setting =
+        try .init(reader, leader, abilityMove(reach, leader, ability), way);
+    const map = leader.obstacles.board.battlefield;
+    const size: Point = .{ .x = map.width, .y = map.height };
+    const grid = try Grid.init(reader.arena, map, .{ .x = 0, .y = 0 }, size, 0);
+    for (grid.cells, 0..) |*cell, index| {
+        if (setting.allows(grid.centre(index))) cell.* = '#';
+    }
+    var shaded = grid.shading();
+    shaded.base = summon_query.baseOf(reader, ability);
+    return shaded;
+}
+
+/// Where an answer may set the Unit: on its token, near it, or near the Unit that owns the
+/// ability. A token's centre is one point, thinner than a cell: a cell within a step of it is
+/// open when the centre is legal.
+// ponytail: one judge per cell, links and Engagement rule built each time; cache them if this
+// shows in a profile.
+fn answerShading(
+    reader: *const Reader,
+    leader: *const movement.Leader,
+    reach: Reach,
+    ability: data.AbilityId,
+    way: movement.Way,
+) movement.Error!Shading {
+    var move = abilityMove(reach, leader, ability);
+    const map = leader.obstacles.board.battlefield;
+    const box = try answerBox(reader, move, way);
+    const mover = leader.obstacles.mover;
+    const grid = try Grid.init(reader.arena, map, box.low, box.high, box.span + mover.reach());
+    for (grid.cells, 0..) |*cell, index| {
+        const at = grid.centre(index);
+        move.to = at;
+        if (way == .at_token) {
+            const centre = box.low;
+            if (geometry.int_math.lengthFloor(at, centre) > cell_step) continue;
+            move.to = centre;
+        }
+        if (try movement.placeable(reader, leader, move, way)) cell.* = '#';
+    }
+    return grid.shading();
+}
+
+/// The box the answer's ends lie round, and how far round.
+fn answerBox(
+    reader: *const Reader,
+    move: movement.Move,
+    way: movement.Way,
+) movement.Error!struct { low: Point, high: Point, span: i32 } {
+    const distance = geometry.limits.coherency_distance;
+    switch (way) {
+        .at_token => |kind| {
+            const centre = place_query.tokenCentre(reader, move.unit, kind) orelse
+                return error.UnitCannotMove;
+            return .{ .low = centre, .high = centre, .span = cell_step };
+        },
+        .near_token => |kind| {
+            const held = reader.view.findToken(place_query.tokenOf(reader, move.unit, kind) orelse
+                return error.UnitCannotMove).?;
+            const centre = held.circle.centre;
+            return .{ .low = centre, .high = centre, .span = distance + held.circle.reach() };
+        },
+        .near_owner => {
+            const models = reader.view.findUnit(move.unit).?.models;
+            var low = models[0].position;
             var high = low;
-            for (leader.unit.models) |one| {
+            for (models) |one| {
                 low = .{ .x = @min(low.x, one.position.x), .y = @min(low.y, one.position.y) };
                 high = .{ .x = @max(high.x, one.position.x), .y = @max(high.y, one.position.y) };
             }
-            const map = leader.obstacles.board.battlefield;
-            const grid = try Grid.init(reader.arena, map, low, high, span);
-            // Base contact is a ring far thinner than a cell: a cell is open when a legal end
-            // rounds to it, and the snap finds the end itself.
-            for (ends) |end| {
-                const column = @divFloor(end.x - grid.x.first + cell_step / 2, cell_step);
-                const row = @divFloor(end.y - grid.y.first + cell_step / 2, cell_step);
-                if (column < 0 or column >= grid.x.count) continue;
-                if (row < 0 or row >= grid.y.count) continue;
-                const across: usize = @intCast(column);
-                grid.cells[@as(usize, @intCast(row)) * grid.x.count + across] = '#';
-            }
-            var shaded = grid.shading();
-            shaded.base = summon_query.baseOf(reader, ability);
-            return shaded;
+            return .{ .low = low, .high = high, .span = distance + models[0].base.reach() };
         },
-        // `abilityPath` refuses the rest.
-        .ordinary, .no_path, .unchecked => unreachable,
+        else => unreachable,
     }
 }
 

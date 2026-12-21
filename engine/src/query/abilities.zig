@@ -166,10 +166,7 @@ fn offer(
             .payers = try payersOf(reader, player, owner),
             .target_kind = written.target_kind,
             .takes_path = written.takes_path,
-            .shaded = switch (written.path_rule) {
-                .move, .place, .summon => true,
-                .morph, .none => false,
-            },
+            .shaded = written.path_rule != .none,
         });
     }
 }

@@ -52,6 +52,7 @@ pub const surprise: Ability = .{
     .triggers = &.{.round_ending},
     .eligible = surpriseEligible,
     .on = surpriseOn,
+    .answer_path = .near_owner,
 };
 pub const timed_life: Ability = .{
     .kind = .passive,
@@ -134,7 +135,7 @@ fn surpriseSet(
 }
 
 /// R-199: the Nova on the battlefield that Surprise! sets: the Decoy's own, else the first.
-fn surprisedNova(reader: *const Reader, hologram: ids.UnitId) ?ids.UnitId {
+pub fn surprisedNova(reader: *const Reader, hologram: ids.UnitId) ?ids.UnitId {
     const parent = reader.unit(hologram).summoned_by;
     var found: ?ids.UnitId = null;
     for (reader.view.units) |unit| {

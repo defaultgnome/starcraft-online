@@ -52,6 +52,8 @@ pub const rulesWith = scene.moveRulesOf;
 
 /// A Unit about to be repositioned: nothing has been emitted yet.
 pub const Staged = struct {
+    /// The view it was staged on: a copy with `unit` in it.
+    view: *const GameView,
     /// As it moves: without BURROWED; a Deploying one has every Model on `Entry.from`.
     unit: Unit,
     leader: ids.ModelIndex,
@@ -300,6 +302,7 @@ pub fn stageIn(
     else
         try .build(arena, board, mover, &.{});
     return .{
+        .view = view,
         .unit = unit,
         .leader = leader,
         .obstacles = obstacles,
