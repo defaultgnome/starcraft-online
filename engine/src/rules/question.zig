@@ -194,7 +194,8 @@ pub const WeaponQuestion = struct {
         question.once_change_count += 1;
     }
 
-    fn spend(question: *WeaponQuestion, spent: Spend) void {
+    /// Spent by the Batch with no grant to keep: a record of the first Batch alone.
+    pub fn spend(question: *WeaponQuestion, spent: Spend) void {
         for (question.spends_held[0..question.spend_count]) |held| {
             if (held.source == spent.source) return;
         }

@@ -101,10 +101,12 @@ fn chainAnswer(reader: *const Reader, holder: abilities.Holder, question: *Quest
     const asked = &question.weapon;
     const player = holder.owner.player;
     if (reader.owner(asked.attacker) != player) return;
-    const lost = shared.lostSupply(reader, player);
-    if (lost < chain_precision_lost) return;
     if (reader.findEffect(asked.attacker, .chain_of_ascension) != null) return;
     const spent: questions.Spend = .{ .source = .chain_of_ascension, .lasts = .end_of_round };
+    // The first Batch is recorded whether or not it earns a keyword.
+    asked.spend(spent);
+    const lost = shared.lostSupply(reader, player);
+    if (lost < chain_precision_lost) return;
     asked.addKeywordOnce(.{ .precision = 1 }, spent);
     if (lost >= chain_critical_lost) asked.addKeywordOnce(.{ .critical_hit = 1 }, spent);
 }

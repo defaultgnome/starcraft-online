@@ -249,6 +249,20 @@ test "Chain of Ascension: PRECISION (1) from 4 lost Supply, spent by the first B
     try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
 }
 
+test "Chain of Ascension: a first Batch below 4 lost Supply is spent too, until next Round" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .goliath, .{ .at = &.{at(1900, 1000)} });
+    try s.deal(0, &.{tal_darim});
+    try s.activation(.assault, 0);
+    try expect(try protoss_support.shoot(&s, marine, enemy) == .accepted);
+    try lose(&s, 0, 4);
+    try expectEqual(null, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+    try s.apply(.round_cleaned_up);
+    try expectEqual(1, valueOf(try keywordsOf(&s, marine, .c_14_rifle, enemy), .precision));
+}
+
 test "Chain of Ascension: CRITICAL HIT (1) too from 6 lost Supply" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
@@ -363,7 +377,7 @@ fn overwatchOpens(gap: i32, fresh: bool) !bool {
     try s.apply(.{ .unit_activated = .{ .unit = marine } });
     try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
     try expect(try s.command(1, .end_activation) == .accepted);
-    return engine.GameScenario.at(0, 0).x == 0 and windowOpen(&s);
+    return windowOpen(&s);
 }
 
 fn windowOpen(s: *const GameScenario) bool {
@@ -444,6 +458,11 @@ test "Scarab: summons a Scarab, and Limited AI refuses a second Scarab while it 
     const second = try r.summon(.solarite_scarab, .solarite_scarab);
     try expectEqual(.not_eligible_now, second.rejected);
     try expectEqual(0, r.count(.solarite_scarab));
+    // The gate lifts once the Scarab is gone.
+    const scarab: engine.UnitId = @intCast(r.s.view().units.len);
+    try r.s.destroy(scarab, &.{0}, true);
+    try expect(try r.summon(.solarite_scarab, .solarite_scarab) == .accepted);
+    try expectEqual(1, r.count(.solarite_scarab));
 }
 
 test "Solarite Scarab and Phasing Scarab: each summons its own Unit" {
@@ -566,8 +585,7 @@ test "Seek Bloodshed: the Slayer moves towards the friend that lost Supply, stil
     try expect(present.y > 1000);
     try expect(present.y <= 1800);
     const gone = try seekBloodshed(1, true);
-    try expect(gone.y > 1000);
-    try expect(gone.y <= 1800);
+    try expectEqual(at(1000, 1800), gone);
 }
 
 test "Seek Bloodshed: not offered beyond 12 inches" {
@@ -584,4 +602,36 @@ test "Seek Bloodshed: not offered beyond 12 inches" {
         .stood = &.{.{ .centre = at(1000, 2500), .radius = radiusOf(.zealot) }},
     } });
     try expect(!windowOpen(&s));
+}
+
+test "Seek Bloodshed: a wiped out Unit is sought at the circle nearest the Slayer" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const slayer = try s.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+    // The first circle is not the nearest.
+    const far = at(1900, 1900);
+    const near = at(1000, 1900);
+    const zealot = try s.put(0, .zealot, .{ .at = &.{ far, near } });
+    var held = s.unitOf(zealot).*;
+    held.model_count_starting = 2;
+    try s.replaceUnit(held);
+    try s.deal(0, reaction_cards);
+    try s.activation(.assault, 1);
+    try s.destroy(zealot, &.{ 0, 1 }, true);
+    try s.fire(.{ .supply_reduced = .{
+        .unit = zealot,
+        .owner = 0,
+        .amount = 2,
+        .stood = &.{
+            .{ .centre = far, .radius = radiusOf(.zealot) },
+            .{ .centre = near, .radius = radiusOf(.zealot) },
+        },
+    } });
+    const react: engine.Command.React = .{
+        .unit = slayer,
+        .ability = .seek_bloodshed,
+        .payment = &.{0},
+    };
+    try expect(try s.command(0, .{ .react = react }) == .accepted);
+    try expectEqual(at(1000, 1800), positionOf(&s, slayer));
 }
