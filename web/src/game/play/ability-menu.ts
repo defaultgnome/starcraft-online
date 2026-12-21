@@ -3,7 +3,15 @@ import type { ContentData } from "../../gen/data";
 import type { AbilityOption, Discount, GameView, Point, Target } from "../../gen/engine";
 import { inchLabel } from "../board/ruler";
 import { type Aim, type Draft, type Edit, restingAim, targets_max } from "./ability-draft";
-import { cardOf, discounters, optionName, ownDeployed, payers, textOf } from "./ability-info";
+import {
+  cardOf,
+  discounters,
+  dueOf,
+  optionName,
+  ownDeployed,
+  payers,
+  textOf,
+} from "./ability-info";
 import type { Menu, MenuEntry } from "./menu";
 import { unitName } from "../unit-name";
 
@@ -48,7 +56,8 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   const full = draft.targets.length >= targets_max;
   const special = draft.indicator == null ? undefined : indicator_notes[draft.aim];
   const note = full ? `No more than ${targets_max} targets.` : (special ?? aim_notes[draft.aim]);
-  return { rows, note };
+  const pay = costs(input, draft) ? dueOf(input.content, input.view, input.seat, draft) : null;
+  return { rows, note, pay };
 }
 
 // Every row here picks or edits: clicking an entry again never sends.
