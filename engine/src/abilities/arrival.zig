@@ -486,19 +486,24 @@ fn fromUnit(
     if (!scene.onBattlefield(&view.map, start)) return .deploy_refused;
     const entering = baseAt(view, unit, start, null);
     if (!nearAnyModel(anchor, entering, 0)) return .deploy_refused;
-    if (!try levelWith(exec, anchor, entering)) return .deploy_refused;
-    return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
-}
-
-/// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying
-/// from": the entering Base stands as high as a Model of `anchor` it touches.
-fn levelWith(exec: *Exec, anchor: *const Unit, entering: Circle) Exec.Error!bool {
-    const board = exec.scratch.boardOf(exec.view()) catch |err| switch (err) {
+    const board = exec.scratch.boardOf(view) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         // The server's own view always loads.
         else => unreachable,
     };
     const reader = exec.reader();
+    if (!levelWith(&reader, board, anchor, entering)) return .deploy_refused;
+    return movement.deployMove(exec, unit, path, .{ .from = start, .edge = null });
+}
+
+/// FAQ: "Units may not deploy onto a different elevation level than the Unit they are deploying
+/// from": the entering Base stands as high as a Model of `anchor` it touches.
+pub fn levelWith(
+    reader: *const Reader,
+    board: *const geometry.Board,
+    anchor: *const Unit,
+    entering: Circle,
+) bool {
     const flying = reader.hasTag(anchor.id, .flying);
     const height = geometry.elevation.standing(board, entering, false).effective_size;
     for (anchor.models) |model| {
@@ -594,16 +599,26 @@ pub fn baseAt(view: *const GameView, unit: ids.UnitId, centre: Point, named: ?Fa
 
 /// Whether a Model of the Unit is within `distance` of an Enemy Model.
 fn enemyNear(view: *const GameView, unit: ids.UnitId, distance: i32) bool {
+    const arrived = view.findUnit(unit).?;
+    for (arrived.models) |model| {
+        if (baseNearEnemy(view, arrived.owner, reader_file.circleOf(model), distance)) return true;
+    }
+    return false;
+}
+
+/// Whether `circle`, one Base of a Unit of `owner`, is within `distance` of an Enemy Model.
+pub fn baseNearEnemy(
+    view: *const GameView,
+    owner: ids.PlayerId,
+    circle: Circle,
+    distance: i32,
+) bool {
     if (distance <= 0) return false;
     const reach = @min(distance, geometry.limits.distance_query_max);
-    const arrived = view.findUnit(unit).?;
     for (view.units) |other| {
-        if (other.owner == arrived.owner or !other.onBattlefield()) continue;
-        for (arrived.models) |model| {
-            const circle = reader_file.circleOf(model);
-            for (other.models) |enemy| {
-                if (geometry.circlesWithin(circle, reader_file.circleOf(enemy), reach)) return true;
-            }
+        if (other.owner == owner or !other.onBattlefield()) continue;
+        for (other.models) |enemy| {
+            if (geometry.circlesWithin(circle, reader_file.circleOf(enemy), reach)) return true;
         }
     }
     return false;

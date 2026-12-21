@@ -204,17 +204,24 @@ fn problem(exec: *const Exec, unit: Unit, path: command.LeaderPath) ?Rejection {
     // Set, not moved: there is no way to name.
     if (path.waypoints.len > 0) return .end_illegal;
     if (path.leader >= unit.model_count_starting) return .end_illegal;
+    const reader: Reader = .{ .view = view, .lookup = exec.state.lookup };
+    if (stateRefusal(&reader, unit)) |why| return why;
+    return movement.pointsProblem(exec, .{ .unit = unit.id, .leader = path.leader, .to = path.to });
+}
+
+/// What the game as it stands refuses a new `unit` for, wherever it is set: no room, or no
+/// Supply. Supply is read from the cards alone; nothing is allocated.
+pub fn stateRefusal(reader: *const Reader, unit: Unit) ?Rejection {
+    const view = reader.view;
     if (view.units.len >= unit_count_max) return .board_full;
     if (!boardHasRoom(view, unit.model_count_starting)) return .board_full;
-    // Supply is read from the cards alone; nothing is allocated.
-    const reader: Reader = .{ .view = view, .lookup = exec.state.lookup };
-    if (supply.availableSupply(&reader, unit.owner)) |available| {
+    if (supply.availableSupply(reader, unit.owner)) |available| {
         const card = content.unitProfile(view.rules_version, unit.profile);
         if (lists.bracketSupply(card, unit.model_count_starting) > available) {
             return .not_enough_supply;
         }
     }
-    return movement.pointsProblem(exec, .{ .unit = unit.id, .leader = path.leader, .to = path.to });
+    return null;
 }
 
 /// Soft limit: a player's SUMMONs can fill the board; one past it is refused.

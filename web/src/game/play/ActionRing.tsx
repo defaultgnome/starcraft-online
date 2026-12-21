@@ -86,8 +86,10 @@ function armedPetal(play: Play): Petal | null {
 /** A Leading Model is down, so the others may be placed for you. */
 function canCohere(play: Play): boolean {
   const action = play.action();
-  if (!play.cohering() || action === null) return false;
-  return action === "ability" || (play.formationShown() && isPath(action));
+  if (!play.cohering()) return false;
+  // An answer that sets Models has no Action armed.
+  if (action === null) return play.staged()?.kind === "ability_input";
+  return action === "ability" || action === "deploy" || (play.formationShown() && isPath(action));
 }
 
 /** What the ring shows and where, from the play state and the camera. */
@@ -113,7 +115,7 @@ function ringState(props: RingProps) {
   const anchor = createMemo((last: Anchor | null | undefined): Anchor | null =>
     deployAnchor(last ?? null, {
       unit: props.board.selected(),
-      ghost: props.board.deployPick()?.ghost ?? props.play.endGhost(),
+      ghost: props.play.endGhost(),
       passing: props.play.armed({ kind: "pass" }),
     }),
   );
@@ -127,6 +129,7 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
+      cancel: props.play.cancellable(),
       placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
   const petals = createMemo(() => listed(armedPetal(props.play)));
@@ -156,6 +159,7 @@ function Ring(props: RingProps) {
     const found = model();
     if (petal.kind === "info") return found && openUnitInfo(found, from);
     if (petal.kind === "coherency") return props.play.autoCoherency();
+    if (petal.kind === "cancel") return props.play.cancelStaged();
     const target = targetOf(petal);
     if (target !== null) props.play.fire(target);
   };
@@ -225,8 +229,8 @@ function PetalButton(props: {
   let button: HTMLButtonElement | undefined;
   const target = () => targetOf(props.petal);
   const info = () => props.petal.kind === "info";
-  // Info and Auto coherency act at once: they arm nothing.
-  const plain = () => info() || props.petal.kind === "coherency";
+  // Info, Auto coherency and X act at once: they arm nothing.
+  const plain = () => info() || props.petal.kind === "coherency" || props.petal.kind === "cancel";
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
@@ -236,6 +240,7 @@ function PetalButton(props: {
       return (decision !== null && passLabel(decision)) || "End activation";
     }
     if (petal.kind === "entry") return petal.entry.label;
+    if (petal.kind === "cancel") return "Cancel move";
     return petal.kind === "coherency" ? "Auto coherency" : "Unit info";
   };
   const armed = () => {
@@ -252,6 +257,7 @@ function PetalButton(props: {
     if (petal.kind === "action") return action_icons[petal.action];
     if (petal.kind === "ability") return ability_petals[petal.source].icon;
     if (petal.kind === "coherency") return "models";
+    if (petal.kind === "cancel") return "close";
     return petal.kind === "pass" ? "check" : "info";
   };
   return (

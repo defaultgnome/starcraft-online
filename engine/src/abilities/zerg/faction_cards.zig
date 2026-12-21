@@ -41,8 +41,7 @@ pub const omega_network: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: the Omega Worm is a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .set_unit = .{ .profile = .omega_worm, .rule = set_structure.rule } },
     .futile = omegaStanding,
     .check = omegaCheck,
     .resolve = omegaResolve,

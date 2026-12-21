@@ -50,6 +50,7 @@ pub const deep_tunnel: Ability = .{
     .open_aim = true,
     .gate = aim.oneToken,
     .check = deepTunnelCheck,
+    .answer_path = .{ .near_token = .ravager_burrow },
     .target_kind = .point,
     .resolve = deepTunnelResolve,
     .triggers = &.{.round_ending},

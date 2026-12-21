@@ -38,8 +38,7 @@ pub const roachling_infestation: Ability = .{
     .kind = .active,
     .open_aim = true,
     .takes_path = true,
-    // Judged only when used: SUMMON sets a new Unit.
-    .path_rule = .morph,
+    .path_rule = .{ .summon = .roachling },
     .check = infestationCheck,
     .resolve = infestationResolve,
 };
