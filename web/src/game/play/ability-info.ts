@@ -2,6 +2,7 @@
 import { byId } from "../../data/ids";
 import type { ContentData } from "../../gen/data";
 import type { AbilityId, AbilityOwner, CardRef, GameView, Unit } from "../../gen/engine";
+import { RESOURCE_NAMES } from "../../ui/values";
 import { unitName } from "../unit-name";
 
 /** The ready cards the engine says may be named to lower a cost, by card index. */
@@ -85,4 +86,37 @@ export function payers(
 
 export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {
   return units.filter((unit) => unit.owner === seat && unit.models.length > 0);
+}
+
+/**
+ * What the player still owes for the ability aimed, e.g. "2 CP": its printed cost less the
+ * cards and discounts named (each takes off 1, as the engine prices it). An "X" cost is owed
+ * until a card or discount is named. Null when it costs nothing or is paid. The engine's passive
+ * reductions are not known here.
+ */
+export function dueOf(
+  content: ContentData,
+  view: GameView,
+  seat: number,
+  draft: {
+    owner: AbilityOwner;
+    ability: AbilityId;
+    payment: readonly number[];
+    discounts?: readonly unknown[];
+  },
+): string | null {
+  const cost = textOf(content, view, seat, draft.owner, draft.ability)?.cost;
+  if (!cost) return null;
+  const held = view.players[seat]?.cards ?? [];
+  const cards = held.map((each) => cardOf(content, each.card));
+  const faction = cards.find((card) => card && "faction" in card);
+  const resource = faction && "faction" in faction ? RESOURCE_NAMES[faction.faction] : "";
+  const paid = draft.payment.reduce((sum, at) => {
+    const card = cards[at];
+    return sum + (card && "resource" in card ? card.resource : 0);
+  }, 0);
+  const off = draft.discounts?.length ?? 0;
+  if ("variable" in cost) return paid > 0 || off > 0 ? null : `X ${resource}`.trim();
+  const owed = cost.amount - paid - off;
+  return owed > 0 ? `${owed} ${resource}`.trim() : null;
 }

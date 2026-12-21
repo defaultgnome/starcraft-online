@@ -10,9 +10,18 @@ const tab_names: [SideTab, string][] = [
   ["cards", "Cards"],
 ];
 
-export function SideContent(props: UnitPicking & { side: SideModel; tab: SideTab }) {
+type SideContentProps = UnitPicking & {
+  side: SideModel;
+  tab: SideTab;
+  paying?: string | null;
+};
+
+export function SideContent(props: SideContentProps) {
   return (
-    <Show when={props.tab === "units"} fallback={<CardsView cards={props.side.cards} />}>
+    <Show
+      when={props.tab === "units"}
+      fallback={<CardsView cards={props.side.cards} paying={props.paying} />}
+    >
       <UnitsView
         groups={props.side.groups}
         hidden={props.side.reserves_hidden}

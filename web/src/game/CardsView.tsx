@@ -10,9 +10,12 @@ const statuses = {
 };
 
 /** One line per card: value, name, status, ⓘ with what it is worth and its abilities. */
-export function CardsView(props: { cards: CardModel[] }) {
+export function CardsView(props: { cards: CardModel[]; paying?: string | null }) {
   return (
-    <>
+    <div class={["flex flex-col gap-2", { "fr is-sel animate-pulse p-1.5": !!props.paying }]}>
+      <Show when={props.paying}>
+        {(due) => <p class="t0 text-center text-sm font-semibold">{due()} to pay</p>}
+      </Show>
       <GroupHead label="Cards" count={props.cards.length} />
       <For each={props.cards}>
         {(card) => (
@@ -47,6 +50,6 @@ export function CardsView(props: { cards: CardModel[] }) {
           </div>
         )}
       </For>
-    </>
+    </div>
   );
 }

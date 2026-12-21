@@ -506,7 +506,7 @@ function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Men
   const offered = reactionRow(options, window, staged, activation.openAbility, pass);
   const aimed = activation.menu();
   if (aimed === null) return offered;
-  return { rows: [...offered.rows, ...aimed.rows], note: aimed.note };
+  return { rows: [...offered.rows, ...aimed.rows], note: aimed.note, pay: aimed.pay };
 }
 
 /** What is staged, and the warning waiting on it. */

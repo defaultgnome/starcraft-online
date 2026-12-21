@@ -152,6 +152,7 @@ function LiveScreen(props: LiveScreenProps) {
       hovered={board.hovered()}
       onHover={board.setHovered}
       onUnit={play.select}
+      paying={play.menu()?.pay ?? null}
       controls={
         <Show when={open()}>
           <PlayControls
