@@ -90,9 +90,6 @@ pub const MoveCheck = struct {
         /// The waypoints' way is longer than the distance.
         too_far,
         target_not_engaged,
-        /// Never given now that every ability's path is judged; the web still names it, and
-        /// drops it with its own branches.
-        not_previewed,
         /// A Disengage with no legal end in reach stays and fails (R-063): its Leading Model is
         /// removed.
         disengage_fails,
@@ -181,7 +178,7 @@ pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem)
     if (move.waypoints != null) return null;
     switch (problem) {
         .end_illegal, .no_way, .too_far, .target_not_engaged => {},
-        .blocked, .not_previewed, .disengage_fails, .in_reserves => return null,
+        .blocked, .disengage_fails, .in_reserves => return null,
     }
     const way = try wayOf(reader, move);
     const asked: ?u32 = switch (way) {
