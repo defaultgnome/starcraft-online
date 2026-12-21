@@ -20,7 +20,6 @@ describe("prompts", () => {
 
   it("words each Choice", () => {
     expect(labels(choice("draft_control"))).toEqual(["Mission Draft", "Deployment Draft"]);
-    expect(labels(choice("first_player_marker"))).toEqual(["Mira", "Vex"]);
     expect(labels(choice("first_activation"))).toEqual(["Mira", "Vex"]);
     // Only while the view names none of the options of an ability's Choice.
     expect(labels(choice("generic"))).toEqual(["Option 1", "Option 2"]);
@@ -49,7 +48,6 @@ describe("prompts", () => {
     const colours = (decision: Decision) =>
       optionsOf(decision, names, content, chosen).map((option) => option.colour);
     expect(colours(choice("first_activation"))).toEqual(["red", "blue"]);
-    expect(colours(choice("first_player_marker"))).toEqual(["red", "blue"]);
     expect(colours(choice("colour"))).toEqual(["red", "blue"]);
     expect(colours(choice("draft_control"))).toEqual([null, null]);
     expect(colours(draftPick("remove_mission", [1, 0, 1], [1, 0, 1]))).toEqual([

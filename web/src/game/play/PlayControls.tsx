@@ -7,7 +7,15 @@ import { Button } from "../../ui/Button";
 import { ChipButton } from "../../ui/ChipButton";
 import { AbilityPicker } from "./AbilityPicker";
 import { CoherencyWarning } from "./CoherencyWarning";
-import { asksAction, asksQuestion, decisionLine, passLabel, turnLine } from "./decision";
+import {
+  asksAction,
+  asksBesideColumns,
+  asksQuestion,
+  decisionLine,
+  passLabel,
+  turnLine,
+} from "./decision";
+import { ColumnChoices } from "./ColumnChoices";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
@@ -21,6 +29,8 @@ interface Strip {
   view: GameView;
   content: ContentData;
   names: [string, string];
+  /** The viewer's seat, as for the game screen: it says which column is whose. */
+  you?: number | null;
   /** The Unit whose action ring is up: it has End activation. */
   selected: number | null;
 }
@@ -47,6 +57,9 @@ export function PlayControls(props: Strip) {
               <div class="@container pointer-events-none absolute inset-0 z-10">
                 <Show when={props.play.yours() && showsCard(props, decision())}>
                   <Card {...props} view={view} decision={decision()} />
+                </Show>
+                <Show when={props.play.yours() && asksBesideColumns(decision())}>
+                  <ColumnChoices {...props} view={view} decision={decision()} />
                 </Show>
                 <Pill {...props} view={view} decision={decision()} />
               </div>
@@ -176,6 +189,8 @@ function Card(props: Strip & { decision: Decision }) {
       class={[
         "panel pointer-events-auto absolute left-1/2 -translate-x-1/2 flex flex-col",
         "gap-2 overflow-y-auto",
+        // Beside the columns from `md` up; the card asks only where there are none.
+        { "md:hidden": asksBesideColumns(props.decision) },
         centred()
           ? [
               "top-1/2 -translate-y-1/2 max-h-[calc(100%-8rem)] p-5",

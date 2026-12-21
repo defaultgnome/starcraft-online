@@ -108,10 +108,16 @@ function LiveScreen(props: LiveScreenProps) {
     name: (unit) => unitLabel(props.content, unit),
     deployments: () => props.content.deployment_cards,
     seat: () => props.info.seat,
-    onTap: (unit, world) => play.tap(unit, world),
-    onLeadingModelDrag: (drag) => play.drag(drag),
-    draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.fire({ kind: "pass" }),
+    onTap: (unit, world) => {
+      if (feedback.ready()) play.tap(unit, world);
+    },
+    onLeadingModelDrag: (drag) => {
+      if (feedback.ready()) play.drag(drag);
+    },
+    draggable: (unit) => feedback.ready() && play.draggable(unit),
+    onSpaceTap: () => {
+      if (feedback.ready()) play.fire({ kind: "pass" });
+    },
     glide: () => feedback.glide(),
     marks: () => feedback.marks(),
     shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
@@ -124,7 +130,7 @@ function LiveScreen(props: LiveScreenProps) {
     seat: () => props.info.seat,
     engine: () => props.engine(),
     content: () => props.content,
-    open: () => props.live && open(),
+    open: () => props.live && open() && feedback.ready(),
     over,
     send: (command) => props.send(command),
     board,
@@ -140,7 +146,9 @@ function LiveScreen(props: LiveScreenProps) {
       you={props.info.seat}
       board={<Board board={board} />}
       ring={(unitModel) => (
-        <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+        <Show when={feedback.ready()}>
+          <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+        </Show>
       )}
       tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
       overlay={<FeedbackOverlay feedback={feedback} names={names()} />}
@@ -153,24 +161,27 @@ function LiveScreen(props: LiveScreenProps) {
       usableCards={play.usableCards()}
       onCard={(card) => play.fire({ kind: "ability", source: "card", card })}
       controls={
-        <Show when={open()}>
+        <Show when={open() && feedback.ready()}>
           <PlayControls
             play={play}
             view={props.held.view}
             content={props.content}
             names={names()}
+            you={props.info.seat}
             selected={board.selected()}
           />
         </Show>
       }
       actions={<Actions {...props} names={names()} />}
-      notice={<Notices {...props} names={names()} now_ms={now_ms()} />}
+      notice={<Notices {...props} names={names()} now_ms={now_ms()} settled={feedback.settled()} />}
     />
   );
 }
 
 /** The line under the match bar, and the score review. */
-function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: number }) {
+function Notices(
+  props: LiveScreenProps & { names: [string, string]; now_ms: number; settled: boolean },
+) {
   return (
     <>
       <EndNotice {...props} mission={missionOf(props)} />
@@ -181,6 +192,7 @@ function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: num
         room={props.held.room}
         seat={props.info.seat}
         left_ms={reviewLeftMs(props.held, props.now_ms)}
+        settled={props.settled}
         onOk={props.onReviewOk}
       />
     </>
