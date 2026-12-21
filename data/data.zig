@@ -107,6 +107,14 @@ pub const units = [_]UnitProfile{
     @import("units/zerg/omega_worm.zon"),
     @import("units/protoss/pylon.zon"),
     @import("units/terran/tauren_marine.zon"),
+    @import("units/terran/firebat.zon"),
+    @import("units/protoss/alarak.zon"),
+    @import("units/protoss/tal_darim_pylon.zon"),
+    @import("units/protoss/slayer.zon"),
+    @import("units/protoss/reaver.zon"),
+    @import("units/protoss/scarab.zon"),
+    @import("units/protoss/solarite_scarab.zon"),
+    @import("units/protoss/phasing_scarab.zon"),
 };
 
 pub const faction_cards = [_]FactionCard{
@@ -120,6 +128,7 @@ pub const faction_cards = [_]FactionCard{
     @import("cards/faction/protoss/daelaam.zon"),
     @import("cards/faction/protoss/nerazim.zon"),
     @import("cards/faction/protoss/templar_caste.zon"),
+    @import("cards/faction/protoss/tal_darim.zon"),
 };
 
 pub const tactical_cards = [_]TacticalCard{
@@ -159,6 +168,8 @@ pub const tactical_cards = [_]TacticalCard{
     @import("cards/tactical/protoss/robotics_facility.zon"),
     @import("cards/tactical/protoss/void_seeker.zon"),
     @import("cards/tactical/protoss/templar_archives.zon"),
+    @import("cards/tactical/terran/barracks_reactor.zon"),
+    @import("cards/tactical/protoss/robotics_support_bay.zon"),
 };
 
 pub const creep_cards = [_]CreepCard{
@@ -181,6 +192,8 @@ pub const deployment_cards = [_]DeploymentCard{
     @import("cards/deployment/dirt_side.zon"),
     @import("cards/deployment/frontier.zon"),
     @import("cards/deployment/power_lines.zon"),
+    @import("cards/deployment/blood_bath.zon"),
+    @import("cards/deployment/the_long_march_for_aiur.zon"),
 };
 
 pub const mission_cards = [_]MissionCard{
@@ -198,6 +211,8 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/frontlines_skirmish.zon"),
     @import("cards/mission/gather_the_resources_skirmish.zon"),
     @import("cards/mission/hold_position_skirmish.zon"),
+    @import("cards/mission/media_blitz.zon"),
+    @import("cards/mission/media_blitz_skirmish.zon"),
 };
 
 /// Battlefield maps (`maps/*.zon`), indexed by `MapId`. Each file is named by its tag, so the

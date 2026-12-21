@@ -48,4 +48,12 @@ pub const UnitProfileId = enum {
     omega_worm,
     pylon,
     tauren_marine,
+    firebat,
+    alarak,
+    tal_darim_pylon,
+    slayer,
+    reaver,
+    scarab,
+    solarite_scarab,
+    phasing_scarab,
 };

@@ -1,0 +1,125 @@
+.{
+    .id = .reaver,
+    .name = "Reaver",
+    .faction = .protoss,
+    .wave = 4,
+    .slot = .elite,
+    .speed_inches = 6,
+    .armour = 5,
+    .evade = null,
+    .hit_points = 8,
+    .shield = 6,
+    .size = 4,
+    .base_diameter_mm = 150,
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 2 },
+    },
+    .combat_tags = .{ .armoured, .mechanical, .ground },
+    .weapons = .{
+        .{
+            .id = .crawl_over,
+            .name = "Crawl Over",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 2 },
+            .hit = 2,
+            .damage = 1,
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .reaver_large,
+            .name = "Large",
+            .phase = .any,
+            .kind = .passive,
+            .text = "When this Unit's Leading Model moves, it cannot pass through physical gaps smaller than 3\" wide, regardless of its size. If the Leading Model's path of travel passes through, or any model in this Unit ends its movement on a Size 0 or Size 1 Impassible Terrain piece (excluding Tokens) during any movement action, that terrain piece is immediately removed from the game.",
+        },
+        .{
+            .id = .limited_artificial_intelligence,
+            .name = "Limited Artificial Intelligence",
+            .phase = .any,
+            .kind = .passive,
+            .text = "If this Unit is a parent to any SUMMONED Unit, it cannot SUMMON another one.",
+        },
+        .{
+            .id = .microfactory,
+            .name = "Microfactory",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 2 },
+            .text = "This Unit's Scarab Special Ability can be used this Round even if it was already used.",
+        },
+        .{
+            .id = .scarab,
+            .name = "Scarab",
+            .phase = .movement,
+            .kind = .active,
+            .cost = .{ .amount = 0 },
+            .frequency = .once_per_game,
+            .text = "Once per Game. Resolve the SUMMON (Scarab) effect. Then, the Scarab may immediately perform a Move action.",
+        },
+        .{
+            .id = .siege_triangulation,
+            .name = "Siege Triangulation",
+            .phase = .assault,
+            .kind = .active,
+            .cost = .{ .amount = 1 },
+            .text = "Move a Scarab, Solarite Scarab or Phasing Scarab created by this Unit up to 5\".",
+        },
+        .{
+            .id = .indomitable,
+            .name = "Indomitable",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+        },
+    },
+    .upgrades = .{
+        .{
+            .id = .solarite_scarab,
+            .name = "Solarite Scarab",
+            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .ability = .{
+                .id = .solarite_scarab,
+                .name = "Solarite Scarab",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 0 },
+                .frequency = .once_per_game,
+                .text = "Once per Game. Resolve the SUMMON (Solarite Scarab) effect. Then, the Solarite Scarab may immediately perform a Move action.",
+            },
+        },
+        .{
+            .id = .phasing_scarab,
+            .name = "Phasing Scarab",
+            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .ability = .{
+                .id = .phasing_scarab,
+                .name = "Phasing Scarab",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 0 },
+                .frequency = .once_per_game,
+                .text = "Once per Game. Resolve the SUMMON (Phasing Scarab) effect. Then, the Phasing Scarab may immediately perform a Move action.",
+            },
+        },
+        .{
+            .id = .shuttle,
+            .name = "Shuttle",
+            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .ability = .{
+                .id = .shuttle,
+                .name = "Shuttle",
+                .phase = .movement,
+                .kind = .active,
+                .cost = .{ .amount = 0 },
+                .frequency = .once_per_game,
+                .text = "Once per Game. This ability can be used while this Unit is in Reserves. Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy this Unit base-to-base contact with this Faction Indicator. This Unit's Activation ends.",
+            },
+        },
+    },
+}

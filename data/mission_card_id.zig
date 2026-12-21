@@ -16,4 +16,6 @@ pub const MissionCardId = enum {
     frontlines_skirmish,
     gather_the_resources_skirmish,
     hold_position_skirmish,
+    media_blitz,
+    media_blitz_skirmish,
 };

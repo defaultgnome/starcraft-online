@@ -153,6 +153,8 @@ pub const zealous_charge: Ability = .{
 };
 
 // A grant is refused where the Unit carries no weapon it could change.
+pub const master_of_robotics: Ability = Ability.todo(.active);
+
 fn anyWeaponCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     return weaponCheck(reader, use, null);
 }
