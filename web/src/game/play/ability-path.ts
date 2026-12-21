@@ -13,8 +13,6 @@ import { createPathStage, reachFor } from "./path-stage";
 import type { Staged } from "./staged";
 import { turned } from "./turn";
 
-export type { Preview };
-
 export function createAbilityPath(
   options: AbilityPickOptions,
   onPath: (path: DraftPath | null) => void,

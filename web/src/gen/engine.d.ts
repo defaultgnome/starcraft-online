@@ -1578,7 +1578,7 @@ export interface EngineExports {
    * `move.ability` a SUMMON, MORPH or card-set Unit, or an answer's ability (Deep Tunnel,
    * Psionic Transfer, Surprise!), `move.unit` is the acting Unit (for an answer, the Unit that
    * owns it) and `move.leader` is a Model of the Unit that arrives or is set: `spots` are its
-   * Followers and `summoned` the Base of a new Unit.
+   * Followers.
    * `spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
    * empty and covers every Spot with no place; `reach` is the most the move may go.
    * With `deploy` ({ via, from }) the Unit is in Reserves and `move` is its Leading Model's
