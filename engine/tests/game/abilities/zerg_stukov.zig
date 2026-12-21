@@ -507,3 +507,256 @@ test "Stukov's Creep: the Virus Card's Creep Tumors stay in play and an Enemy Mo
     try expect(moved == .accepted);
     try expectEqual(0, s.view().tokens.len);
 }
+
+// Review fixes.
+
+/// Player 0's Infested Unit of `profile`, with a Marauder of player 1's 2.5 inches from it.
+fn blasted(
+    profile: data.UnitProfileId,
+    models: []const engine.geometry.Point,
+    dead: []const engine.ModelIndex,
+) !struct { windows: usize, damage: i32 } {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(0, &.{payer});
+    const unit = try s.put(0, profile, .{ .at = models });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(2250, 1500)} });
+    try s.activation(.movement, 1);
+    try s.destroy(unit, dead, false);
+    var windows: usize = 0;
+    try s.forceDice(&support.ones);
+    while (support.windowOpen(&s)) {
+        const ability: data.AbilityId = if (profile == .infested_trooper)
+            .trooper_detonation
+        else
+            .detonation;
+        const reacted = try s.command(0, .{ .react = .{
+            .unit = unit,
+            .ability = ability,
+            .payment = &.{0},
+        } });
+        if (reacted == .rejected) {
+            _ = try s.command(0, .decline_reaction);
+        }
+        windows += 1;
+        if (windows > 4) break;
+    }
+    return .{ .windows = windows, .damage = support.damageOf(&s, enemy) };
+}
+
+test "Detonation: fires when the last Model of the Unit dies" {
+    const found = try blasted(.infested_trooper, &.{at(2000, 1500)}, &.{0});
+    try expectEqual(1, found.windows);
+    try expectEqual(2, found.damage);
+}
+
+test "Detonation: a whole squad dying together blasts once, HITS for each Model" {
+    const found = try blasted(.infested_marine, &.{ at(2000, 1500), at(2000, 1700) }, &.{ 0, 1 });
+    try expectEqual(1, found.windows);
+    try expectEqual(2, found.damage);
+}
+
+fn trooperDown(s: *GameScenario) !engine.UnitId {
+    const dying = try s.put(1, .infested_trooper, .{ .at = &.{at(2000, 1500)} });
+    try infested(s, dying);
+    try s.activation(.movement, 0);
+    try s.destroy(dying, &.{0}, false);
+    return dying;
+}
+
+test "Infestation: a Destroyed infested Unit of 0 Supply still passes it on" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    const turret = try s.put(0, .infested_missile_turret, .{ .at = &.{at(500, 500)} });
+    const next = try s.put(1, .marauder, .{ .at = &.{at(2700, 1500)} });
+    _ = try trooperDown(&s);
+    try expect(support.windowOpen(&s));
+    try expectEqual(null, try s.react(0, .{
+        .unit = turret,
+        .ability = .infestation_jump,
+        .targets = &.{.{ .unit = next }},
+    }));
+    try expect(hasInfestation(&s, next));
+}
+
+test "Universal Carrier: a Destroyed infested Unit of 0 Supply still heals" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(0, &.{ payer, .{ .card = .{ .virus = .healing_pathogen } } });
+    const friend = try s.put(0, .marauder, .{ .at = &.{at(2500, 1500)} });
+    try support.damaged(&s, friend, 3);
+    _ = try trooperDown(&s);
+    try expectEqual(1, support.damageOf(&s, friend));
+}
+
+test "Bio-Kill Switch: Damage that does not land leaves INFESTATION; a kill still counts" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(0, &.{ payer, .{ .card = .{ .virus = .healing_pathogen } } });
+    try s.deal(1, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
+    const friend = try s.put(0, .marauder, .{ .at = &.{at(4500, 1200)} });
+    try support.damaged(&s, friend, 3);
+    const stukov = try s.put(0, .stukov, .{
+        .at = &.{at(1000, 1000)},
+        .upgrades = &.{.bio_kill_switch},
+    });
+    const shielded = try s.put(1, .marauder, .{ .at = &.{at(2500, 2500)} });
+    _ = try s.put(1, .medic, .{
+        .at = &.{ at(2500, 2800), at(2700, 2500) },
+        .upgrades = &.{.stabilizer_medpacks},
+    });
+    const hurt = try s.put(1, .marauder, .{ .at = &.{at(4500, 3000)} });
+    const lone = try s.put(1, .marine, .{ .at = &.{at(4500, 500)} });
+    for ([_]engine.UnitId{ shielded, hurt, lone }) |unit| try infested(&s, unit);
+    try support.beginHeroTurn(&s, stukov, .assault);
+    try support.accept(&s, .{ .unit = stukov, .ability = .bio_kill_switch });
+    // Life Support takes all of the Damage off the first.
+    while (s.view().decisionTop()) |top| {
+        if (top == .casualties) {
+            _ = try s.command(1, .timeout);
+        } else if (top == .reaction_window and top.reaction_window.player == 1) {
+            const medic = s.view().units[s.view().units.len - 3].id;
+            const answered = try s.command(1, .{ .react = .{
+                .unit = medic,
+                .ability = .life_support,
+                .payment = &.{0},
+            } });
+            if (answered != .accepted) _ = try s.command(1, .decline_reaction);
+        } else break;
+    }
+    try expectEqual(0, support.damageOf(&s, shielded));
+    try expect(hasInfestation(&s, shielded));
+    try expect(!hasInfestation(&s, hurt));
+    // The lone Marine died infested: Universal Carrier saw it.
+    try expectEqual(1, support.damageOf(&s, friend));
+}
+
+test "Restoration: removes INFESTATION from the Unit it answers" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    const medic = try s.put(1, .medic, .{ .at = &.{at(2000, 1000)} });
+    const marine = try s.put(1, .marine, .{ .at = &.{at(2300, 1000)} });
+    const stukov = try s.put(0, .stukov, .{ .at = &.{at(2000, 1800)} });
+    try s.deal(0, &.{ stukovs, infested_barracks });
+    try s.deal(1, &.{.{ .card = .{ .faction = .terran_armed_forces } }});
+    try support.beginHeroTurn(&s, stukov, .movement);
+    try support.accept(&s, .{
+        .unit = stukov,
+        .ability = .spread_infestation,
+        .targets = &.{.{ .unit = marine }},
+        .payment = &.{1},
+    });
+    try expect(hasInfestation(&s, marine));
+    try expect(support.windowOpen(&s));
+    const answered = try s.command(1, .{ .react = .{
+        .unit = medic,
+        .ability = .restoration,
+        .payment = &.{0},
+    } });
+    try expect(answered == .accepted);
+    try expect(!hasInfestation(&s, marine));
+}
+
+/// Player 0 holds Command Center; `holder` holds Growing Infestation.
+fn parasitic(s: *GameScenario, holder: engine.PlayerId) !struct {
+    sick: engine.UnitId,
+    clean: engine.UnitId,
+    enemy: engine.UnitId,
+} {
+    const virus: engine.CardState = .{ .card = .{ .virus = .hungering_infestation } };
+    if (holder == 0) {
+        try s.deal(0, &.{ payer, stukovs, command_center, virus });
+    } else {
+        try s.deal(0, &.{ payer, stukovs, command_center });
+        try s.deal(1, &.{ payer, virus });
+    }
+    const sick = try s.put(0, .infested_marine, .{ .at = &.{at(1000, 1000)} });
+    const clean = try s.put(0, .infested_marine, .{ .at = &.{at(1000, 1400)} });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(1800, 1000)} });
+    return .{ .sick = sick, .clean = clean, .enemy = enemy };
+}
+
+test "Growing Infestation: a card Reaction cannot be used for an infested Unit" {
+    for ([_]bool{ true, false }) |sick| {
+        var a = try zerg_support.Attacked.init(.assault, .roach, &.{}, .marine);
+        defer a.s.deinit();
+        try a.hold(5);
+        try a.s.deal(1, &.{.{ .card = .{ .virus = .hungering_infestation } }});
+        if (sick) try infested(&a.s, zerg_support.Attacked.victim);
+        try a.forceHits(2);
+        _ = try a.attack(0);
+        const answered = try a.react(zerg_support.Attacked.victim, .carapace, &.{});
+        try expectEqual(!sick, answered == .accepted);
+    }
+}
+
+test "Growing Infestation: the holder's own Reaction may target an infested enemy" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    const f = try parasitic(&s, 0);
+    try infested(&s, f.enemy);
+    try s.activation(.movement, 0);
+    try s.offer(.{ .action_resolved = .{ .unit = f.clean, .action = .move } });
+    try expectEqual(null, try s.react(0, .{
+        .unit = f.clean,
+        .ability = .parasitic_bio_toxins,
+        .targets = &.{.{ .unit = f.enemy }},
+    }));
+}
+
+test "Growing Infestation: a Reaction cannot target the player's own infested Unit" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(1, &.{ payer, hive });
+    try s.deal(0, &.{ payer, .{ .card = .{ .virus = .hungering_infestation } } });
+    const sick = try s.put(1, .infested_marine, .{ .at = &.{at(2000, 1500)} });
+    const clean = try s.put(1, .infested_marine, .{ .at = &.{at(2000, 1900)} });
+    const ending = try s.put(0, .marauder, .{ .at = &.{at(2600, 1500)} });
+    try infested(&s, sick);
+    try s.activation(.movement, 0);
+    try s.offer(.{ .activation_ending = .{ .unit = ending } });
+    try expectEqual(.target_illegal, (try s.react(1, .{
+        .unit = clean,
+        .ability = .brutal_instinct,
+        .targets = &.{.{ .unit = sick }},
+    })).?);
+    try expectEqual(null, try s.react(1, .{
+        .unit = clean,
+        .ability = .brutal_instinct,
+        .targets = &.{.{ .unit = clean }},
+    }));
+}
+
+test "Brutal Instinct: no window when no Friendly Ground Unit can gain BURROWED" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(0, &.{ stukovs, hive });
+    // Ashes of the UED: the Tank is Infested, Ground and cannot burrow.
+    _ = try s.put(0, .siege_tank, .{ .at = &.{at(2000, 1500)} });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(2600, 1500)} });
+    try s.activation(.movement, 1);
+    try s.apply(.{ .unit_activated = .{ .unit = enemy } });
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = enemy, .stage = .after_action } });
+    try expect(try s.command(1, .end_activation) == .accepted);
+    try expect(!support.windowOpen(&s));
+}
+
+test "Brutal Instinct: a burrowed Friendly Unit may come up" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(0, &.{ payer, hive });
+    const friend = try s.put(0, .infested_marine, .{ .at = &.{at(2000, 1500)} });
+    try s.apply(.{ .status_changed = .{ .unit = friend, .status = .burrowed, .on = true } });
+    const enemy = try s.put(1, .marauder, .{ .at = &.{at(2600, 1500)} });
+    try s.activation(.movement, 1);
+    try s.apply(.{ .unit_activated = .{ .unit = enemy } });
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = enemy, .stage = .after_action } });
+    try expect(try s.command(1, .end_activation) == .accepted);
+    try expect(support.windowOpen(&s));
+    try expectEqual(null, try s.react(0, .{
+        .unit = friend,
+        .ability = .brutal_instinct,
+        .targets = &.{.{ .unit = friend }},
+    }));
+    try expect(!s.unitOf(friend).statuses.burrowed);
+}

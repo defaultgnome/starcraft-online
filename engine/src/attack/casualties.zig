@@ -210,7 +210,8 @@ pub fn destroy(
     if (instant) return;
     for (fallen) |dead| try reactions.offer(exec, .{ .model_destroyed = dead });
     if (destroyed) try reactions.offer(exec, .{ .unit_destroyed = .{ .unit = id } });
-    if (reduced.amount == 0) return;
+    // A Destroyed infested Unit of 0 Supply still tells Jump and Carrier.
+    if (reduced.amount == 0 and !(destroyed and was_infested)) return;
     try notify.fire(exec, .{ .supply_reduced = .{
         .unit = reduced.unit,
         .owner = reduced.owner,

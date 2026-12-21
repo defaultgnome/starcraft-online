@@ -362,6 +362,16 @@ pub const Ctx = struct {
         return attack_hooks.damage(ctx, unit, amount);
     }
 
+    /// Damage outside an attack, after which the Unit loses `strips` if any of it landed.
+    pub fn damageStripping(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        amount: u16,
+        strips: effect.StatusKind,
+    ) Exec.Error!void {
+        return attack_hooks.damageStripping(ctx, unit, amount, strips);
+    }
+
     /// NON-LETHAL DAMAGE the target may roll Evade against when `source` is an enemy.
     pub fn nonLethalDamageFrom(
         ctx: *Ctx,

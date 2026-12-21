@@ -104,6 +104,13 @@ fn restorationResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
         .debuff, .weapon_debuff => try removeDebuff(ctx, debuffed, held),
         else => {},
     };
+    // INFESTATION is "treated as a DEBUFF", so the one that was just received goes too.
+    switch (use.trigger.?.debuff_received.source) {
+        .spread_infestation, .infestation_jump, .parasitic_bio_toxins => {
+            try ctx.removeStatus(debuffed, .infestation);
+        },
+        else => {},
+    }
 }
 
 /// Only the DEBUFF goes. Optical Flare also denies LONG RANGE, so its Effect stays without one.

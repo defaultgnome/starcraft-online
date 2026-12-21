@@ -190,8 +190,7 @@ fn killSwitchResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     for (ctx.reader.view.units) |unit| {
         if (unit.owner == use.player or !unit.onBattlefield()) continue;
         if (!unit.statuses.infestation) continue;
-        try ctx.damage(unit.id, kill_switch_damage);
-        if (ctx.reader.onBattlefield(unit.id)) try ctx.removeStatus(unit.id, .infestation);
+        try ctx.damageStripping(unit.id, kill_switch_damage, .infestation);
     }
 }
 
@@ -296,7 +295,9 @@ fn brutalReaches(
     friend: ids.UnitId,
 ) bool {
     if (reader.owner(friend) != player or !reader.hasTag(friend, .ground)) return false;
-    return reader.unitWithin(ending, friend, brutal_distance);
+    // It must be able to go either way: up from BURROWED, or down.
+    const toggles = reader.hasStatus(friend, .burrowed) or !reserves.cannotBurrow(reader, friend);
+    return toggles and reader.unitWithin(ending, friend, brutal_distance);
 }
 
 /// "Gains or loses BURROWED": the Friendly Ground Unit goes the other way from where it is.
@@ -305,9 +306,7 @@ fn brutalCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (aim.oneUnitRefusal(reader, use, rule)) |why| return why;
     const friend = aim.namedUnit(use);
     const ending = use.trigger.?.activation_ending.unit;
-    if (!brutalReaches(reader, use.player, ending, friend)) return .target_illegal;
-    const gains = !reader.hasStatus(friend, .burrowed);
-    return if (gains and reserves.cannotBurrow(reader, friend)) .target_illegal else null;
+    return if (brutalReaches(reader, use.player, ending, friend)) null else .target_illegal;
 }
 
 fn brutalResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
