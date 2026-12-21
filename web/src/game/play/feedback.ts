@@ -48,7 +48,10 @@ export interface FeedbackOptions {
   now_ms: () => number;
   /** Whose activation is "Your activation"; `null` for a spectator. */
   seat: () => number | null;
-  /** Something covers the board: what happens meanwhile is told once it has gone. */
+  /**
+   * The score review is open: news from the next `round_started` on waits until it closes;
+   * what comes before is told now.
+   */
   held?: () => boolean;
 }
 
@@ -80,7 +83,7 @@ export function createFeedback(options: FeedbackOptions) {
     waiting = [];
     return untrack(() => arrivalOf(options, view, events, previous?.view));
   });
-  const forgetUntold = tellWhenUncovered(options, arrival, (one) => {
+  const uncovered = tellWhenUncovered(options, arrival, (one) => {
     const { events, telling, settings } = one;
     marks.add(one);
     dice.add(events, settings);
@@ -90,6 +93,7 @@ export function createFeedback(options: FeedbackOptions) {
     const { effects, game_speed_percent } = settings.video;
     banners.show(bannersOf(events, { view, content, names, seat, effects, game_speed_percent }));
   });
+  const settled = () => uncovered.told() && !banners.announcing();
   return {
     received(events: Event[]) {
       waiting = [...waiting, ...events];
@@ -97,7 +101,7 @@ export function createFeedback(options: FeedbackOptions) {
     /** Forgets what was told: a replay that steps back or jumps. */
     clear() {
       waiting = [];
-      forgetUntold();
+      uncovered.forget();
       dice.clear();
       feed.clear();
       banners.clear();
@@ -110,6 +114,10 @@ export function createFeedback(options: FeedbackOptions) {
     banners: banners.shown,
     announcing: banners.announcing,
     announcing_big: banners.announcing_big,
+    /** Everything arrived is told and no banner is up or waits: the score table's gate. */
+    settled,
+    /** Also nothing kept for after the review: the decision UI's gate. */
+    ready: () => settled() && !uncovered.keeping(),
     /** Shows banners made elsewhere: the fixture page's sample. */
     announce: banners.show,
     feed: feed.lines,
@@ -119,27 +127,64 @@ export function createFeedback(options: FeedbackOptions) {
   };
 }
 
-/** Tells each arrival, or keeps it while `held`. Returns a function that forgets the kept. */
+/**
+ * Tells each arrival, or keeps the news from the next Round on while `held`. Returns whether all
+ * that arrived is told, whether anything is kept, and a function that forgets the kept.
+ */
 function tellWhenUncovered(
   options: FeedbackOptions,
   arrival: () => Arrival,
   tell: (one: Arrival) => void,
-): () => void {
+) {
   // Bounded by the score review: the room takes no further command while it is open.
   let kept: Arrival[] = [];
   let seen: Arrival | undefined;
+  const [told, setTold] = createSignal<Arrival | undefined>(undefined);
+  const [keeping, setKeeping] = createSignal(false);
   createEffect(
     () => [arrival(), options.held?.() === true] as const,
     ([next, held]) => {
-      if (next !== seen && next.events.length > 0) kept.push(next);
-      seen = next;
-      if (held) return;
-      for (const one of kept) tell(one);
-      kept = [];
+      // Decided first, and the gates set before any `tell`: a throw there must not leave them shut.
+      const now: Arrival[] = [];
+      if (!held) {
+        now.push(...kept);
+        kept = [];
+      }
+      if (next !== seen) {
+        seen = next;
+        // While the review is open, the next Round's news waits for it to close.
+        const at = !held
+          ? -1
+          : kept.length > 0
+            ? 0
+            : next.events.findIndex((event) => "round_started" in event);
+        now.push(at < 0 ? next : { ...next, events: next.events.slice(0, at) });
+        if (at >= 0) kept.push({ ...next, events: next.events.slice(at) });
+      }
+      setKeeping(kept.length > 0);
+      setTold(next);
+      // What the screen shows is only cosmetic: a throw must not stop the game going on.
+      for (const one of now) {
+        if (one.events.length === 0) continue;
+        try {
+          tell(one);
+        } catch (cause) {
+          console.error("Feedback could not tell what happened:", cause);
+        }
+      }
     },
   );
-  return () => {
-    kept = [];
+  return {
+    forget() {
+      kept = [];
+      setKeeping(false);
+    },
+    /**
+     * What arrived has been told; false in the flush a view lands in. A view with no events (a
+     * reconnect) has nothing to tell, so it never shuts the gates.
+     */
+    told: () => told() === arrival() || arrival().events.length === 0,
+    keeping,
   };
 }
 

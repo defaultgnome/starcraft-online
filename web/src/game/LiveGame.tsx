@@ -115,7 +115,9 @@ function LiveScreen(props: LiveScreenProps) {
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.fire({ kind: "pass" }),
+    onSpaceTap: () => {
+      if (feedback.ready()) play.fire({ kind: "pass" });
+    },
     glide: () => feedback.glide(),
     marks: () => feedback.marks(),
     shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
@@ -129,7 +131,7 @@ function LiveScreen(props: LiveScreenProps) {
     seat: () => props.info.seat,
     engine: () => props.engine(),
     content: () => props.content,
-    open: () => props.live && open(),
+    open: () => props.live && open() && feedback.ready(),
     send: (command) => props.send(command),
     board,
   });
@@ -153,7 +155,7 @@ function LiveScreen(props: LiveScreenProps) {
       onHover={board.setHovered}
       onUnit={play.select}
       controls={
-        <Show when={open()}>
+        <Show when={open() && feedback.ready()}>
           <PlayControls
             play={play}
             view={props.held.view}
@@ -163,13 +165,15 @@ function LiveScreen(props: LiveScreenProps) {
         </Show>
       }
       actions={<Actions {...props} names={names()} />}
-      notice={<Notices {...props} names={names()} now_ms={now_ms()} />}
+      notice={<Notices {...props} names={names()} now_ms={now_ms()} told={feedback.settled()} />}
     />
   );
 }
 
 /** The line under the match bar, and the score review. */
-function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: number }) {
+function Notices(
+  props: LiveScreenProps & { names: [string, string]; now_ms: number; told: boolean },
+) {
   return (
     <>
       <EndNotice {...props} mission={missionOf(props)} />
@@ -180,6 +184,7 @@ function Notices(props: LiveScreenProps & { names: [string, string]; now_ms: num
         room={props.held.room}
         seat={props.info.seat}
         left_ms={reviewLeftMs(props.held, props.now_ms)}
+        told={props.told}
         onOk={props.onReviewOk}
       />
     </>

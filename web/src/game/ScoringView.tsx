@@ -130,6 +130,8 @@ export function ScoreReview(
     room: RoomStatus;
     seat: number | null;
     left_ms: number | null;
+    /** The banners before it have ended. */
+    told: boolean;
     onOk(): void;
   },
 ) {
@@ -138,7 +140,7 @@ export function ScoreReview(
   // The view is already in the next Round, whose rows would be empty.
   const scored = () => ({ ...props.view, round: props.view.round - 1 });
   return (
-    <Show when={props.seat !== null && props.room.review !== null}>
+    <Show when={props.seat !== null && props.room.review !== null && props.told}>
       <Dialog open={!seen()} title={`Round ${scored().round} scored`} onClose={props.onOk}>
         <div class="flex flex-col gap-4">
           <ScoringTable view={scored()} names={props.names} mission={props.mission} />

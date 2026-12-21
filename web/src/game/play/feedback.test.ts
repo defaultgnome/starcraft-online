@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settings_default } from "../../data/settings-schema";
 import type { Settings } from "../../gen/api";
@@ -44,6 +44,34 @@ function setup(settings: Settings = settings_default, seat: number | null = 0) {
   return { ...made, first, update };
 }
 
+/** As `setup`, with the score review open until `setHeld(false)`. */
+function setupHeld(held_at_first = true, throwing = false) {
+  const made = createRoot((dispose) => {
+    const [view, setView] = createSignal(viewOf());
+    const [held, setHeld] = createSignal(held_at_first);
+    const feedback = createFeedback({
+      view,
+      content: () => ({ units: [] }) as unknown as ContentData,
+      names: () => ["Mira", "Vex"],
+      settings: () => settings_default,
+      now_ms: () => 1000,
+      seat: () => {
+        if (throwing) throw new Error("boom");
+        return 0;
+      },
+      held,
+    });
+    return { feedback: { ...feedback, view }, setView, setHeld, dispose };
+  });
+  flush();
+  const update = (told: Event[]) => {
+    made.setView(viewOf());
+    made.feedback.received(told);
+    flush();
+  };
+  return { ...made, update };
+}
+
 describe("createFeedback", () => {
   it("queues the rolls, says the last line and glides from the view before", () => {
     const { feedback, first, update, dispose } = setup();
@@ -54,34 +82,113 @@ describe("createFeedback", () => {
     dispose();
   });
 
-  it("holds rolls, lines and banners while something covers the board", () => {
-    const made = createRoot((dispose) => {
-      const [view, setView] = createSignal(viewOf());
-      const [held, setHeld] = createSignal(true);
-      const feedback = createFeedback({
-        view,
-        content: () => ({ units: [] }) as unknown as ContentData,
-        names: () => ["Mira", "Vex"],
-        settings: () => settings_default,
-        now_ms: () => 1000,
-        seat: () => 0,
-        held,
-      });
-      return { feedback, setView, setHeld, dispose };
+  it("tells what comes before the next Round now, and the Round's news after the review", () => {
+    const { feedback, update, setHeld, dispose } = setupHeld();
+    update([...events, { round_started: { round: 2 } } as Event]);
+    expect(feedback.tray().queue).toHaveLength(1);
+    expect(feedback.feed()).not.toEqual([]);
+    expect(feedback.banners()).toEqual([]);
+    expect(feedback.settled()).toBe(true);
+    expect(feedback.ready()).toBe(false);
+    setHeld(false);
+    flush();
+    expect(feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
+    expect(feedback.ready()).toBe(false);
+    dispose();
+  });
+
+  it("is never ready in the flush a phase's view lands", () => {
+    vi.useFakeTimers();
+    const { feedback, setView, dispose } = setupHeld(false);
+    const log: { view: GameView; ready: boolean; settled: boolean }[] = [];
+    createRoot(() => {
+      createEffect(
+        () => ({ view: feedback.view(), ready: feedback.ready(), settled: feedback.settled() }),
+        (entry) => void log.push(entry),
+      );
     });
     flush();
-    made.setView(viewOf());
-    made.feedback.received([...events, { round_started: { round: 2 } } as Event]);
+    const next = viewOf();
+    setView(next);
+    feedback.received([{ phase_started: { phase: "movement" } } as Event]);
     flush();
-    expect(made.feedback.tray()).toEqual(empty_tray);
-    expect(made.feedback.feed()).toEqual([]);
-    expect(made.feedback.banners()).toEqual([]);
-    made.setHeld(false);
+    const early = log.filter((entry) => entry.view === next && (entry.ready || entry.settled));
+    expect(early).toEqual([]);
+    expect(feedback.ready()).toBe(false);
+    vi.advanceTimersByTime(1400);
     flush();
-    expect(made.feedback.tray().queue).toHaveLength(1);
-    expect(made.feedback.feed()).not.toEqual([]);
-    expect(made.feedback.banners().map((banner) => banner.title)).toEqual(["Round 2"]);
-    made.dispose();
+    expect(feedback.ready()).toBe(true);
+    dispose();
+  });
+
+  it("opens the score table only after the banners before it, then goes on with the Round", () => {
+    vi.useFakeTimers();
+    const { feedback, update, setHeld, dispose } = setupHeld();
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    update([
+      { phase_started: { phase: "combat" } },
+      { phase_started: { phase: "scoring" } },
+      { round_started: { round: 3 } },
+      { phase_started: { phase: "movement" } },
+    ] as Event[]);
+    expect(titles()).toEqual(["Combat Phase"]);
+    expect(feedback.settled()).toBe(false);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Scoring Phase"]);
+    expect(feedback.settled()).toBe(false);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual([]);
+    expect(feedback.settled()).toBe(true);
+    expect(feedback.ready()).toBe(false);
+    setHeld(false);
+    flush();
+    expect(titles()).toEqual(["Round 3"]);
+    expect(feedback.ready()).toBe(false);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(titles()).toEqual(["Movement Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
+    expect(feedback.ready()).toBe(true);
+    dispose();
+  });
+
+  it("tells an arrival without a new Round while held", () => {
+    const { feedback, update, dispose } = setupHeld();
+    update(events);
+    expect(feedback.tray().queue).toHaveLength(1);
+    expect(feedback.ready()).toBe(true);
+    dispose();
+  });
+
+  it("opens the gates even if telling throws", () => {
+    const fail = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { feedback, update, dispose } = setupHeld(false, true);
+    update(events);
+    expect(fail).toHaveBeenCalled();
+    expect(feedback.ready()).toBe(true);
+    fail.mockRestore();
+    dispose();
+  });
+
+  it("keeps the gates open for a view that comes with no events", () => {
+    const { feedback, update, dispose } = setupHeld(false);
+    update([]);
+    expect(feedback.settled()).toBe(true);
+    expect(feedback.ready()).toBe(true);
+    dispose();
+  });
+
+  it("forgets what was kept when cleared", () => {
+    const { feedback, update, dispose } = setupHeld();
+    update([{ round_started: { round: 2 } } as Event]);
+    expect(feedback.ready()).toBe(false);
+    feedback.clear();
+    flush();
+    expect(feedback.ready()).toBe(true);
+    dispose();
   });
 
   it("forgets the rolls, lines and banners when cleared", () => {
