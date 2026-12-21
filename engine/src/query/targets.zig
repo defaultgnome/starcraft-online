@@ -41,6 +41,8 @@ pub const UnitWeapon = struct {
     upgrade: ?data.UpgradeId,
     /// How many Models carry it: 0 for a weapon an Upgrade replaced.
     models: u8,
+    /// How many of those Models may attack with a Flamer Template (R-207).
+    flamer_models: u8 = 0,
 };
 
 /// The Unit's weapons by slot index, which is what `Command.Attack.weapon` names.
@@ -52,13 +54,18 @@ pub fn unitWeapons(
     const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
     const carried = loadout.ofUnit(view.rules_version, unit);
     const found = try arena.alloc(UnitWeapon, carried.count);
+    var scratch: Scratch = .{ .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     for (carried.slots(), found) |*slot, *listed| {
+        const stats = try characteristics.weaponCarrying(&reader, unit_id, slot, null, &.{});
         listed.* = .{
             .weapon = slot.weapon.id,
             .upgrade = slot.upgrade,
             .models = @popCount(slot.carriers),
+            .flamer_models = stats.flamer_models,
         };
     }
+    try scratch.check();
     return found;
 }
 

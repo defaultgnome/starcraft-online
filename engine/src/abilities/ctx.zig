@@ -15,6 +15,7 @@ const attack_hooks = @import("attack_hooks.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
 const geometry = @import("../geometry.zig");
+const fire_wall = @import("fire_wall.zig");
 const impact_file = @import("impact.zig");
 const expiry = @import("expiry.zig");
 const input_file = @import("input.zig");
@@ -359,6 +360,24 @@ pub const Ctx = struct {
     /// IMPACT on the Enemy Units the Unit is Engaged with, no Charge needed.
     pub fn impactEngaged(ctx: *Ctx, unit: ids.UnitId) Error!void {
         return impact_file.resolveOnEngaged(ctx, unit);
+    }
+
+    /// The IMPACT `fixed` gives, rolled for a Charge just made (Terran Charge).
+    pub fn impactAfterCharge(
+        ctx: *Ctx,
+        charged: Event.ChargeDeclared,
+        fixed: impact_file.Printed,
+    ) Error!void {
+        try impact_file.start(ctx.exec, .{
+            .unit = charged.unit,
+            .targets = charged.targets,
+            .printed = fixed,
+        }, &.{});
+    }
+
+    /// A Fire Wall token and the Unit that came near it: the token goes, the Unit takes HITS.
+    pub fn burnFireWall(ctx: *Ctx, unit: ids.UnitId, token: Token) Error!void {
+        try fire_wall.burn(ctx.exec, ctx.resolving_floor, unit, token);
     }
 
     pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {

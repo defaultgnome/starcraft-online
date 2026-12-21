@@ -38,6 +38,9 @@ pub const VirusCard = virus_card.VirusCard;
 pub const VirusCardId = virus_card.VirusCardId;
 pub const WeaponId = @import("weapon_id.zig").WeaponId;
 pub const blast_template_inches = @import("weapon.zig").blast_template_inches;
+pub const flamer_template_length_inches = @import("weapon.zig").flamer_template_length_inches;
+pub const flamer_template_narrow_inches = @import("weapon.zig").flamer_template_narrow_inches;
+pub const flamer_template_wide_inches = @import("weapon.zig").flamer_template_wide_inches;
 
 /// What the browser loads as `data-<rules_version>.json`.
 pub const ContentData = struct {

@@ -173,6 +173,9 @@ pub const Command = union(enum) {
         /// Blast Template weapons: where the template was slid to, still covering as much of
         /// that Model's base as it can (R-178); null leaves it centred.
         template_at: ?geometry.Point = null,
+        /// Flamer Template weapons: the Models of `unit` that attack with the template, each
+        /// aimed at the nearest Model of the Unit it strikes (R-207).
+        flamers: []const ids.ModelIndex = &.{},
     };
 
     pub const Charge = struct {
