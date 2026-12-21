@@ -116,7 +116,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
 
 describe("defaultStaged (C5)", () => {
   it("stages a Choice's default and the decline of a reaction", () => {
-    expect(defaultStaged(choice("first_player_marker", 1))).toEqual({ kind: "choose", option: 1 });
+    expect(defaultStaged(choice("first_activation", 1))).toEqual({ kind: "choose", option: 1 });
     expect(defaultStaged(reactionWindow())).toEqual({ kind: "pass" });
   });
 

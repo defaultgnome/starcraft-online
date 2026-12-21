@@ -45,8 +45,6 @@ export function promptTitle(decision: Decision, content: ContentData, view: Game
       return "Choose your Colour";
     case "draft_control":
       return "Choose which Draft you control";
-    case "first_player_marker":
-      return "Give the First Player Marker";
     case "first_activation":
       return "Choose who activates first";
     case "effect_order":
@@ -97,7 +95,6 @@ function choiceOptions(
       return colour_options.map((colour) => worded(colour_labels[colour], colour));
     case "draft_control":
       return plain(["Mission Draft", "Deployment Draft"]);
-    case "first_player_marker":
     case "first_activation":
       return names.map((name, seat) => worded(name, colourOf(view, seat)));
     case "claim_marker":

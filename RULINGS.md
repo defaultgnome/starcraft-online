@@ -575,6 +575,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
   Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
 
+- R-202: Who takes the First Player Marker at the start of the game? → The Roll-Off winner, at
+  once (house rule; the rulebook lets the winner give it to either player). The holder then
+  chooses who activates first (R-059). (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
