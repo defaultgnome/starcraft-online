@@ -71,7 +71,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
 
   it("sends the Close Ranks with its attack, and never an end alone", () => {
     const path = { leader: 0, to: { x: 1, y: 2 }, waypoints: [], followers: [] };
-    const close_ranks = { ...path, facing: null, follower_facings: [] };
+    const close_ranks = { ...path, facing: null, follower_facings: [], towards: null };
     const melee = { kind: "close_combat_attack", ...aim, close_ranks } as const;
     expect(commandOf(melee, activation())).toEqual({
       close_combat_attack: { ...attack, close_ranks },

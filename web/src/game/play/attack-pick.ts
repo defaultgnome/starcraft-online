@@ -342,7 +342,7 @@ function nearestWithinArm(spines: Spine[], rho: number, to: Point): Point | null
 }
 
 function leaderPath({ leader, to, facing }: RanksEnd): LeaderPath {
-  const none = { waypoints: [], followers: [], follower_facings: [] };
+  const none = { waypoints: [], followers: [], follower_facings: [], towards: null };
   return { leader, to, ...none, facing: facing ?? null };
 }
 

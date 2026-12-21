@@ -499,6 +499,7 @@ describe("createAttackPick for a Close Ranks", () => {
             followers: [],
             facing: null,
             follower_facings: [],
+            towards: null,
           },
         }),
       );
