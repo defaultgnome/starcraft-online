@@ -146,6 +146,8 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       setReadout: vi.fn(),
       setPlaced: vi.fn(),
       setFollowerAim: vi.fn(),
+      setArriving: vi.fn(),
+      setDeployReach: vi.fn(),
       unitOf: (id: number) => view().units.find((unit) => unit.id === id),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       preview: () => {

@@ -324,18 +324,7 @@ function createPicks(options: ActivationOptions) {
       resetPlaced: path.reset,
       handed: path.handed,
       committed: path.committed,
-      /**
-       * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
-       * move's: only a tap on the Base leaves it.
-       */
-      slipped: (unit: number, world: Point) =>
-        path.committed() &&
-        !path.owns(unit) &&
-        modelAt(options.view().units, world, 0)?.unit !== unit,
-      /** A tap on the selected Unit backs out, unless the open path has a use for it. */
-      backsOut: (unit: number, world: Point) => !path.owns(unit) || path.onLeader(world),
-      /** A tap on a Model of the Unit whose path is open is the path's. */
-      tapOwn: (unit: number, world: Point) => path.owns(unit) && path.tapEnd(world),
+      ...ownTaps(options, path, entry),
       blast: () => attack.blast() ?? ability.blast(),
       ...coherencyOf(path, ability),
       ...abilityAsked(ability),
@@ -345,6 +334,28 @@ function createPicks(options: ActivationOptions) {
       sent: (staged: Staged, remove = false): Staged =>
         isPathStaged(staged) ? path.withFollowers(staged, remove) : ability.withFollowers(staged),
     },
+  };
+}
+
+/** What a tap on the Unit whose path or Deploy is open means. */
+function ownTaps(
+  options: ActivationOptions,
+  path: ReturnType<typeof createPathPick>,
+  entry: ReturnType<typeof createEntryPick>,
+) {
+  const owns = (unit: number) => path.owns(unit) || entry.owns(unit);
+  return {
+    /**
+     * With the Leading Model down, a tap in another Unit's slop, off its Base, is still the
+     * move's: only a tap on the Base leaves it.
+     */
+    slipped: (unit: number, world: Point) =>
+      path.committed() && !owns(unit) && modelAt(options.view().units, world, 0)?.unit !== unit,
+    /** A tap on the selected Unit backs out, unless the open path has a use for it. */
+    backsOut: (unit: number, world: Point) => !owns(unit) || path.onLeader(world),
+    /** A tap on a Model of the Unit whose path or Deploy is open is theirs. */
+    tapOwn: (unit: number, world: Point) =>
+      (path.owns(unit) && path.tapEnd(world)) || (entry.owns(unit) && entry.tapEnd(world)),
   };
 }
 

@@ -117,7 +117,6 @@ export interface DeployPick {
   reach: { lines: Segment[]; distance: number; inset: number } | null;
   /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
   zones: Zone[];
-  ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 
 export interface RulerReading {
