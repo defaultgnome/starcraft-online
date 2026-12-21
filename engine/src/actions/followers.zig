@@ -149,16 +149,33 @@ pub fn stageSet(
     leader: ids.ModelIndex,
     without: ?u16,
 ) Exec.Error!Staged {
-    const view = try exec.arena.create(GameView);
-    view.* = exec.view().*;
+    const reader = exec.reader();
+    return stageSetIn(&reader, &exec.scratch, id, leader, without) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // The server's own view always loads.
+        else => unreachable,
+    };
+}
+
+/// `stageSet` without an Exec, for a query. `scratch` is the staged view's own: it holds the
+/// Board of the copy, which `reader.scratch` must not lose.
+pub fn stageSetIn(
+    reader: *const Reader,
+    scratch: *Scratch,
+    id: ids.UnitId,
+    leader: ids.ModelIndex,
+    without: ?u16,
+) (Allocator.Error || scene.Error)!Staged {
+    const view = try reader.arena.create(GameView);
+    view.* = reader.view.*;
     var tokens: std.ArrayList(Token) = .empty;
     for (view.tokens) |token| {
-        if (token.id != without) try tokens.append(exec.arena, token);
+        if (token.id != without) try tokens.append(reader.arena, token);
     }
     view.tokens = tokens.items;
-    const reader = exec.reader();
-    const rules = setRules(&reader, id);
-    var staged = try stageOn(exec, view, view.findUnit(id).?.*, leader, null, rules);
+    const rules = setRules(reader, id);
+    const unit = view.findUnit(id).?.*;
+    var staged = try stageIn(reader.arena, scratch, view, unit, leader, null, rules);
     staged.set_directly = true;
     return staged;
 }
@@ -188,19 +205,37 @@ pub fn stageNew(
     leader: ids.ModelIndex,
     at: Point,
 ) Exec.Error!Staged {
-    assert(exec.view().findUnit(unit.id) == null);
+    const reader = exec.reader();
+    return stageNewIn(&reader, &exec.scratch, unit, leader, at) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // The server's own view always loads.
+        else => unreachable,
+    };
+}
+
+/// `stageNew` without an Exec, for a query; `scratch` as for `stageSetIn`.
+pub fn stageNewIn(
+    reader: *const Reader,
+    scratch: *Scratch,
+    unit: Unit,
+    leader: ids.ModelIndex,
+    at: Point,
+) (Allocator.Error || scene.Error)!Staged {
+    assert(reader.view.findUnit(unit.id) == null);
     assert(unit.models.len == 0);
-    const view = try exec.arena.create(GameView);
-    view.* = exec.view().*;
+    const view = try reader.arena.create(GameView);
+    view.* = reader.view.*;
     // Units ascend by id, and a new one has the highest.
     if (view.units.len > 0) assert(view.units[view.units.len - 1].id < unit.id);
     var units: std.ArrayList(Unit) = .empty;
-    try units.appendSlice(exec.arena, view.units);
-    try units.append(exec.arena, unit);
+    try units.appendSlice(reader.arena, view.units);
+    try units.append(reader.arena, unit);
     view.units = units.items;
     const entry: Entry = .{ .from = at, .edge = null };
-    const reader = exec.readerOf(view);
-    var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, unit.id));
+    var seen = reader.*;
+    seen.view = view;
+    const rules = setRules(&seen, unit.id);
+    var staged = try stageIn(reader.arena, scratch, view, unit, leader, entry, rules);
     staged.set_directly = true;
     return staged;
 }
