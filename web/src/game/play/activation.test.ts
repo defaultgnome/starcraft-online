@@ -365,11 +365,13 @@ describe("activation", () => {
   });
 
   it("holds when End activation is pressed with no Action chosen", () => {
-    const { play, setView, act, pick, dispose } = setup({ crew });
+    const { play, sent, setView, act, pick, dispose } = setup({ crew });
     pick(5);
-    act(() => setView(viewOf({ unit_turn: { player: 0, unit: 5, stage: "after_action" } })));
-    act(play.pass);
+    act(() => setView(viewOf({ unit_turn: { player: 0, unit: 5, stage: "before_action" } })));
+    act(() => play.fire({ kind: "pass" }));
     expect(play.staged()).toEqual({ kind: "hold", unit: 5 });
+    act(() => play.fire({ kind: "pass" }));
+    expect(sent).toEqual([{ hold: { unit: 5 } }]);
     dispose();
   });
 

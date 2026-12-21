@@ -429,7 +429,7 @@ function createFiring(parts: Firing) {
     const picked = staged();
     switch (target.kind) {
       case "pass":
-        return picked?.kind === "pass";
+        return passArmed(decision(), picked);
       case "option":
         return (
           picked?.kind === optionKind() && "option" in picked && picked.option === target.option
@@ -498,6 +498,12 @@ function createFiring(parts: Firing) {
       if (board.selected() !== null) activation.select(null);
     },
   };
+}
+
+/** In a Unit Turn, End activation with nothing chosen armed Hold: a second End sends it. */
+function passArmed(top: Decision | null, picked: Staged | null): boolean {
+  const holding = top !== null && "unit_turn" in top && picked?.kind === "hold";
+  return picked?.kind === "pass" || holding;
 }
 
 /** X: any Action armed in your Unit Turn, or a pick that is not the decision's default. */
