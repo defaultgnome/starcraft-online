@@ -450,12 +450,15 @@ function createFiring(parts: Firing) {
     /** Armed and sendable: a second click sends. */
     ready: (target: FireTarget) => armed(target) && confirmable(),
     fire,
+    /** X: drop the whole staged move; the Unit stays selected. */
+    cancelStaged: () => yours() && !parts.pending() && restage(decision()),
     /** Esc: unstage, else disarm the Action, else deselect the Unit. */
     back() {
       if (parts.pending()) return;
       const top = decision();
       const picked = staged();
       if (yours() && picked !== null && !isDefault(picked, parts.opening(top))) {
+        if (activation.cohering()) return restage(top); // Esc is X
         const action = activation.action();
         // The same Action again, with a fresh pick.
         if (action !== null && action !== "hold" && picked.kind !== "pass") {
