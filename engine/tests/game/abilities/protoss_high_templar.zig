@@ -98,6 +98,32 @@ test "Warp-In: the Twilight Templar resolves PLACE (6)" {
     try expectEqual(at(1600, 1000), s.unitOf(templar).models[0].position);
 }
 
+test "Fire Wall: a Unit set within 1 inch of it burns, though it overlaps nothing" {
+    var s = GameScenario.init(wide_ground);
+    defer s.deinit();
+    const templar = try s.put(0, .twilight_templar, .{ .at = &.{at(1000, 1000)} });
+    try s.apply(.{ .token_added = .{
+        .id = s.view().token_id_next,
+        .kind = .fire_wall,
+        .owner = 1,
+        .from_unit = templar,
+        .circle = .{ .centre = at(1800, 1000), .radius = 55 },
+        .ability = .incinerator_gauntlets,
+    } });
+    // 0.66 inch of gap: Within 1" but not overlapping.
+    try expectEqual(1, s.view().tokens.len);
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    const used = GameScenario.Use{
+        .unit = templar,
+        .ability = .warp_in,
+        .payment = &.{0},
+        .path = .{ .to = at(1600, 1000) },
+    };
+    try expect((try s.use(used)) == .accepted);
+    try expectEqual(0, s.view().tokens.len);
+}
+
 test "Warp In: a Ground Unit Deploys from a table edge no player enters by" {
     var s = GameScenario.init(wide_ground);
     defer s.deinit();
