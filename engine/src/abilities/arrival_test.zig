@@ -8,6 +8,9 @@ const arrival_file = @import("arrival.zig");
 const game = @import("../game.zig");
 const tokens = @import("tokens.zig");
 const deploy_query = @import("../query/deploy.zig");
+const deploy_reach = @import("../query/deploy_reach.zig");
+const preview_query = @import("../query/preview.zig");
+const query_movement = @import("../query/movement.zig");
 const run = GameScenario.refusal;
 const data = @import("data");
 const GameScenario = engine.GameScenario;
@@ -565,6 +568,24 @@ test "checkDeploy at a Faction Indicator says when the spot is in the enemy's Zo
     const in: DeployVia = .{ .faction_indicator = .{ .token = blocked } };
     const shut = try deploy_query.checkDeployOf(&ctx.reader, marines, middle, in, null);
     try expect(shut.in_zone);
+}
+
+test "previewMove of a Faction Indicator Deploy refuses a spot in the enemy's Zone of Influence" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    var ctx = indicatorUser(&s);
+    const enemy = (try movement.enemyZones(ctx.reader.arena, s.view(), 0)).?;
+    const box = enemy[0].box;
+    const middle = at(@divTrunc(box.min.x + box.max.x, 2), @divTrunc(box.min.y + box.max.y, 2));
+    const token = try indicator(&s, middle);
+    ctx = indicatorUser(&s);
+    const via: DeployVia = .{ .faction_indicator = .{ .token = token } };
+    const move: query_movement.Move = .{ .unit = marines, .leader = 0, .to = middle };
+    const arena = ctx.reader.arena;
+    const found = try preview_query.previewMove(arena, s.view(), move, &.{}, .{ .via = via });
+    try expect(found.check.problem != null);
 }
 
 test "checkDeploy at a Faction Indicator gives the range its Leading Model is set within" {
@@ -1133,4 +1154,183 @@ test "R-113 a table edge Deploy starts beside a denied stretch, not on it" {
     try expectEqual(0, edge.from);
     try expectEqual(1000, edge.to);
     _ = (try s.command(0, found.command)).accepted;
+}
+
+/// Where `via` lets the Leading Model of `unit` end, asked as the client does.
+fn shadeOf(s: *GameScenario, unit: engine.UnitId, via: DeployVia) !engine.query.Shading {
+    s.useAbilities(&lookup);
+    var ctx = s.ctx(0, .burrow_ambush);
+    return deploy_reach.deployReachOf(&ctx.reader, .{ .unit = unit, .via = via });
+}
+
+/// The shading's cell nearest `point`: '#' where the Deploy may end, '.' elsewhere.
+fn shaded(shading: engine.query.Shading, point: Point) u8 {
+    const step: i32 = @intCast(shading.step);
+    const across = @divFloor(point.x - shading.first.x + @divTrunc(step, 2), step);
+    const down = @divFloor(point.y - shading.first.y + @divTrunc(step, 2), step);
+    if (across < 0 or down < 0 or across >= shading.columns or down >= shading.rows) return '.';
+    const index = @as(usize, @intCast(down)) * shading.columns + @as(usize, @intCast(across));
+    return shading.cells[index];
+}
+
+fn anyOpen(shading: engine.query.Shading) bool {
+    return std.mem.findScalar(u8, shading.cells, '#') != null;
+}
+
+test "deployReach Burrow Ambush: '#' within 18 inches of the Entry Edge, and Confirm agrees" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const roaches = try s.unit(0, .roach, 2, &.{.burrow_ambush});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from_entry_edge = .{ .enabler = .{ .unit = roaches } } };
+    const shading = try shadeOf(&s, roaches, via);
+    try expectEqual('#', shaded(shading, at(900, 1725)));
+    try expectEqual('.', shaded(shading, at(900, 1775)));
+    _ = (try s.command(0, ambush(roaches, at(900, 1725)))).accepted;
+}
+
+test "deployReach Rapid Reinforcements: not within 8 inches of an enemy, nor out of range" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.put(0, .marine, .{ .at = &.{at(1500, 1500)} });
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500 + 800 + 2 * radius, 2500)} });
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{ .unit = marines, .enabler = .{ .unit = raiders } } };
+    const shading = try shadeOf(&s, raiders, via);
+    try expectEqual('#', shaded(shading, at(1500, 500)));
+    const beyond = try s.command(0, placedFrom(raiders, marines, at(1500, 475)));
+    try expectEqual(.target_out_of_range, beyond.rejected);
+    try expectEqual('.', shaded(shading, at(1500, 475)));
+    try expectEqual('.', shaded(shading, at(1500, 2500)));
+    _ = (try s.command(0, placedFrom(raiders, marines, at(1500, 500)))).accepted;
+}
+
+test "deployReach Zagara: no '#' from a start off her elevation" {
+    var s = GameScenario.init(raised);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zagara = try s.unit(0, .zagara, 1, &.{});
+    try s.place(zagara, &.{at(1500, 1500)});
+    const roaches = try s.unit(0, .roach, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .entry_unit = .{ .unit = zagara, .enabler = .{ .unit = zagara } } };
+    const shading = try shadeOf(&s, roaches, via);
+    const touching = radiusOf(.zagara) + radius;
+    try expectEqual('.', shaded(shading, at(1500 + touching, 1500)));
+    try expectEqual('.', shaded(shading, at(1500 + touching + 100, 1500)));
+    try expectEqual('#', shaded(shading, at(1100, 1500)));
+    const level = dropped(roaches, zagara, at(1500 - touching, 1500), at(1100, 1500));
+    _ = (try s.command(0, level)).accepted;
+}
+
+test "deployReach Phase Prism: the contact ring, and Confirm accepts a '#' cell" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zealots = try s.unit(0, .zealot, 2, &.{});
+    try s.place(zealots, &.{ at(2000, 1200), at(2000, 1400) });
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{ .unit = zealots, .enabler = .{ .unit = artanis } } };
+    const shading = try shadeOf(&s, artanis, via);
+    const touching = 2000 - radiusOf(.zealot) - radiusOf(.artanis);
+    try expectEqual('#', shaded(shading, at(touching, 1200)));
+    try expectEqual('.', shaded(shading, at(touching - 200, 1200)));
+    const found = try checkedDeploy(&s, artanis, at(touching, 1200), via);
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "deployReach Faction Indicator: the ring is shaded, and blocked by enemies it is not" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const token = try indicator(&s, at(1500, 1500));
+    const marines = try s.unit(0, .marine, 4, &.{});
+    const via: DeployVia = .{ .faction_indicator = .{ .token = token } };
+    const open = try shadeOf(&s, marines, via);
+    try expectEqual('#', shaded(open, at(1500 + 50 + radius, 1500)));
+    try expectEqual('.', shaded(open, at(1500 + 50 + radius + 100, 1500)));
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500, 1500 - 50 - radius)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500, 1500 + 50 + radius)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500 - 50 - radius, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(1500 + 50 + radius, 1500)} });
+    const blocked = try shadeOf(&s, marines, via);
+    try expect(!anyOpen(blocked));
+}
+
+test "deployReach Armed and Ready: the side edge is shaded, Entry Edge stretches are not" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    const shading = try shadeOf(&s, marines, via);
+    try expectEqual('#', shaded(shading, at(300, 1500)));
+    try expectEqual('.', shaded(shading, at(30, 1500)));
+    const found = try checkedDeploy(&s, marines, at(300, 2500), via);
+    try expectEqual('#', shaded(shading, at(300, 2500)));
+    _ = (try s.command(0, found.command)).accepted;
+}
+
+test "deployReach of a refused way is all '.'" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    _ = try s.put(0, .marine, .{ .at = &.{at(900, 300)} });
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    try expect(!anyOpen(try shadeOf(&s, marines, via)));
+    const result = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
+    try expectEqual(.ability_used_up, result.rejected);
+}
+
+test "deployReach Armed and Ready leaves out the Entry Edge's own stretch" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const own: engine.EdgeRef = .{ .side = .top, .from = 1700, .to = 2200 };
+    const via: DeployVia = .{ .table_edge = .{ .edge = own, .enabler = .{ .card = 0 } } };
+    const shading = try shadeOf(&s, marines, via);
+    try expectEqual('.', shaded(shading, at(1000, 300)));
+    try expectEqual('#', shaded(shading, at(2500, 300)));
+    try expectEqual(.deploy_refused, (try s.command(0, fromTop(marines, own, 2000))).rejected);
+}
+
+test "deployReach Armed and Ready: not within 10 inches of an enemy, as Confirm refuses" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    _ = try s.put(1, .marine, .{ .at = &.{at(900, 1500)} });
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    const shading = try shadeOf(&s, marines, via);
+    try expectEqual('.', shaded(shading, at(300, 1500)));
+    try expectEqual('#', shaded(shading, at(300, 2800)));
+    const near = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
+    try expectEqual(.deploy_refused, near.rejected);
+    const far: engine.EdgeRef = .{ .side = .left, .from = 2500, .to = 3000 };
+    _ = (try s.command(0, fromLeft(marines, at(300, 2800), far))).accepted;
+}
+
+test "deployReach Rapid Reinforcements from a big Base reaches as far as Confirm accepts" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(2500, 1500)} });
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{ .unit = zagara, .enabler = .{ .unit = raiders } } };
+    const shading = try shadeOf(&s, raiders, via);
+    const out = 2500 - radiusOf(.zagara) - 1000 + radiusOf(.raynors_raider);
+    const end = at(out + 25 - @mod(out, 25), 1500);
+    try expectEqual('#', shaded(shading, end));
+    _ = (try s.command(0, placedFrom(raiders, zagara, end))).accepted;
 }

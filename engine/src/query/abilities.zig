@@ -16,6 +16,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const Scratch = @import("Scratch.zig");
 const owners = @import("../abilities/owner.zig");
 const scene = @import("scene.zig");
+const summon_query = @import("summon.zig");
 const PointAim = @import("shading.zig").PointAim;
 const abilities = @import("../abilities.zig");
 const availability = @import("../abilities/availability.zig");
@@ -46,6 +47,9 @@ pub const AbilityOption = struct {
     takes_path: bool = false,
     /// Its path can be shaded (`moveReach` with `ability`): a move or a PLACE.
     shaded: bool = false,
+    /// The Unit its path brings in or sets (SUMMON, MORPH, a card-set Unit, an answer); null for
+    /// any other ability.
+    arrives: ?summon_query.Arrival = null,
 };
 
 pub const Error = scene.Error ||
@@ -166,10 +170,8 @@ fn offer(
             .payers = try payersOf(reader, player, owner),
             .target_kind = written.target_kind,
             .takes_path = written.takes_path,
-            .shaded = switch (written.path_rule) {
-                .move, .place, .summon => true,
-                .morph, .none => false,
-            },
+            .shaded = written.path_rule != .none,
+            .arrives = summon_query.arrivalOf(reader, ability, unit),
         });
     }
 }

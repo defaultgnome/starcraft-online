@@ -1,6 +1,6 @@
 // The Base of a Unit in Reserves: it has no Model to read one from, so it is built from the card.
 import type { UnitProfile } from "../../gen/data";
-import type { Base } from "../../gen/engine";
+import type { Base, Point, Unit } from "../../gen/engine";
 
 /** The engine's `baseRadiusFromMillimetres`. */
 export function baseRadius(diameter_mm: number): number {
@@ -20,4 +20,17 @@ export function baseOfProfile(profile: UnitProfile): Base {
   const radius = baseRadius(width_mm);
   const capsule = { radius, half_spine: length - radius };
   return "oval" in shape ? { oval: capsule } : { cross: capsule };
+}
+
+// ponytail: far off the table, never hit nor drawn; a Model gets a spot as it is placed.
+const off_board: Point = { x: -1e6, y: -1e6 };
+
+/**
+ * A Unit in Reserves as the board holds it while it arrives: a Model for each it brings, all off
+ * the table, so the stage, the ghosts and the ring read its Models and Bases as any Unit's.
+ */
+export function standIn(unit: Unit, base: Base): Unit {
+  const model = { position: off_board, base, facing: 0, damage: 0 };
+  const models = Array.from({ length: unit.model_count_starting }, () => ({ ...model }));
+  return { ...unit, deployed: true, models };
 }

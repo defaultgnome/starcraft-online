@@ -146,7 +146,9 @@ function LiveScreen(props: LiveScreenProps) {
       you={props.info.seat}
       board={<Board board={board} />}
       ring={(unitModel) => (
-        <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+        <Show when={feedback.ready()}>
+          <ActionRing play={play} board={board} view={props.held.view} unitModel={unitModel} />
+        </Show>
       )}
       tooltip={(unitModel) => <Tooltip board={board} unitModel={unitModel} />}
       overlay={<FeedbackOverlay feedback={feedback} names={names()} />}

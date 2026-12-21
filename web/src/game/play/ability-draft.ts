@@ -1,17 +1,21 @@
 // An ability being aimed: what it is aimed at and paid with, and the Staged Action that makes.
 import { byId } from "../../data/ids";
-import type { HandPlaced } from "../../engine/engine";
+import type { ContentData } from "../../gen/data";
 import type {
   AbilityId,
   AbilityOption,
   AbilityOwner,
+  Base,
+  Deploying,
   Discount,
   GameView,
-  Move,
   Point,
   Target,
   TokenKind,
+  Unit,
+  UnitProfileId,
 } from "../../gen/engine";
+import { baseOfProfile, standIn as standInOf } from "./reserve-base";
 import type { Staged } from "./staged";
 
 /** Soft limit: targets one command may name (engine `command_targets_max`). */
@@ -65,8 +69,6 @@ export interface Draft extends Opening {
   discounts: Discount[];
   option: number;
   path: DraftPath | null;
-  /** The Followers put down by hand, or by Auto coherency, round that path's end. */
-  placed: HandPlaced[];
 }
 
 export type Edit =
@@ -78,7 +80,6 @@ export type Edit =
   | { discount: Discount }
   | { option: number }
   | { path: DraftPath | null }
-  | { placed: HandPlaced[] }
   | { unit: number };
 
 /** What an ability is aimed at with what is named so far: its targets first, then its path. */
@@ -103,7 +104,6 @@ export function draftOf(opening: Opening): Draft {
     discounts: [],
     option: 0,
     path: null,
-    placed: [],
   };
 }
 
@@ -120,14 +120,97 @@ export function moverOf(view: GameView, { unit, targets }: Draft): number | null
   return arriving[0] ?? unit;
 }
 
-export function moveOf(view: GameView, draft: Draft): Move | null {
-  const { path, mode, ability } = draft;
+/** Who stands on the Move stage for an ability's path, and how it is judged. */
+export interface PathMover {
+  /** `Move.unit`: the Unit that acts or is moved. */
+  unit: number;
+  /** The ability whose rule judges the path; null for an own Move or a Deploy. */
+  ability: AbilityId | null;
+  /** The Unit comes in from Reserves by this way. */
+  deploy: Deploying | null;
+  /**
+   * The Models that arrive, held by the board under `unit`'s id; null where `unit`'s own Models
+   * are the ones placed.
+   */
+  standIn: Unit | null;
+}
+
+/** The Unit an ability moves or arrives as, and what judges it; null while none is known. */
+export function pathMover(view: GameView, content: ContentData, draft: Draft): PathMover | null {
+  const { ability, unit } = draft;
+  const acting = unit === null ? undefined : byId(view.units, unit);
+  const base = (profile: UnitProfileId) => {
+    const found = content.units.find((other) => other.id === profile);
+    return found === undefined ? null : baseOfProfile(found);
+  };
+  if (draft.indicator != null) return indicatorMover(view, draft, base);
+  if (draft.mode === "input") return answerMover(view, draft);
+  if (acting === undefined) return null;
+  const arrives = draft.listed?.arrives ?? null;
+  const arriving = arrives === null ? null : base(arrives.profile);
+  if (arrives !== null && arriving !== null) {
+    const standIn = standInOf({ ...acting, model_count_starting: arrives.models }, arriving);
+    return { unit: acting.id, ability, deploy: null, standIn };
+  }
   const mover = moverOf(view, draft);
-  // An input sets the Unit at a token or an indicator: the engine judges that on Confirm.
-  if (path === null || mover === null || mode === "input") return null;
-  const rest = { waypoints: null, distance: null, charge_targets: [], ability };
-  const { leader, to } = path;
-  return { kind: "move", unit: mover, leader, to, ...rest, facing: path.facing ?? null };
+  const moves = mover === null ? undefined : byId(view.units, mover);
+  // A Unit in Reserves with no Models: Confirm judges it.
+  return moves === undefined || moves.models.length === 0
+    ? null
+    : { unit: moves.id, ability, deploy: null, standIn: null };
+}
+
+/** A Unit in Reserves Deploys at a Faction Indicator, once it is named. */
+function indicatorMover(
+  view: GameView,
+  draft: Draft,
+  base: (profile: UnitProfileId) => Base | null,
+): PathMover | null {
+  const reserve = moverOf(view, draft);
+  const named = reserve === null ? undefined : byId(view.units, reserve);
+  const shape = named === undefined ? null : base(named.profile);
+  if (named === undefined || shape === null || draft.indicator == null) return null;
+  const via = { faction_indicator: { token: draft.indicator } };
+  return {
+    unit: named.id,
+    ability: null,
+    deploy: { via, from: null },
+    standIn: standInOf(named, shape),
+  };
+}
+
+/** The engine's `surprisedNova`: the Decoy's own Nova on the battlefield, else the first. */
+export function surprisedNova(view: GameView, hologram: number): Unit | undefined {
+  const decoy = byId(view.units, hologram);
+  const novas = view.units.filter(
+    (other) =>
+      other.owner === decoy?.owner &&
+      other.models.length > 0 &&
+      (other.profile === "nova_stealth" || other.profile === "nova_assault"),
+  );
+  return novas.find((other) => other.id === decoy?.summoned_by) ?? novas[0];
+}
+
+/** The answers that set a Unit: a Decoy, Nova's Surprise!, a Deep Tunnel or a Shade. */
+function answerMover(view: GameView, draft: Draft): PathMover | null {
+  const { ability, unit } = draft;
+  if (unit === null) return null;
+  if (ability === "holo_decoy") {
+    // The engine's `newestSummoned`: the Decoy the Nova just made.
+    const decoy = view.units
+      .filter((other) => other.profile === "holo_decoy" && other.summoned_by === unit)
+      .filter((other) => other.models.length > 0)
+      .at(-1);
+    return decoy === undefined
+      ? null
+      : { unit: decoy.id, ability: null, deploy: null, standIn: null };
+  }
+  if (ability === "surprise") {
+    const nova = surprisedNova(view, unit);
+    const standIn = nova === undefined ? null : { ...nova, id: unit };
+    return { unit, ability, deploy: null, standIn };
+  }
+  return { unit, ability, deploy: null, standIn: null };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -172,10 +255,7 @@ export function edit(draft: Draft, change: Edit): Draft {
   // A path named anew (a tap, a drag) keeps the way the player turned the Unit.
   if ("path" in change) {
     const path = change.path === null ? null : { facing: draft.path?.facing, ...change.path };
-    // The hands are round an end: a new one, or a new Leading Model, starts over.
-    // ponytail: keep them as offsets (as path-stage does) if players mind.
-    const moved = path?.leader !== draft.path?.leader || !same(path?.to, draft.path?.to);
-    return { ...draft, path, placed: moved ? [] : draft.placed };
+    return { ...draft, path };
   }
   if ("pay" in change) {
     const kept = draft.payment.filter((card) => card !== change.pay);

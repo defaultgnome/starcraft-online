@@ -3,7 +3,7 @@ import { createMemo, createSignal } from "solid-js";
 import type { Answer } from "../../engine/answer";
 import type { Engine } from "../../engine/engine";
 import { loadEngine } from "../../engine/load";
-import type { WasmResult } from "../../gen/engine";
+import type { EngineResult } from "../../engine/engine";
 import type { EditorState } from "../editor/state";
 import { battlefieldFrom } from "../preview/model";
 
@@ -33,7 +33,10 @@ export function createRules(present: () => EditorState) {
 }
 
 /** Runs one engine call; a refusal or a trap becomes a message. */
-export function ask<T>(engine: Engine | null, call: (engine: Engine) => WasmResult<T>): Answer<T> {
+export function ask<T>(
+  engine: Engine | null,
+  call: (engine: Engine) => EngineResult<T>,
+): Answer<T> {
   if (engine === null) return waiting;
   try {
     const result = call(engine);

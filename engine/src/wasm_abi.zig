@@ -100,6 +100,9 @@ pub const PreviewMoveInput = struct {
     view: GameView,
     move: query.Move,
     placed: []const preview.HandPlaced,
+    /// A Unit in Reserves about to Deploy (`move.unit`): its Leading Model's way is judged as
+    /// that Deploy; null for a Unit on the battlefield.
+    deploy: ?query.Deploying = null,
 };
 
 /// `checkDeploy`: a Unit in Reserves, the spot its Leading Model would end on, and the way.
@@ -123,6 +126,14 @@ pub const FollowerReachInput = struct {
     move: query.Move,
     placed: []const preview.HandPlaced,
     model: ids.ModelIndex,
+    /// As `PreviewMoveInput.deploy`.
+    deploy: ?query.Deploying = null,
+};
+
+/// `deployReach`: a Unit in Reserves and the way it comes in.
+pub const DeployReachInput = struct {
+    view: GameView,
+    reach: query.DeployReach,
 };
 
 /// `pointTargets`: an ability aimed at a point.
@@ -221,6 +232,8 @@ pub fn WasmResult(comptime T: type) type {
     return union(enum) {
         ok: T,
         failure: []const u8,
+        /// A failure the board has no room for: the web switches on this, not on the words.
+        board_full: []const u8,
     };
 }
 
@@ -280,15 +293,24 @@ pub const queries = .{
     \\`{ view, move, placed: { model, at }[] }` in, `WasmResult<{ check: MoveCheck;
     \\spots: Spot[]; followers_check: FollowersCheck | null; reach: number | null;
     \\snapped: Point | null }>` out. An illegal `move.to` is snapped to the nearest legal end
-    \\(not with waypoints or a MORPH): `snapped` is it, and the rest is of the move there.
+    \\(not with waypoints): `snapped` is it, and the rest is of the move there. With
+    \\`move.ability` a SUMMON, MORPH or card-set Unit, or an answer's ability (Deep Tunnel,
+    \\Psionic Transfer, Surprise!), `move.unit` is the acting Unit (for an answer, the Unit that
+    \\owns it) and `move.leader` is a Model of the Unit that arrives or is set: `spots` are its
+    \\Followers.
     \\`spots` is empty unless the move is legal; `followers_check` is null unless `placed` is not
     \\empty and covers every Spot with no place; `reach` is the most the move may go.
+    \\With `deploy` ({ via, from }) the Unit is in Reserves and `move` is its Leading Model's
+    \\Deploy end: judged as Confirm judges a Deploy (not snapped; `reach` is the Speed in
+    \\Reserves or a PLACE's distance). With no room for the others every Spot has no place.
     },
     .{ .name = "autoCoherency", .Input = PreviewMoveInput, .run = preview.autoCoherency, .doc =
     \\Every Follower In Coherency after a legal move (#79): JSON `PreviewMoveInput` in,
     \\`WasmResult<AutoCoherency>` out. A Model of `placed` (send every Follower where it is now)
     \\that may stand there and is In Coherency stays; the others are set around those.
-    \\`in_coherency` is false when some Follower has no spot, or none In Coherency.
+    \\`in_coherency` is false when some Follower has no spot, or none In Coherency; a Deploy
+    \\(`deploy`, as for `previewMove`) with no room for them gives `in_coherency` false and every
+    \\Spot with no place.
     },
     .{ .name = "moveReach", .Input = MoveReachInput, .run = query.moveReach, .doc =
     \\The shading of a Move, Run or Disengage: JSON `MoveReachInput` in,
@@ -296,14 +318,25 @@ pub const queries = .{
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
     \\`reach.leader` null marks where any Model of the Unit, leading, may end.
-    \\`reach.ability` shades an ability's path (a move or a PLACE) by its own rule.
+    \\`reach.ability` shades an ability's path (a move, a PLACE, a SUMMON, a MORPH or a card-set
+    \\Unit, whose Base is `base`) by its own rule; for an answer's ability (Deep Tunnel, Psionic
+    \\Transfer, Surprise!) `reach.unit` is the Unit that owns it, and the shading is where the
+    \\Unit it sets may put its Leading Model: a cell is '#' only where Confirm accepts it, or,
+    \\for a thin ring or a token's one point, a cell a step from it.
     },
     .{ .name = "followerReach", .Input = FollowerReachInput, .run = query.followerReach, .doc =
     \\Where a Follower may be set In Coherency range after a legal move: JSON
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
     \\clear of the Leading Model's end and the other Models of `placed`, and joined to the
     \\Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
-    \\rest.
+    \\rest. `deploy` as for `previewMove`.
+    },
+    .{ .name = "deployReach", .Input = DeployReachInput, .run = query.deployReach, .doc =
+    \\Where a Unit in Reserves may Deploy its Leading Model: JSON `DeployReachInput` in,
+    \\`WasmResult<Shading>` out. '#' where `reach.via` lets the Leading Model's centre end and
+    \\Confirm accepts it: within Speed over the edges, outside the enemy's Zones of Influence,
+    \\clear of Models and walls; within a PLACE's range; a ring of Base contact one cell wide.
+    \\Send the spot to `checkDeploy` for the `from` and `to` of the command.
     },
     .{ .name = "pointTargets", .Input = PointTargetsInput, .run = query.pointTargets, .doc =
     \\Where an ability aimed at a point may be aimed: JSON `PointTargetsInput` in,
@@ -505,6 +538,14 @@ fn legalActions(arena: Allocator, input: LegalActionsInput) RunError![]const Act
 const too_large = "Input is larger than the engine accepts.";
 const unreadable = "The engine could not read that input.";
 
+/// A refused call as a result: a full board is told apart from the rest.
+fn failed(comptime T: type, err: RunError) WasmResult(T) {
+    return switch (err) {
+        error.TooManyUnits, error.TooManyModels => .{ .board_full = message(err) },
+        else => .{ .failure = message(err) },
+    };
+}
+
 /// The one human message of a refused call.
 fn message(err: RunError) []const u8 {
     return switch (err) {
@@ -571,7 +612,7 @@ fn call(
             else => break :result .{ .failure = unreadable },
         };
         const output = runWhole(entry.Input, entry.run, arena, input) catch |err| {
-            break :result .{ .failure = message(err) };
+            break :result failed(OutputOf(entry.run), err);
         };
         break :result .{ .ok = output };
     };
@@ -664,7 +705,7 @@ fn encode(gpa: Allocator, result: anytype) Allocator.Error![]u8 {
 pub const typescript_exports = typescript_head ++ typescriptQueries() ++ "}\n";
 
 const typescript_head = std.fmt.comptimePrint(
-    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string }};
+    \\export type WasmResult<T> = {{ ok: T }} | {{ failure: string }} | {{ board_full: string }};
     \\
     \\/**
     \\ * Exports of engine.wasm. Pointers and lengths are byte offsets and counts in `memory`.
@@ -776,6 +817,16 @@ test "applyEvents turns refused events and bad JSON into failures" {
     const malformed = try queryJson("applyEvents")(gpa, "{\"view\":3}");
     defer gpa.free(malformed);
     try expectResult(unreadable_result, malformed);
+}
+
+test "a full board is a board_full result, any other refusal a failure" {
+    const gpa = std.testing.allocator;
+    const full = try encode(gpa, failed(u8, error.TooManyModels));
+    defer gpa.free(full);
+    try expectResult("{\"board_full\":\"There are too many Models.\"}", full);
+    const other = try encode(gpa, failed(u8, error.UnknownUnit));
+    defer gpa.free(other);
+    try expectResult("{\"failure\":\"There is no such Unit.\"}", other);
 }
 
 test "legalActions accepts input up to input_len_max bytes" {

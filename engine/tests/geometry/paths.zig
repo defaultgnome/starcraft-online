@@ -175,6 +175,32 @@ test "R-033 a Deploy walks round a wall by the Entry Edge" {
     try expectLength(690, 710, reach.reachDistance(&found, at(1000, 500)));
 }
 
+test "R-033 a Deploy that goes round a wall starts at the Entry Edge spot that reaches the end" {
+    var s = Scenario.init(5400, 3600);
+    _ = s.rectangle(.wall, 2, 800, 200, 1200, 300);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const board = s.board();
+    const a = arena.allocator();
+    const entry: geometry.Segment = .{ .a = at(0, 0), .b = at(5400, 0) };
+    const obstacles = try Obstacles.buildFromEntryEdge(a, &board, marine, entry);
+    const found = try reach.reachFromEntryEdge(a, &obstacles, 900);
+    const end = at(1000, 500);
+    const start = reach.reachStart(&found, end).?;
+    // On the line the Base's centre travels along, and not straight above the end.
+    try expectEqual(found.graph.source.line.a.y, start.y);
+    try std.testing.expect(start.x != end.x);
+    const from_start = try paths.shortestPath(a, &obstacles, start, end, 900);
+    try std.testing.expect(from_start != null);
+    try expectEqual(reach.reachDistance(&found, end).?, from_start.?.length);
+    // Past the budget there is no start.
+    const short = try reach.reachFromEntryEdge(a, &obstacles, 600);
+    try expectEqual(null, reach.reachStart(&short, end));
+    // A straight way starts straight above the end.
+    const open = reach.reachStart(&found, at(2000, 300)).?;
+    try expectEqual(2000, open.x);
+}
+
 test "reach agrees with the shortest path" {
     var s = Scenario.init(5400, 3600);
     _ = s.rectangle(.wall, 2, 800, 1200, 1200, 1300);

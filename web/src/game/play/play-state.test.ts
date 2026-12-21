@@ -39,6 +39,9 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
     showDraft: vi.fn(),
     setPlaced: vi.fn(),
     setFollowerAim: vi.fn(),
+    setArriving: vi.fn(),
+    setDeployReach: vi.fn(),
+    unitOf: (id: number) => first.units.find((unit) => unit.id === id),
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),
@@ -116,6 +119,9 @@ describe("createPlay", () => {
           showDraft: vi.fn(),
           setPlaced: vi.fn(),
           setFollowerAim: vi.fn(),
+          setArriving: vi.fn(),
+          setDeployReach: vi.fn(),
+          unitOf: () => undefined,
           setDraft: vi.fn(),
           setDeployPick: vi.fn(),
           setMarked: vi.fn(),
@@ -211,6 +217,14 @@ describe("createPlay", () => {
     const { play, act, dispose } = setup(viewOf(choice("first_activation")));
     act(() => play.stage({ kind: "choose", option: 1 }));
     act(play.back);
+    expect(play.staged()).toEqual({ kind: "choose", option: 0 });
+    dispose();
+  });
+
+  it("drops the staged pick on cancel", () => {
+    const { play, act, dispose } = setup(viewOf(choice("first_activation")));
+    act(() => play.stage({ kind: "choose", option: 1 }));
+    act(play.cancelStaged);
     expect(play.staged()).toEqual({ kind: "choose", option: 0 });
     dispose();
   });
