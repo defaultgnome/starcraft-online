@@ -16,6 +16,7 @@ const DeployVia = command.DeployVia;
 const EdgeRef = @import("../player.zig").EdgeRef;
 const Reader = reader_file.Reader;
 const Battlefield = @import("../battlefield.zig").Battlefield;
+const Token = @import("../token.zig").Token;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const movement = @import("../actions/movement.zig");
@@ -196,7 +197,7 @@ fn zoneCheck(
     check.in_zone = geometry.movement_rules.withinAnyZone(check.zones, base);
 }
 
-fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
+pub fn inReserves(view: *const GameView, unit_id: ids.UnitId) Error!*const Unit {
     const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
     if (unit.deployed or unit.destroyed) return error.UnknownUnit;
     return unit;
@@ -254,10 +255,23 @@ fn indicatorCheck(
     check.starts = try reader.arena.dupe(geometry.Segment, &.{.{ .a = centre, .b = centre }});
     const apart = token.circle.reach() + check.radius + geometry.limits.base_contact_gap_max;
     check.range = @intCast(apart);
-    const clear = touching(token.circle, check.radius, check.to);
-    const base = arrival.baseAt(view, unit.id, clear, facing);
-    check.to = drawnIn(token.circle, base);
+    check.to = indicatorSpot(view, unit, token.*, check.radius, facing, check.to);
     check.within = token.kind == .faction_indicator and token.owner == unit.owner;
+}
+
+/// Where the Leading Model sits at the Faction Indicator `token`: touching it, as near `asked` as
+/// that allows.
+pub fn indicatorSpot(
+    view: *const GameView,
+    unit: *const Unit,
+    token: Token,
+    radius: i32,
+    facing: ?geometry.Facing,
+    asked: Point,
+) Point {
+    const clear = touching(token.circle, radius, asked);
+    const base = arrival.baseAt(view, unit.id, clear, facing);
+    return drawnIn(token.circle, base);
 }
 
 // ponytail: range only; a full legal-spot snap needs the Deploy staging of actions/movement.zig.
@@ -365,7 +379,7 @@ fn nearestModel(anchor: *const Unit, to: Point) ?geometry.Circle {
 }
 
 /// The point nearest `to` where a Base of `radius` is wholly on the battlefield.
-fn inset(map: *const Battlefield, radius: i32, to: Point) Point {
+pub fn inset(map: *const Battlefield, radius: i32, to: Point) Point {
     return .{
         .x = std.math.clamp(to.x, radius, map.width - radius),
         .y = std.math.clamp(to.y, radius, map.height - radius),
@@ -429,7 +443,7 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
 /// of its others.
 // ponytail: the Bases taken as round at their reach; an oval or cross may miss contact, and the
 // Deploy is then refused on Confirm.
-fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
+pub fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
     var best: Point = to;
     var best_distance: i64 = std.math.maxInt(i64);
     for (anchor.models) |model| {
@@ -446,7 +460,7 @@ fn contact(anchor: *const Unit, radius: i32, to: Point) Point {
 
 /// The centre of `base`, set clear of `circle`, moved toward it until it touches: a Base that is
 /// not round reaches less far side-on than `touching` allows for.
-fn drawnIn(circle: geometry.Circle, base: geometry.Circle) Point {
+pub fn drawnIn(circle: geometry.Circle, base: geometry.Circle) Point {
     const centre = circle.centre;
     const clear = base.centre;
     // Steps of about 1/100 inch: at `low` the two overlap, at `high` they do not.
@@ -472,7 +486,7 @@ fn between(from: Point, to: Point, step: i64, steps: i64) Point {
 }
 
 /// The centre of a Base of `radius` touching `circle` on the side nearest `to`.
-fn touching(circle: geometry.Circle, radius: i32, to: Point) Point {
+pub fn touching(circle: geometry.Circle, radius: i32, to: Point) Point {
     const centre = circle.centre;
     // Two more than touching: rounding the point must not overlap (`base_contact_gap_max`).
     const apart: i64 = circle.reach() + radius + geometry.limits.base_contact_gap_max;
@@ -498,7 +512,7 @@ fn overlapsAny(anchor: *const Unit, circle: geometry.Circle) bool {
 
 /// The stretches of table edge that are no player's Entry Edge and not denied to `player`
 /// (R-113).
-fn freeStretches(
+pub fn freeStretches(
     arena: Allocator,
     view: *const GameView,
     player: ids.PlayerId,
@@ -536,7 +550,7 @@ fn freeStretches(
 }
 
 /// `freeStretches` as segments of the battlefield's edge, in the same order.
-fn segmentsOf(
+pub fn segmentsOf(
     arena: Allocator,
     view: *const GameView,
     player: ids.PlayerId,
@@ -548,7 +562,7 @@ fn segmentsOf(
 }
 
 /// The owner's Entry Edge stretches; none before the cards and Colours are set.
-fn edgesOf(
+pub fn edgesOf(
     arena: Allocator,
     view: *const GameView,
     owner: ids.PlayerId,

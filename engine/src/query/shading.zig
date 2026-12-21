@@ -25,10 +25,10 @@ const Point = geometry.Point;
 
 /// The spacing of the cells, in 1/100 inch. Deliberately its own number: it sets how fine the
 /// preview is, not the grid the rules search for a legal spot (`limits.grid_step_hundredths`).
-const cell_step = 25;
+pub const cell_step = 25;
 /// Soft limit, in 1/100 inch: the furthest move that is shaded, which keeps the cells and the
 /// time they take within reason.
-const shading_distance_max = 3000;
+pub const shading_distance_max = 3000;
 
 pub const Error = movement.Error || error{CardOutOfRange};
 
@@ -347,13 +347,13 @@ fn othersOf(
     return .{ .linking = linking.items, .taken = taken };
 }
 
-const Grid = struct {
+pub const Grid = struct {
     x: Axis,
     y: Axis,
     cells: []u8,
 
     /// Every cell '.', covering `span` round the box from `low` to `high`.
-    fn init(
+    pub fn init(
         arena: Allocator,
         battlefield: *const Battlefield,
         low: Point,
@@ -367,14 +367,14 @@ const Grid = struct {
         return .{ .x = x, .y = y, .cells = cells };
     }
 
-    fn centre(grid: Grid, index: usize) Point {
+    pub fn centre(grid: Grid, index: usize) Point {
         return .{
             .x = grid.x.first + @as(i32, @intCast(index % grid.x.count)) * cell_step,
             .y = grid.y.first + @as(i32, @intCast(index / grid.x.count)) * cell_step,
         };
     }
 
-    fn shading(grid: Grid) Shading {
+    pub fn shading(grid: Grid) Shading {
         return .{
             .first = .{ .x = grid.x.first, .y = grid.y.first },
             .step = cell_step,
