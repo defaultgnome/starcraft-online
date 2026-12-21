@@ -20,6 +20,7 @@ const Token = @import("../token.zig").Token;
 const Unit = @import("../unit.zig").Unit;
 const characteristics = @import("../rules/characteristics.zig");
 const movement = @import("../actions/movement.zig");
+const deploy_reach = @import("deploy_reach.zig");
 const scene = @import("scene.zig");
 const Scratch = @import("Scratch.zig");
 const Point = geometry.Point;
@@ -394,7 +395,7 @@ fn pulled(from: Point, to: Point, length_max: i64) Point {
 }
 
 /// A way that moves the Unit in, from an edge or from a Unit's Base.
-fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) Allocator.Error!void {
+fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) Error!void {
     const view = reader.view;
     const speed = characteristics.speedInReserves(reader, unit.id);
     switch (check.via) {
@@ -437,6 +438,35 @@ fn movedCheck(reader: *const Reader, unit: *const Unit, check: *DeployCheck) All
         }
     }
     check.length = geometry.int_math.lengthFloor(start, check.to);
+    if (check.within and check.via != .entry_unit) try startRoundWall(reader, unit, check);
+}
+
+/// A straight way from `check.from` is blocked: the start of the shortest way round, over any of
+/// the stretches, in its place.
+fn startRoundWall(reader: *const Reader, unit: *const Unit, check: *DeployCheck) Error!void {
+    const start = check.from.?;
+    const index = for (check.starts, 0..) |line, index| {
+        if (std.meta.eql(nearest(&.{line}, start).?, start)) break index;
+    } else return;
+    const blocked = try deploy_reach.straightBlocked(
+        reader,
+        unit.id,
+        check.edges[index],
+        start,
+        check.to,
+    );
+    if (!blocked) return;
+    const found = try deploy_reach.edgeStart(reader, unit.id, check.edges, check.to, null) orelse
+        return;
+    check.from = found.from;
+    check.length = found.length;
+    if (check.via != .table_edge) return;
+    const free = try freeStretches(reader.arena, reader.view, unit.owner);
+    for (check.edges, free) |edge, stretch| {
+        if (!std.meta.eql(edge, found.stretch)) continue;
+        check.via.table_edge.edge = stretch;
+        return;
+    }
 }
 
 /// The point nearest `to` where a Base of `radius` touches a Model of `anchor` and overlaps none

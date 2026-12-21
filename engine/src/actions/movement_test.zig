@@ -204,6 +204,27 @@ test "R-080 a Deploy goes round a wall between its start off the battlefield and
     try std.testing.expectEqual(at(900, 337), path[path.len - 1]);
 }
 
+test "checkDeploy starts a Deploy round a wall from the Entry Edge spot that reaches the end" {
+    var game: Game = undefined;
+    try game.init(.acropolis);
+    defer game.deinit();
+    game.state.public.map.terrain = &.{.{ .kind = .wall, .size = 3, .footprint = &.{
+        at(850, 150), at(950, 150), at(950, 180), at(850, 180),
+    } }};
+    const marines = try game.reserve(0, .marine, 6);
+    const arena = game.arena.allocator();
+    const asked = at(990, 300);
+    const check =
+        try query.checkDeploy(arena, &game.state.public, marines, asked, .entry_edge, null);
+    // Straight above the end is blocked by the wall, and round it is more than Speed.
+    try std.testing.expect(check.from.?.x != check.to.x);
+    try expectAccepted(try movement.deploy(&game.exec, marines, .{
+        .unit = marines,
+        .from = check.from,
+        .to = check.to,
+    }));
+}
+
 test "R-033 a Deploy starts touching its own Entry Edge and goes no farther than Speed" {
     var game: Game = undefined;
     try game.init(.acropolis);
