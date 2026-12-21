@@ -255,10 +255,13 @@ function reachedPreview(checked: Checked): Preview {
 /** The other Models as the engine judges them at the spot: a Deploy is refused, not thinned. */
 function placedPreview(preview: Preview, board: BoardModel, { unit, to }: StagedDeploy): Preview {
   const answer = board.preview();
-  if (answer.kind !== "ok") return preview;
+  // Not ready until the engine has judged the other Models too.
+  const unjudged: Preview = { ...preview, ready: false };
+  if (answer.kind === "failed") return { ...unjudged, lines: [...preview.lines, answer.message] };
+  if (answer.kind !== "ok") return unjudged;
   const { move, hand_problem, lost } = answer.value;
   // An answer about an earlier drag frame says nothing of this one.
-  if (move.unit !== unit || move.to.x !== to.x || move.to.y !== to.y) return preview;
+  if (move.unit !== unit || move.to.x !== to.x || move.to.y !== to.y) return unjudged;
   if (hand_problem !== null) {
     return {
       lines: [...preview.lines, handRefusal(hand_problem)],

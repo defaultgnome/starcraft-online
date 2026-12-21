@@ -834,6 +834,14 @@ describe("Deploy of several Models", () => {
     dispose();
   });
 
+  it("stages a placed way's Deploy with no start", () => {
+    const placed = { placed: true, from: null, length: 0, reach: 1800 };
+    const made = setup(deploying({ deploy: placed }));
+    down(made);
+    expect(made.play.staged()).toMatchObject({ kind: "deploy", from: null });
+    made.dispose();
+  });
+
   it("snaps a tap to the nearest legal spot, from where the engine starts it", () => {
     const { play, act, dispose } = setup(deploying());
     down({ play, act } as never);
