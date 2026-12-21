@@ -33,6 +33,7 @@ import {
   measureOf,
   previewOf,
   shadingOf,
+  shownShading,
   type Sight,
   sightOf,
 } from "./board-queries";
@@ -177,7 +178,7 @@ export function createBoard(options: BoardOptions) {
     glow: picks.glow(),
     readout: picks.readout(),
     sight_target: picks.sightTarget(),
-    shading: queries.shading(),
+    shading: queries.shown(),
     preview: queries.preview(),
     sight: queries.sight(),
     ruler: ruler.reading(),
@@ -343,6 +344,14 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
     return shadingOf(options.engine(), options.view(), picks.reach());
   });
+  // What is drawn: the follower and point spots grown by the Base; `shading` stays raw to snap to.
+  const shown = createMemo((): Answer<Shading> => {
+    const aim = picks.followerAim();
+    if (aim !== null) return shownShading(options.view(), aim.move.unit, aim.model, shading());
+    const point = picks.pointAim();
+    if (point !== null) return shownShading(options.view(), point.unit, 0, shading());
+    return shading();
+  });
   const preview = createMemo(
     (): Answer<MovePreview> =>
       previewOf(options.engine(), options.view(), picks.draft(), picks.placed()),
@@ -351,7 +360,7 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     const observer = tools().line_of_sight ? picks.observer() : null;
     return sightOf(options.engine(), options.view(), observer);
   });
-  return { shading, preview, sight };
+  return { shading, shown, preview, sight };
 }
 
 function createCamera(options: BoardOptions) {

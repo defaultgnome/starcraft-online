@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
-import { judgedEnd, measureOf, previewOf, shadingOf, sightOf } from "./board-queries";
+import { judgedEnd, measureOf, previewOf, shadingOf, shownShading, sightOf } from "./board-queries";
 import { grownShading } from "./shading-mask";
 import { unitAt } from "./test-units";
 
@@ -197,4 +197,17 @@ test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
   const reach = { unit: 1, leader: 0, distance: null, facing: null, close_ranks: false };
   const answer = shadingOf(engine, view, { ...reach, ability: "holo_decoy" });
   expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
+});
+
+test("a follower's or a point's spots are drawn grown by the Base that stands there", () => {
+  const grid = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
+  const found = { ...grid, base: null };
+  const model = view.units[0]?.models[0];
+  if (model === undefined) throw new Error("no model");
+  const answer = shownShading(view, 1, 0, { kind: "ok", value: found });
+  expect(answer).toEqual({ kind: "ok", value: grownShading(found, model.base, model.facing) });
+  const summoned = { ...found, base: { circle: { radius: 160 } } };
+  const drawn = shownShading(view, 1, 0, { kind: "ok", value: summoned });
+  expect(drawn).toEqual({ kind: "ok", value: grownShading(summoned, summoned.base, model.facing) });
+  expect(shownShading(view, 1, 0, { kind: "waiting" })).toEqual({ kind: "waiting" });
 });

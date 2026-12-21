@@ -94,6 +94,24 @@ export function pointShadingOf(
 }
 
 /**
+ * What the board draws for a Follower or point aim: its spots grown by the Base that stands there
+ * (the summoned one where the engine names it, else `model` of `unit`). Snapping keeps the raw
+ * spots.
+ */
+export function shownShading(
+  view: GameView,
+  unit: number,
+  model: number,
+  answer: Answer<Shading>,
+): Answer<Shading> {
+  if (answer.kind !== "ok") return answer;
+  const found = view.units.find((each) => each.id === unit)?.models[model];
+  if (found === undefined) return answer;
+  const base = answer.value.base ?? found.base;
+  return { kind: "ok", value: grownShading(answer.value, base, found.facing) };
+}
+
+/**
  * The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. While
  * `held` under a drag, an end that may not be ended on (terrain) is not snapped (#89).
  */
