@@ -190,6 +190,7 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         // Nothing to copy. The slices here, attacks' weapon names, point into static content.
         .activation_started,
         .activation_ending,
+        .activation_ended,
         .action_started,
         .attack_resolved,
         .ability_resolved,

@@ -7,20 +7,33 @@ const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
+const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
 const shared = @import("shared.zig");
 
 /// In 1/100 inch.
 const seek_distance = 1200;
 
-/// Needs the engine to take a PLACE's direction from the player's choice (`abilities/place.zig`).
-pub const bloodshard_blink: Ability = Ability.todo(.passive);
+/// The player's choice rides on the PLACE's path (`LeaderPath.towards`, judged in
+/// `abilities/place.zig`); the Effect it leaves is read here.
+pub const bloodshard_blink: Ability = .{ .kind = .passive, .answer = blinkAnswer };
 pub const seek_bloodshed: Ability = .{
     .kind = .reaction,
     .triggers = &.{.supply_reduced},
     .eligible = seekEligible,
     .resolve = seekResolve,
 };
+
+/// R-215: BUFF RoA (1) against the Enemy Unit the last PLACE went towards, until the End of the
+/// Round.
+fn blinkAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (holder != .effect or question.* != .weapon) return;
+    const weapon = &question.weapon;
+    if (weapon.attacker != holder.effect.unit) return;
+    const named = holder.effect.effect.kind.ability_defined[0];
+    if (weapon.target == null or weapon.target.? != named) return;
+    weapon.rate_of_attack.addBuff(1);
+}
 
 /// Another Friendly Unit Within 12" of this one lost Supply, and this one is Unengaged.
 fn seekEligible(reader: *const Reader, occasion: abilities.Occasion) bool {

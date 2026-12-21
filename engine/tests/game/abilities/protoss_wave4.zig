@@ -689,7 +689,7 @@ fn shuttleStart(s: *GameScenario) !engine.UnitId {
     s.sizeTokens(token_radius);
     try zones(s);
     const reaver = try s.unit(0, .reaver, 1, &.{.shuttle});
-    _ = try s.put(1, .marine, .{ .at = &.{at(5000, 3000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(3500, 2500)} });
     return reaver;
 }
 
@@ -770,4 +770,231 @@ test "Shuttle: declining leaves the Reaver in Reserves and the indicator goes" {
     try expect((try s.command(0, .{ .ability_input = .{ .decline = true } })) == .accepted);
     try expect(!s.unitOf(reaver).onBattlefield());
     try expectEqual(0, s.view().tokens.len);
+}
+
+const Blink = struct {
+    s: GameScenario,
+    slayer: engine.UnitId,
+    enemy: engine.UnitId,
+    other: engine.UnitId,
+
+    /// A Slayer at (1000, 1000), an Enemy Marine straight above it and another to the side.
+    fn init() !Blink {
+        var s = GameScenario.init(open_ground);
+        errdefer s.deinit();
+        const slayer = try s.put(0, .slayer, .{ .at = &.{at(1000, 1000)} });
+        const enemy = try s.put(1, .marine, .{ .at = &.{at(1000, 3000)} });
+        const other = try s.put(1, .marine, .{ .at = &.{at(3500, 1000)} });
+        try s.deal(0, reaction_cards);
+        try turn(&s, .movement, slayer);
+        return .{ .s = s, .slayer = slayer, .enemy = enemy, .other = other };
+    }
+
+    fn blink(b: *Blink, to: Point, towards: ?engine.UnitId) !engine.StepResult {
+        return b.s.use(.{
+            .unit = b.slayer,
+            .ability = .blink,
+            .path = .{ .to = to, .towards = towards },
+            .payment = &.{0},
+        });
+    }
+
+    fn rate(b: *Blink, target: engine.UnitId) u8 {
+        const stats = protoss_support.statsOf(&b.s, b.slayer, .particle_disruptors, target);
+        return (stats catch unreachable).rate_of_attack;
+    }
+};
+
+test "Bloodshard Blink: PLACE Directly Towards the Enemy Unit buffs RoA against it only" {
+    var b = try Blink.init();
+    defer b.s.deinit();
+    const printed = b.rate(b.enemy);
+    try expect(try b.blink(at(1000, 1600), b.enemy) == .accepted);
+    try expectEqual(at(1000, 1600), positionOf(&b.s, b.slayer));
+    try expectEqual(printed + 1, b.rate(b.enemy));
+    try expectEqual(printed, b.rate(b.other));
+}
+
+test "Bloodshard Blink: any distance up to X along the line is Directly Towards" {
+    var b = try Blink.init();
+    defer b.s.deinit();
+    try expect(try b.blink(at(1000, 1250), b.enemy) == .accepted);
+}
+
+test "Bloodshard Blink: an end off the line, a Friendly target and no ability are refused" {
+    var b = try Blink.init();
+    defer b.s.deinit();
+    try expectEqual(.end_illegal, (try b.blink(at(1200, 1500), b.enemy)).rejected);
+    const friend = try b.s.put(0, .zealot, .{ .at = &.{at(2500, 2500)} });
+    try expectEqual(.target_illegal, (try b.blink(at(1000, 1600), friend)).rejected);
+    const stalker = try b.s.put(0, .stalker, .{ .at = &.{at(500, 500)} });
+    try b.s.decide(.{ .unit_turn = .{ .player = 0, .unit = stalker, .stage = .before_action } });
+    const plain = try b.s.use(.{
+        .unit = stalker,
+        .ability = .blink,
+        .path = .{ .to = at(500, 1100), .towards = b.enemy },
+        .payment = &.{0},
+    });
+    try expectEqual(.not_eligible_now, plain.rejected);
+}
+
+test "Bloodshard Blink: a plain Blink is as before and buffs nothing" {
+    var b = try Blink.init();
+    defer b.s.deinit();
+    const printed = b.rate(b.enemy);
+    try expect(try b.blink(at(1200, 1500), null) == .accepted);
+    try expectEqual(printed, b.rate(b.enemy));
+}
+
+/// A Scarab of player 0 that counts as summoned, as `Ctx.removeUnit` needs.
+fn summonedScarab(s: *GameScenario, placed: GameScenario.Put) !engine.UnitId {
+    const scarab = try s.put(0, .scarab, placed);
+    var held = s.unitOf(scarab).*;
+    // Any parent will do for the tests: the Unit is only ever removed.
+    held.summoned_by = scarab;
+    try s.replaceUnit(held);
+    return scarab;
+}
+
+/// The Scarab left the battlefield and is not Destroyed: its Unit is gone.
+fn removed(s: *GameScenario, unit: engine.UnitId) bool {
+    return s.view().findUnit(unit) == null;
+}
+
+const all_ones: [32]engine.Event.DieFace = @splat(1);
+
+/// How many attacks `unit` declared among `events`, and against whom (the last).
+fn declaredBy(events: []const engine.Event, unit: engine.UnitId) ?engine.UnitId {
+    var target: ?engine.UnitId = null;
+    for (events) |event| {
+        if (event == .attack_declared and event.attack_declared.unit == unit) {
+            target = event.attack_declared.target;
+        }
+    }
+    return target;
+}
+
+/// A Scarab at (1000, 1000); `ender` of `profile` stands `gap` away from its Base (1/100 inch)
+/// and ends its Activation, for `owner`.
+fn endsActivation(
+    s: *GameScenario,
+    scarab: engine.UnitId,
+    owner: engine.PlayerId,
+    profile: data.UnitProfileId,
+    gap: i32,
+) !struct { unit: engine.UnitId, events: []const engine.Event } {
+    _ = scarab;
+    const x = 1000 + radiusOf(.scarab) + gap + radiusOf(profile);
+    const unit = try s.put(owner, profile, .{ .at = &.{at(x, 1000)} });
+    try s.forceDice(&all_ones);
+    try s.activation(.assault, owner);
+    try s.apply(.{ .unit_activated = .{ .unit = unit } });
+    try s.decide(.{ .unit_turn = .{ .player = owner, .unit = unit, .stage = .after_action } });
+    const ended = try s.command(owner, .end_activation);
+    return .{ .unit = unit, .events = ended.accepted };
+}
+
+fn detonates(owner: engine.PlayerId, profile: data.UnitProfileId, gap: i32) !bool {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1 - owner, .zealot, .{ .at = &.{at(3500, 2500)} });
+    const ended = try endsActivation(&s, scarab, owner, profile, gap);
+    const struck = declaredBy(ended.events, scarab) == ended.unit;
+    try expectEqual(struck, removed(&s, scarab));
+    return struck;
+}
+
+test "Proximity Detonation: an Enemy Ground Unit ending its Activation within 2 inches" {
+    try expect(try detonates(1, .marine, 150));
+    try expect(!try detonates(1, .marine, 300));
+    try expect(!try detonates(1, .raven, 150));
+    try expect(!try detonates(0, .marine, 150));
+}
+
+test "Proximity Detonation: the next Activation is asked once it has resolved" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(0, .zealot, .{ .at = &.{at(3500, 2500)} });
+    _ = try endsActivation(&s, scarab, 1, .marine, 150);
+    try expectEqual(0, s.view().decisionTop().?.activation.player);
+}
+
+/// A Scarab that charges the Marine 2.5 inches off and ends in Base contact.
+const Charged = struct { s: GameScenario, scarab: engine.UnitId, events: []const engine.Event };
+
+fn scarabCharges() !Charged {
+    var s = GameScenario.init(open_ground);
+    errdefer s.deinit();
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
+    const reach = radiusOf(.scarab) + 250 + radiusOf(.marine);
+    const marine = try s.put(1, .marine, .{ .at = &.{at(1000 + reach, 1000)} });
+    try s.activation(.assault, 0);
+    try s.forceDice(&.{6});
+    const declared = try s.command(0, try protoss_support.chargeAt(&s, scarab, marine));
+    _ = declared.accepted;
+    try s.forceDice(&all_ones);
+    const moved = try s.command(0, .{ .charge_move = .{ .to = at(1250, 1000) } });
+    return .{ .s = s, .scarab = scarab, .events = moved.accepted };
+}
+
+test "Explosive Charge: a successful Charge, then a Close Combat Attack, then removed" {
+    var charged = try scarabCharges();
+    defer charged.s.deinit();
+    try expect(declaredBy(charged.events, charged.scarab) != null);
+    try expect(removed(&charged.s, charged.scarab));
+}
+
+test "Explosive Charge: the Scarab's own Close Combat Attack Action leaves it standing" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const scarab = try s.put(0, .scarab, .{ .at = &.{at(1000, 1000)} });
+    const reach = radiusOf(.scarab) + radiusOf(.marine);
+    const marine = try s.put(1, .marine, .{ .at = &.{at(1000 + reach, 1000)} });
+    try turn(&s, .combat, scarab);
+    try s.forceDice(&all_ones);
+    const struck = try s.command(0, .{ .close_combat_attack = .{
+        .unit = scarab,
+        .target = marine,
+        .weapon = 0,
+    } });
+    try expect(struck == .accepted);
+    try expect(s.unitOf(scarab).onBattlefield());
+}
+
+test "Proximity Detonation: Pylon Overwatch and the Scarab both resolve, then the next Activation" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const pylon = try pylonAt(&s, false);
+    const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1500)} });
+    const x = 1000 + radiusOf(.scarab) + 150 + radiusOf(.marine);
+    const marine = try s.put(1, .marine, .{ .at = &.{at(x, 1500)} });
+    try s.deal(0, reaction_cards);
+    try s.forceDice(&all_ones);
+    try s.activation(.assault, 1);
+    try s.apply(.{ .unit_activated = .{ .unit = marine } });
+    try s.decide(.{ .unit_turn = .{ .player = 1, .unit = marine, .stage = .after_action } });
+    var struck = std.EnumSet(enum { pylon, scarab }).empty;
+    var step = try s.command(1, .end_activation);
+    for (0..6) |_| {
+        if (step == .accepted) {
+            if (declaredBy(step.accepted, scarab) != null) struck.insert(.scarab);
+            if (declaredBy(step.accepted, pylon) != null) struck.insert(.pylon);
+        }
+        const top = s.view().decisionTop().?;
+        if (top == .activation) break;
+        if (top != .reaction_window) break;
+        step = try s.command(0, .{ .react = .{
+            .unit = pylon,
+            .ability = .pylon_overwatch,
+            .payment = &.{0},
+        } });
+        if (step == .rejected) step = try s.command(top.reaction_window.player, .decline_reaction);
+    }
+    try expect(struck.contains(.pylon));
+    try expect(struck.contains(.scarab));
+    try expect(removed(&s, scarab));
+    // Every Unit has activated, so the Round turns over to who goes first next.
+    try expect(s.view().decisionTop().? == .choice);
 }

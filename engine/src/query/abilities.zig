@@ -395,6 +395,7 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .action_resolved,
         .activation_started,
         .activation_ending,
+        .activation_ended,
         .action_started,
         .debuff_received,
         .charge_rolled,

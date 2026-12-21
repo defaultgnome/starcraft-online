@@ -85,6 +85,9 @@ pub const LeaderPath = struct {
     facing: ?geometry.Facing = null,
     /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
     follower_facings: []const geometry.Facing = &.{},
+    /// Bloodshard Blink: the Enemy Unit this PLACE goes Directly Towards; only `place.place`
+    /// reads it.
+    towards: ?ids.UnitId = null,
 };
 
 pub const Command = union(enum) {

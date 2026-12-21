@@ -455,6 +455,10 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
   const model = hit !== null && hit.unit === unit ? hit.model : 0;
   if (draft.aim === "path") {
     const to = onMap(view, world);
+    const towards = blinkTowards(view, draft, unit, hit);
+    if (towards !== undefined) {
+      return { path: { leader: draft.path?.leader ?? 0, to: draft.path?.to ?? to, towards } };
+    }
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
     return { path: { leader: model, to: draft.path?.to ?? to } };
@@ -462,6 +466,20 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
   return draft.aim === "unit" ? { target: { unit } } : null;
+}
+
+// ponytail: Bloodshard Blink's choice is a tap on an Enemy Unit's Model while Blink is aimed
+// (a Model cannot be set on another anyway); the same tap again takes it back. No line preview.
+function blinkTowards(
+  view: GameView,
+  draft: Draft,
+  unit: number,
+  hit: { unit: number } | null,
+): number | null | undefined {
+  if (draft.ability !== "blink" || hit === null || hit.unit !== unit) return undefined;
+  const owner = (id: number | null) => view.units.find((one) => one.id === id)?.owner;
+  if (owner(unit) === owner(draft.unit)) return undefined;
+  return draft.path?.towards === unit ? null : unit;
 }
 
 /** Where an ability comes from: the Unit's own, or one of the player's cards. */

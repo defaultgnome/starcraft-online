@@ -2,6 +2,8 @@
 //! ability not written yet.
 
 const abilities = @import("../../abilities.zig");
+const data = @import("data");
+const ids = @import("../../ids.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Arrival = abilities.Arrival;
 const Permit = abilities.Permit;
@@ -34,14 +36,90 @@ pub const bloodshard_monument: Ability = .{
     .eligible = monumentEligible,
     .on = monumentOn,
 };
-pub const explosive_charge: Ability = Ability.todo(.passive);
+/// "Immediately after this Unit completes a successful Charge": a Close Combat Attack against one
+/// of its targets, then it is removed.
+pub const explosive_charge: Ability = .{
+    .kind = .passive,
+    .triggers = &.{ .charge_succeeded, .attack_resolved },
+    .eligible = chargeEligible,
+    .on = chargeOn,
+};
 /// Against Attacks and Special Abilities alike, as Combat Shield grants it (R-130).
 pub const nimble: Ability = .{ .kind = .passive, .answer = nimbleAnswer };
-pub const proximity_detonation: Ability = Ability.todo(.passive);
+/// R-213: an Enemy Ground Unit ends its Activation within 2" of this Unit, in any Phase.
+pub const proximity_detonation: Ability = .{
+    .kind = .passive,
+    .triggers = &.{ .activation_ended, .attack_resolved },
+    .eligible = detonationEligible,
+    .on = detonationOn,
+};
 
 // Distances in 1/100 inch, as the cards print them.
+const detonation_distance = 200;
 const overwatch_distance = 800;
 const monument_distance = 800;
+
+/// The marker Effect says the Scarab's Close Combat Attack was started: only then does its end
+/// remove the Scarab, and only the Effect's listener runs it.
+fn detonate(
+    ctx: *Ctx,
+    scarab: ids.UnitId,
+    target: ids.UnitId,
+    source: data.AbilityId,
+) Ctx.Error!void {
+    try ctx.addEffect(scarab, .{ .source = source, .kind = .{ .ability_defined = .{ 0, 0 } } });
+    try ctx.closeCombatAttack(scarab, target);
+}
+
+/// Its Close Combat Attack is resolved: the Scarab leaves the battlefield, not Destroyed.
+fn removedAfterAttack(occasion: abilities.Occasion) bool {
+    if (occasion.effect == null) return false;
+    return occasion.trigger.attack_resolved.unit == occasion.carrier.?;
+}
+
+fn removeScarab(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    try ctx.removeUnit(occasion.carrier.?);
+}
+
+fn detonationEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
+    if (occasion.trigger == .attack_resolved) return removedAfterAttack(occasion);
+    if (occasion.effect != null) return false;
+    const scarab = occasion.owner.unitOrNull() orelse return false;
+    const ended = occasion.trigger.activation_ended.unit;
+    if (!reader.isEnemy(scarab, ended) or !reader.onBattlefield(ended)) return false;
+    if (!reader.hasTag(ended, .ground)) return false;
+    return reader.unitWithin(scarab, ended, detonation_distance);
+}
+
+fn detonationOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    if (occasion.trigger == .attack_resolved) return removeScarab(ctx, occasion);
+    const scarab = occasion.owner.unitOrNull().?;
+    try detonate(ctx, scarab, occasion.trigger.activation_ended.unit, .proximity_detonation);
+}
+
+fn chargeEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
+    if (occasion.trigger == .attack_resolved) return removedAfterAttack(occasion);
+    if (occasion.effect != null) return false;
+    const scarab = occasion.owner.unitOrNull() orelse return false;
+    return occasion.trigger.charge_succeeded.unit == scarab and
+        firstStanding(reader, occasion.trigger.charge_succeeded.targets) != null;
+}
+
+/// ponytail: the first target; ask when a Scarab charges two Units.
+fn chargeOn(ctx: *Ctx, occasion: abilities.Occasion) Ctx.Error!void {
+    if (occasion.trigger == .attack_resolved) return removeScarab(ctx, occasion);
+    const scarab = occasion.owner.unitOrNull().?;
+    const targets = occasion.trigger.charge_succeeded.targets;
+    const target = firstStanding(&ctx.reader, targets) orelse return;
+    try detonate(ctx, scarab, target, .explosive_charge);
+}
+
+fn firstStanding(reader: *const Reader, targets: []const ids.UnitId) ?ids.UnitId {
+    for (targets) |target| {
+        if (reader.onBattlefield(target)) return target;
+    }
+    return null;
+}
 
 fn monumentEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const pylon = occasion.owner.unitOrNull() orelse return false;

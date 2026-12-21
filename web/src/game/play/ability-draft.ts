@@ -34,6 +34,8 @@ export interface DraftPath {
   leader: number;
   to: Point;
   facing?: number | null;
+  /** Bloodshard Blink: the Enemy Unit the PLACE goes Directly Towards. */
+  towards?: number | null;
 }
 
 export interface Opening {
@@ -134,7 +136,8 @@ export function edit(draft: Draft, change: Edit): Draft {
   }
   // A path named anew (a tap, a drag) keeps the way the player turned the Unit.
   if ("path" in change) {
-    const path = change.path === null ? null : { facing: draft.path?.facing, ...change.path };
+    const kept = { facing: draft.path?.facing, towards: draft.path?.towards };
+    const path = change.path === null ? null : { ...kept, ...change.path };
     return { ...draft, path };
   }
   if ("pay" in change) {
@@ -159,6 +162,7 @@ export function stagedOf(draft: Draft): Staged | null {
           followers: [],
           facing: draft.path.facing ?? null,
           follower_facings: [],
+          towards: draft.path.towards ?? null,
         };
   if (mode === "input") return { kind: "ability_input", targets, path };
   if (unit === null) return null;

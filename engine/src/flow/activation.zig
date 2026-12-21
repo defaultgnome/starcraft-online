@@ -142,6 +142,8 @@ fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     }
     // R-116: a Borrowed Action is no Activation: none ends, and the marker stays as it was.
     if (resolution_file.borrowing(exec.state) == unit) return stack.dismiss(exec);
+    // A removed Unit is gone from the view: the Unit Turn still names its player.
+    const owner = if (exec.view().findUnit(unit)) |held| held.owner else turnPlayer(exec);
     const depth = exec.view().decisions.len;
     const ending: Trigger = .{ .activation_ending = .{ .unit = unit } };
     try notify.notifyFrom(exec, ending, .{});
@@ -149,16 +151,26 @@ fn endTurn(exec: *Exec, unit: ids.UnitId, reached: Stage) Exec.Error!void {
     assert(exec.view().decisions.len == depth);
     try expiry.endActivation(exec, .plain);
     const phase = exec.view().phase;
-    try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
+    if (exec.view().findUnit(unit) != null) {
+        try exec.emit(.{ .activation_marked = .{ .unit = unit, .phase = phase } });
+    }
     const forced = try order.forceNext(exec, unit);
     try stack.dismiss(exec);
     try stack.dismiss(exec);
-    const next = try order.nextPlayer(exec, exec.view().findUnit(unit).?.owner, forced);
+    const next = try order.nextPlayer(exec, owner, forced);
     try stack.ask(exec, .{ .activation = .{ .player = next } }, .nothing);
     // R-196: a Reaction to the end (Overwatch) cannot wait inside it, so its window opens here.
-    try reactions.offer(exec, ending);
+    // A removed Unit (a Scarab that struck) is gone: nothing reacts to its end.
+    if (exec.view().findUnit(unit) != null) {
+        try reactions.offer(exec, ending);
+        try notify.notify(exec, .{ .activation_ended = ending.activation_ending });
+    }
     // A window this opens is answered before the next Unit activates.
     try expiry.endActivation(exec, .grants);
+}
+
+fn turnPlayer(exec: *const Exec) ids.PlayerId {
+    return exec.view().decisionTop().?.unit_turn.player;
 }
 
 /// R-116: a Unit Turn for `unit` on top of the active Unit's, for one action. No Activation
@@ -346,7 +358,7 @@ fn advanceTurn(
     stage: Stage,
 ) Exec.Error!void {
     assert(@backingInt(stage) >= @backingInt(turn.stage));
-    const gone = exec.view().findUnit(turn.unit).?.destroyed;
+    const gone = if (exec.view().findUnit(turn.unit)) |held| held.destroyed else true;
     // A Borrowed Action allows no ability after it either.
     const borrowed = resolution_file.borrowing(exec.state) == turn.unit;
     var next = turn;
@@ -498,7 +510,9 @@ fn resolveAction(
     unit: ids.UnitId,
     kind: ActionKind,
 ) Exec.Error!void {
-    if (exec.view().findUnit(unit).?.destroyed) return;
+    // A Unit removed by its own Action (a Scarab's Explosive Charge) has nobody to hear it.
+    const found = exec.view().findUnit(unit) orelse return;
+    if (found.destroyed) return;
     const resolved: Trigger = .{ .action_resolved = .{ .unit = unit, .action = kind } };
     try notify.notifyFrom(exec, resolved, .{});
 }

@@ -22,7 +22,7 @@ const shuttle_enemy_distance = 1000;
 const large_removes_size_max = 1;
 const triangulation_distance = 500;
 
-/// R-209: only the ability named Scarab. The grant buys one use: the Scarab's resolve ends it.
+/// R-212: only the ability named Scarab. The grant buys one use: the Scarab's resolve ends it.
 pub const microfactory: Ability = .{
     .kind = .active,
     .check = aim.noTarget,

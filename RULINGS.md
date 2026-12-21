@@ -611,6 +611,25 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them
   first would split the move command in two. (since v2026_12)
 
+- R-212: Does Microfactory refresh Solarite Scarab and Phasing Scarab too? → No: only the ability
+  named Scarab. It buys one use: once the Scarab is summoned the grant is spent. (since v2026_12)
+
+- R-213: In which Phase does the Scarab's Proximity Detonation trigger? → In any Phase, whenever an
+  Enemy Ground Unit ends its Activation Within 2" of it, though the card prints it under ASSAULT.
+  The attack resolves after any Reaction to that Activation ending has. (since v2026_12)
+
+- R-214: What if a Scarab is within 2" of the Unit but not in base contact? → It still performs
+  its Close Combat Attack with every Model, and a Model of the target is lost as a casualty: an
+  Engaged one first where the two Units are Engaged, else any. The Scarab is then removed from the
+  battlefield, not Destroyed. (since v2026_12)
+
+- R-215: How long does Bloodshard Blink's BUFF RoA (1) last, and must the target be Visible? →
+  Until the End of the Round, against the Unit the PLACE went towards only; it need not be
+  Visible, as a PLACE needs no Line of Sight. (since v2026_12)
+
+- R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
+  end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187

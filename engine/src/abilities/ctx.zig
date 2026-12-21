@@ -15,6 +15,7 @@ const attack_hooks = @import("attack_hooks.zig");
 const eligibility = @import("../query/eligibility.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const geometry = @import("../geometry.zig");
 const fire_wall = @import("fire_wall.zig");
 const impact_file = @import("impact.zig");
@@ -327,6 +328,13 @@ pub const Ctx = struct {
             try activation.consumeAction(ctx.exec, unit);
         }
         try activation.endAfterAction(ctx.exec, unit);
+    }
+
+    /// A Close Combat Attack outside the Unit's Action (Proximity Detonation): every Model
+    /// strikes `target`. A refused aim refuses the command.
+    pub fn closeCombatAttack(ctx: *Ctx, unit: ids.UnitId, target: ids.UnitId) Error!void {
+        const refused = try close_combat.strikeAt(ctx.exec, unit, target);
+        if (refused) |why| return ctx.refuse(why);
     }
 
     /// A Ranged Attack outside the Unit's Activation (Overwatch): one Batch of loadout slot
