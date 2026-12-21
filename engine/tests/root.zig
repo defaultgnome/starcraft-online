@@ -19,6 +19,7 @@ test {
     _ = @import("game/abilities/protoss_zeratul.zig");
     _ = @import("game/abilities/structure.zig");
     _ = @import("game/abilities/terran_faction_cards.zig");
+    _ = @import("game/abilities/terran_firebat.zig");
     _ = @import("game/abilities/terran_goliath.zig");
     _ = @import("game/abilities/terran_jim_raynor.zig");
     _ = @import("game/abilities/terran_marauder.zig");

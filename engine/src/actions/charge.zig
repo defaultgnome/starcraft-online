@@ -178,6 +178,21 @@ pub fn addDice(exec: *Exec, player: ids.PlayerId, count: u8) Exec.Error!?Rejecti
     return null;
 }
 
+/// A Charge that has arrived rolls no IMPACT (Incinerator Gauntlets): nothing if `unit` is not
+/// in the middle of one.
+pub fn dropImpact(exec: *Exec, unit: ids.UnitId) Exec.Error!void {
+    var index = exec.state.resolving.len;
+    while (index > 0) {
+        index -= 1;
+        const kind = exec.state.resolving[index].kind;
+        if (kind != .charge or kind.charge.unit != unit) continue;
+        if (kind.charge.stage != .arrived) continue;
+        const resolving = try stack.writable(exec);
+        resolving[index].kind.charge.impact = false;
+        return;
+    }
+}
+
 pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection {
     const asked = exec.view().decisionTop().?.charge_move;
     const charge = try standingOf(exec, &try close(exec));

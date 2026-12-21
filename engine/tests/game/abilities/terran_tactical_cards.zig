@@ -656,3 +656,45 @@ fn hasEdge(
     }
     return false;
 }
+
+const reactor: engine.CardState = .{ .card = .{ .tactical = .barracks_reactor } };
+
+/// `unit` of player 0 charges `target`, 4 inches away, and arrives; the Marines print no IMPACT.
+fn chargeAndArrive(
+    s: *GameScenario,
+    unit: engine.UnitId,
+    target: engine.UnitId,
+) ![]const engine.Event {
+    try s.forceDice(&.{6});
+    const targets = try s.arena.allocator().dupe(engine.UnitId, &.{target});
+    _ = try accepted(s, 0, .{ .declare_charge = .{ .unit = unit, .targets = targets } });
+    try s.forceDice(&ones);
+    const touching = s.unitOf(unit).models[0].base.circle.radius + radius;
+    return accepted(s, 0, .{ .charge_move = .{ .to = at(1500 - touching, 1000) } });
+}
+
+test "Terran Charge: a Biological Unit's successful Charge rolls IMPACT (1) 4+" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1500, 1000)} });
+    try s.deal(0, &.{reactor});
+    try s.activation(.assault, 0);
+    _ = try chargeAndArrive(&s, marine, enemy);
+    try expect(windowOpen(&s));
+    try s.forceDice(&sixes);
+    const react: engine.Command = .{ .react = .{ .unit = marine, .ability = .terran_charge } };
+    const events = try accepted(&s, 0, react);
+    try expectEqual(1, rolled(events, .impact));
+}
+
+test "Terran Charge: not for a Mechanical Unit" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const goliath = try s.put(0, .goliath, .{ .at = &.{at(1000, 1000)} });
+    const enemy = try s.put(1, .marine, .{ .at = &.{at(1500, 1000)} });
+    try s.deal(0, &.{reactor});
+    try s.activation(.assault, 0);
+    _ = try chargeAndArrive(&s, goliath, enemy);
+    try expect(!windowOpen(&s));
+}

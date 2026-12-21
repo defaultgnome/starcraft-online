@@ -43,6 +43,8 @@ const bases: std.enums.EnumArray(Token.Kind, ?geometry.Base) = .initDefault(
         .dark_swarm = round(28),
         .psionic_storm = round(28),
         .bile_bomb = round(28),
+        // ponytail: size not printed, asked on #42 (R-206).
+        .fire_wall = round(28),
     },
 );
 
