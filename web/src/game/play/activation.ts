@@ -385,8 +385,6 @@ function coherencyOf(
 function abilityAsked(ability: ReturnType<typeof createAbilityPick>) {
   return {
     aimed: ability.shown,
-    /** Why the ability may not be sent as aimed, where only its draft can say. */
-    abilityRefusal: ability.refusal,
     targeted: ability.target,
     paying: ability.paying,
     pay: ability.pay,

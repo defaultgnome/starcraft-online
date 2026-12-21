@@ -86,7 +86,9 @@ function armedPetal(play: Play): Petal | null {
 /** A Leading Model is down, so the others may be placed for you. */
 function canCohere(play: Play): boolean {
   const action = play.action();
-  if (!play.cohering() || action === null) return false;
+  if (!play.cohering()) return false;
+  // An answer that sets Models has no Action armed.
+  if (action === null) return play.staged()?.kind === "ability_input";
   return action === "ability" || action === "deploy" || (play.formationShown() && isPath(action));
 }
 
@@ -127,7 +129,7 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
-      cancel: armed !== null && props.play.cancellable(),
+      cancel: props.play.cancellable(),
       placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
   const petals = createMemo(() => listed(armedPetal(props.play)));

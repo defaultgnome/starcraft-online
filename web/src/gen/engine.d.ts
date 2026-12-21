@@ -1026,7 +1026,7 @@ export interface Move {
   facing: number | null;
 }
 
-export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_previewed" | "disengage_fails" | "in_reserves";
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "disengage_fails" | "in_reserves";
 
 export interface Point {
   x: number;

@@ -1,15 +1,6 @@
 // What the engine answered, drawn over the board: shading, move preview, sight and ruler.
 import { byId } from "../../data/ids";
-import type {
-  Base,
-  BlastCover,
-  GameView,
-  Model,
-  Point,
-  Shading,
-  Unit,
-  Zone,
-} from "../../gen/engine";
+import type { Base, BlastCover, Model, Point, Shading, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
 import { baseReach } from "./base-shape";
 import type { BoardPalette } from "./board-palette";
@@ -59,8 +50,6 @@ export function drawPreview(
   preview: MovePreview,
 ): void {
   const { move, check, followers, lost } = preview;
-  // Only the use can judge it (MORPH): nothing to draw.
-  if (check.problem === "not_previewed") return;
   const colour = check.problem === null ? palette.ok : palette.bad;
   ctx.strokeStyle = colour;
   ctx.lineWidth = 2;
@@ -70,8 +59,7 @@ export function drawPreview(
   ctx.setLineDash([]);
   const leader = unit.models[move.leader];
   if (leader !== undefined) {
-    const base = preview.summoned ?? leader.base;
-    ghost(ctx, camera, move.to, base, move.facing ?? leader.facing, colour);
+    ghost(ctx, camera, move.to, leader.base, move.facing ?? leader.facing, colour);
   }
   const refused = refusedOf(unit, preview);
   for (const spot of followers) {
@@ -174,8 +162,7 @@ export function drawDeployPick(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
   palette: BoardPalette,
-  view: GameView,
-  { edges, reach, zones }: DeployPick,
+  { edges }: DeployPick,
 ): void {
   ctx.strokeStyle = palette.ok;
   ctx.lineWidth = edge_px;
@@ -183,89 +170,6 @@ export function drawDeployPick(
     linePath(ctx, camera, [a, b]);
     ctx.stroke();
   }
-  if (reach !== null) {
-    // The same Speed from anywhere along each line the Leading Model starts on.
-    ctx.save();
-    clipOut(ctx, camera, zones);
-    clipToGround(ctx, camera, view, reach.inset);
-    // One path, one fill: overlapping capsules are shaded once.
-    // ponytail: shades legal centres; the move preview grows its shading by the Base
-    // (grownShading). Grow by the Base if players read the gap as wrong.
-    ctx.beginPath();
-    for (const { a, b } of reach.lines) {
-      capsuleRing(a, b, reach.distance).forEach((point, index) => {
-        const { x, y } = toScreen(camera, point);
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-    }
-    ctx.globalAlpha = shading_alpha;
-    ctx.fillStyle = palette.reach;
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-/** Keeps what is drawn next out of each of `zones`. */
-function clipOut(ctx: CanvasRenderingContext2D, camera: Viewport, zones: readonly Zone[]): void {
-  // One clip per zone: they intersect, where one even-odd path would reopen an overlap.
-  const far_px = 1e6;
-  for (const { box } of zones) {
-    const min = toScreen(camera, box.min);
-    const max = toScreen(camera, box.max);
-    ctx.beginPath();
-    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
-    ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
-    ctx.clip("evenodd");
-  }
-}
-
-/** Keeps what is drawn next on the battlefield, `inset` from its edge, and out of its walls. */
-// ponytail: walls by their footprint, not grown by the Base, and an IMPASSABLE platform stays
-// shaded (telling one needs the engine's `isImpassable`). The engine still refuses both.
-function clipToGround(
-  ctx: CanvasRenderingContext2D,
-  camera: Viewport,
-  { map, removed_terrain }: GameView,
-  inset: number,
-): void {
-  const min = toScreen(camera, { x: inset, y: inset });
-  const max = toScreen(camera, { x: map.width - inset, y: map.height - inset });
-  ctx.beginPath();
-  ctx.rect(min.x, min.y, max.x - min.x, max.y - min.y);
-  ctx.clip();
-  const far_px = 1e6;
-  for (const [index, { kind, size, footprint }] of map.terrain.entries()) {
-    if (kind !== "wall" || size < 2 || removed_terrain?.includes(index)) continue;
-    ctx.beginPath();
-    ctx.rect(-far_px, -far_px, 2 * far_px, 2 * far_px);
-    footprint.forEach((point, corner) => {
-      const { x, y } = toScreen(camera, point);
-      if (corner === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-    ctx.clip("evenodd");
-  }
-}
-
-/** The outline of the points within `radius` of the segment a-b. */
-function capsuleRing(a: Point, b: Point, radius: number): Point[] {
-  const steps = 12;
-  const heading = Math.atan2(b.y - a.y, b.x - a.x);
-  const ring: Point[] = [];
-  // Half a turn round each end, the first from one side of the segment to the other.
-  for (const [end, start] of [
-    [b, heading - Math.PI / 2],
-    [a, heading + Math.PI / 2],
-  ] as const) {
-    for (let step = 0; step <= steps; step += 1) {
-      const angle = start + (Math.PI * step) / steps;
-      ring.push({ x: end.x + radius * Math.cos(angle), y: end.y + radius * Math.sin(angle) });
-    }
-  }
-  return ring;
 }
 
 /** Rings every Model of the Units an Action may name. */

@@ -10,9 +10,8 @@ import type {
   DeployWay,
   GameView,
   Point,
-  Zone,
 } from "../../gen/engine";
-import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
+import type { BoardModel, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
@@ -42,17 +41,6 @@ type StagedDeploy = Extract<Staged, { kind: "deploy" }>;
 
 /** What the engine says of a Deploy to a spot, or why it could not. */
 type Checked = { kind: "ok"; check: DeployCheck } | { kind: "failed"; message: string };
-
-/** The Entry Edges of a Deploy and the ground its Leading Model may be set on. */
-export function deployArea(check: DeployCheck): DeployPick {
-  const { edges, starts, reach, range, placed, radius } = check;
-  const zones = check.zones.map((zone) => grown(zone, radius));
-  // A Model set down is drawn its PLACE's range; one moved in, its Speed.
-  const distance = placed ? range : reach;
-  const lines =
-    distance > 0 && starts.length > 0 ? { lines: starts, distance, inset: radius } : null;
-  return { edges, reach: lines, zones };
-}
 
 export function createEntryPick(options: EntryPickOptions) {
   const stage = createPathStage(options);
@@ -157,7 +145,7 @@ function createLeading(
     const via = ways.chosen();
     const found = pick === null || via === null ? null : checkOf(pick.unit, { x: 0, y: 0 }, via);
     const edges = found?.kind === "ok" ? found.check.edges : [];
-    options.board.setDeployPick(pick === null ? null : { edges, reach: null, zones: [] });
+    options.board.setDeployPick(pick === null ? null : { edges });
     const asking = pick !== null && via !== null && !committed();
     options.board.setDeployReach(asking ? reachOf(pick, via) : null);
   };
@@ -273,17 +261,6 @@ function placedPreview(preview: Preview, board: BoardModel, { unit, to }: Staged
   if (lost.length === 0) return preview;
   const lines = [...preview.lines, "Place every Model In Coherency."];
   return { lines, ready: false, lost: [], bad: true };
-}
-
-/** `zone` grown by a Base's `radius`: where that Base's centre would put it in the zone. */
-// ponytail: square corners and the Base's longest reach; an oval side-on may stand a bit closer.
-function grown({ box: { min, max } }: Zone, radius: number): Zone {
-  return {
-    box: {
-      min: { x: min.x - radius, y: min.y - radius },
-      max: { x: max.x + radius, y: max.y + radius },
-    },
-  };
 }
 
 function reachPreview(check: DeployCheck): Preview {

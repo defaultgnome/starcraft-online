@@ -19,7 +19,6 @@ import type {
   Segment,
   Shading,
   Unit,
-  Zone,
 } from "../../gen/engine";
 import { fitViewport, pan, toWorld, type Viewport, zoomAt } from "../../maps/page/viewport";
 import { tools } from "../tools";
@@ -110,13 +109,6 @@ export interface Readout {
 /** A Deploy being picked: where it may come over, and the spot it goes to. */
 export interface DeployPick {
   edges: Segment[];
-  /**
-   * The Leading Model may end within `distance` (1/100 inch) of `lines`, where it starts, its
-   * centre `inset` or more inside the battlefield's edge.
-   */
-  reach: { lines: Segment[]; distance: number; inset: number } | null;
-  /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
-  zones: Zone[];
 }
 
 export interface RulerReading {
@@ -359,13 +351,17 @@ function createAim(onBoard: (unit: number) => boolean) {
   const [aim_raw, setFollowerAim] = createSignal<FollowerAim | null>(null);
   const [pointAim, setPointAim] = createSignal<PointAim | null>(null);
   const [pointBase, setPointBase] = createSignal<Base | null>(null);
+  const [pointFacing, setPointFacing] = createSignal(0);
   return {
     pointAim,
     // `base`: the body that lands at the point, if any; a blast has none.
     pointBase,
+    /** The way the body that lands at the point faces: the last point's turn. */
+    pointFacing,
     setPointAim: (aim: PointAim | null, base: Base | null = null) => {
       setPointAim(aim);
       setPointBase(base);
+      setPointFacing(aim?.facings.at(-1) ?? 0);
     },
     followerAim: createMemo(() => {
       const aim = aim_raw();
@@ -384,7 +380,7 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
     const deploy = picks.deployReach();
     if (deploy !== null) return deployShadingOf(options.engine(), options.view(), deploy);
-    return shadingOf(options.engine(), options.view(), picks.reach());
+    return shadingOf(options.engine(), options.view(), picks.reach(), picks.unitOf);
   });
   // What is drawn: where a body lands, the spots grown by its Base; `shading` stays raw to snap to.
   const shown = createMemo((): Answer<Shading> => {
@@ -400,8 +396,8 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
       return shownShading(found, leader?.base ?? null, deploy.facing ?? 0);
     }
     if (picks.pointAim() === null) return found;
-    const base = picks.pointBase() ?? (found.kind === "ok" ? found.value.base : null);
-    return shownShading(found, base, 0);
+    const base = picks.pointBase();
+    return shownShading(found, base, picks.pointFacing());
   });
   const preview = createMemo(
     (): Answer<MovePreview> =>
@@ -458,12 +454,6 @@ export function ghostUnit(
   const [draft, placed] = [picks.draft(), picks.placed()];
   const unit = draft === null ? undefined : picks.unitOf(draft.unit);
   if (draft === null || unit === undefined) return [];
-  // A SUMMON's ghost is the new Unit's: the acting Unit stays where it is.
-  const base = preview.kind === "ok" ? preview.value.summoned : undefined;
-  const leader = unit.models[draft.leader];
-  if (base !== undefined && leader !== undefined) {
-    return [{ ...unit, models: [{ ...leader, base, position: draft.to }] }];
-  }
   // An arriving Unit stands nowhere: a Model not put down is where the engine would set it.
   const set =
     picks.arriving()?.id === unit.id && preview.kind === "ok" ? preview.value.followers : [];

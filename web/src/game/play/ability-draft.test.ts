@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { aimed, type Draft, draftOf, edit, stagedOf, targets_max } from "./ability-draft";
+import type { ContentData } from "../../gen/data";
+import type { GameView } from "../../gen/engine";
+import {
+  aimed,
+  type Draft,
+  draftOf,
+  edit,
+  pathMover,
+  stagedOf,
+  targets_max,
+} from "./ability-draft";
 
 const use = draftOf({ mode: "use", unit: 1, owner: { unit: 1 }, ability: "orders" });
 
@@ -162,5 +172,46 @@ describe("turning in an ability draft (R-192, R-195)", () => {
     const turned = edited(use, { path: { leader: 0, to: { x: 1, y: 1 }, facing: 12 } });
     const moved = edit(turned, { path: { leader: 0, to: { x: 5, y: 5 } } });
     expect(stagedOf(moved)).toMatchObject({ path: { to: { x: 5, y: 5 }, facing: 12 } });
+  });
+});
+
+describe("the Unit whose Move an ability path stages", () => {
+  const model = { position: { x: 0, y: 0 }, base: { circle: { radius: 40 } } };
+  const unit = (id: number, models: unknown[], extra = {}) => ({
+    id,
+    owner: 0,
+    profile: "marine",
+    models,
+    ...extra,
+  });
+  const view = {
+    units: [
+      unit(1, [model]),
+      unit(2, [], { summoned_by: 1 }),
+      unit(3, [model], { summoned_by: 1, ability: null }),
+    ],
+    tokens: [],
+  } as unknown as GameView;
+  const content = {
+    units: [{ id: "roachling", base_diameter_mm: 25, base_shape: { round: {} } }],
+  } as unknown as ContentData;
+  const open = (extra: object) =>
+    draftOf({ mode: "use", unit: 1, owner: { unit: 1 }, ability: "blink", ...extra } as never);
+
+  it("is the acting Unit for an on-board move", () => {
+    expect(pathMover(view, content, open({ takes_path: true }))).toMatchObject({
+      unit: 1,
+      ability: "blink",
+      standIn: null,
+    });
+  });
+
+  it("stands the Models an ability makes in for the acting Unit", () => {
+    const arrives = { profile: "roachling", models: 3 };
+    const draft = { ...open({ takes_path: true }), listed: { arrives } } as unknown as Draft;
+    const mover = pathMover(view, content, draft);
+    expect(mover).toMatchObject({ unit: 1 });
+    expect(mover?.standIn?.id).toBe(1);
+    expect(mover?.standIn?.models).toHaveLength(3);
   });
 });

@@ -208,6 +208,7 @@ function setup(options: Setup = {}) {
       setCasualties: vi.fn(),
       setReadout: vi.fn(),
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
+      draft,
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
       setFollowerAim: vi.fn(),
       setArriving: vi.fn((unit: Unit | null) => void setArriving(unit)),
@@ -703,7 +704,7 @@ describe("Deploy", () => {
     act(() => play.cycle(1));
     expect(board.selected()).toBe(4);
     expect(play.action()).toBe("deploy");
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge], reach: null, zones: [] });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges: [edge] });
     expect(board.setDeployReach).toHaveBeenLastCalledWith({
       unit: 4,
       via: { entry_edge: {} },
@@ -827,7 +828,7 @@ describe("Deploy of several Models", () => {
     const reach = { unit: 4, via: { entry_edge: {} }, leader: 0, facing: null };
     expect(board.setDeployReach).toHaveBeenLastCalledWith(reach);
     const edges = [{ a: { x: 600, y: 0 }, b: { x: 1800, y: 0 } }];
-    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges, reach: null, zones: [] });
+    expect(board.setDeployPick).toHaveBeenLastCalledWith({ edges });
     const arriving = board.setArriving.mock.lastCall?.[0];
     expect(arriving?.models).toHaveLength(3);
     expect(arriving?.models[0]?.base).toEqual({ circle: { radius: 63 } });
