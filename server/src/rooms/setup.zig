@@ -167,7 +167,7 @@ test "two Standard lists build a Setup with each seat's Draft cards" {
         arena.allocator(),
         .{ first, second },
         .{ .scale = .standard },
-        .seed,
+        .hollowmere_divide,
         1,
     );
     const draft = setup.cards.draft;
@@ -209,12 +209,8 @@ test "the game is played on the table's map" {
         &.{ .typhoon, .gauntlet },
     );
     const limits: api.Limits = .{ .scale = .standard };
-    // Hollowmere Divide and the seed map are told apart by their first wall.
-    const chosen = [_]struct { api.MapId, i32 }{ .{ .hollowmere_divide, 1500 }, .{ .seed, 2400 } };
-    for (chosen) |case| {
-        const setup = try build(arena.allocator(), .{ list, list }, limits, case[0], 1);
-        try std.testing.expectEqual(case[1], setup.map.terrain[0].footprint[0].x);
-    }
+    const setup = try build(arena.allocator(), .{ list, list }, limits, .hollowmere_divide, 1);
+    try std.testing.expectEqual(1500, setup.map.terrain[0].footprint[0].x);
 }
 
 test "Skirmish cards do not fit a Standard map; a list short of cards cannot start" {
@@ -227,11 +223,13 @@ test "Skirmish cards do not fit a Standard map; a list short of cards cannot sta
         &.{ .frontier, .power_lines },
     );
     const limits: api.Limits = .{ .scale = .skirmish };
-    const refused = build(arena.allocator(), .{ skirmish, skirmish }, limits, .seed, 1);
+    const standard_map: api.MapId = .hollowmere_divide;
+    const both = .{ skirmish, skirmish };
+    const refused = build(arena.allocator(), both, limits, standard_map, 1);
     try std.testing.expectError(error.MapDoesNotFit, refused);
     var short = skirmish;
     short.mission_cards = &.{};
-    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, .seed, 1);
+    const incomplete = build(arena.allocator(), .{ short, skirmish }, limits, standard_map, 1);
     try std.testing.expectError(error.ListIncomplete, incomplete);
 }
 
@@ -246,7 +244,7 @@ test "a Custom table refuses Mission Cards that are not the map's scale" {
         &.{ .typhoon, .gauntlet },
     );
     const limits: api.Limits = .{ .custom = .{ .minerals_max = 1000, .gas_max = 100 } };
-    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .seed, 1);
+    const refused = build(arena.allocator(), .{ mixed, mixed }, limits, .hollowmere_divide, 1);
     try std.testing.expectError(error.MapDoesNotFit, refused);
 }
 
