@@ -575,7 +575,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
   Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
 
-- R-202: Where is Universal Carrier's 12" measured from? → From where the destroyed or reduced
+- R-211: Where is Universal Carrier's 12" measured from? → From where the destroyed or reduced
   Enemy Unit stood, not from where it is now: the Models it had when the Supply was reduced. A
   Unit of 0 Supply that is Destroyed counts too. (since v2026_12)
 
