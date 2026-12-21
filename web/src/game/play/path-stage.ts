@@ -1,8 +1,7 @@
 // The open path pick: which Unit's path is being picked, and staging its end.
 import { createSignal } from "solid-js";
-import { byId } from "../../data/ids";
 import type { Engine } from "../../engine/engine";
-import type { GameView, Point, Reach } from "../../gen/engine";
+import type { Deploying, GameView, Point, Reach } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
 import { judgedEnd } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
@@ -50,6 +49,8 @@ export interface PathPick {
   facing: number | null;
   /** The hand-placed Model the turn controls turn; null: the Leading Model. */
   focus: number | null;
+  /** The Unit is coming in from Reserves by this way: the move is its Deploy. */
+  deploy: Deploying | null;
 }
 
 interface Hand {
@@ -77,29 +78,28 @@ export function createPathStage(options: PathPickOptions) {
   const showReach = reachShown(options.board);
   const stageEnd = (asked: Point, { mode = formation(), commit = false, held = false } = {}) => {
     if (pick === null) return;
-    const found = judgedEnd(options.engine(), options.view(), moveOf(pick, asked), held);
+    const found = judgedAt(options, pick, asked, held);
     const to = found.to;
-    const placed = layout(options.view(), pick, to, mode);
+    const placed = layout(options, pick, to, mode);
     // A Close Ranks' Followers are the engine's to place: every tap re-aims the Leading Model.
     const ranks = pick.kind === "close_ranks";
     pick.committed = !ranks && (commit || pick.committed) && found.legal && pick.stuck === null;
     pick.end = to;
     pick.placed = placed;
     setHanded(pick.hands.length);
-    const { unit, kind, leader, facing } = pick;
-    options.board.setDraft(moveOf(pick, to));
+    options.board.setDraft(moveOf(pick, to), pick.deploy);
     options.board.setPlaced(placed);
-    const faced = facing === null ? {} : { facing };
-    options.stage({ kind, unit, leader, to, ...faced });
+    options.stage(stagedOf(pick, to));
     reach();
   };
   const reach = () => {
     if (pick === null) return;
     const moved = pick.committed;
-    showReach(moved ? null : reachFor(pick));
-    options.board.setFollowerAim(moved ? followerAim(options.view(), pick) : null);
+    // A Deploy's Leading Model shading is the entry pick's: it asks the engine for it apart.
+    if (pick.deploy === null) showReach(moved ? null : reachFor(pick));
+    options.board.setFollowerAim(moved ? followerAim(options, pick) : null);
   };
-  const modelOf = (index: number) => byId(options.view().units, pick?.unit ?? -1)?.models[index];
+  const modelOf = (index: number) => options.board.unitOf(pick?.unit ?? -1)?.models[index];
   const turnableNow = () => {
     open();
     const model = pick === null ? undefined : modelOf(pick.focus ?? pick.leader);
@@ -140,6 +140,19 @@ export function createPathStage(options: PathPickOptions) {
   };
 }
 
+function judgedAt(options: PathPickOptions, pick: PathPick, asked: Point, held: boolean) {
+  const move = moveOf(pick, asked);
+  return judgedEnd(options.engine(), options.view(), move, held, pick.deploy);
+}
+
+/** The Staged Action for `pick` ending at `to`: its Deploy, or its path. */
+function stagedOf({ unit, kind, leader, facing, deploy }: PathPick, to: Point): Staged {
+  const faced = facing === null ? {} : { facing };
+  if (deploy === null) return { kind, unit, leader, to, ...faced } as Staged;
+  const via = "entry_edge" in deploy.via ? {} : { via: deploy.via };
+  return { kind: "deploy", unit, leader, to, from: deploy.from, ...faced, ...via };
+}
+
 function reachFor({ kind, unit, leader, distance, facing, chosen }: PathPick): Reach {
   const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
   const any = chosen ? leader : null;
@@ -160,16 +173,24 @@ function reachShown(board: BoardModel) {
 
 // The hands go with the end, and Keep shape is rebuilt from the start, so an edge clamp never
 // bends what comes back.
-function layout(view: GameView, pick: PathPick, to: Point, mode: Formation): HandPlaced[] {
+function layout(
+  { view, board }: PathPickOptions,
+  pick: PathPick,
+  to: Point,
+  mode: Formation,
+): HandPlaced[] {
   // ponytail: no hand placement for a Close Ranks (the follower previews do not judge pinned
   // Models or Engagement kept); add when asked.
   if (pick.kind === "close_ranks") return [];
   const placed = pick.hands.map(({ model, by, facing }) => {
-    const at = onMap(view, offsetBy(to, by));
+    const at = onMap(view(), offsetBy(to, by));
     return facing === undefined ? { model, at } : { model, at, facing };
   });
-  const starts = byId(view.units, pick.unit)?.models.map((m) => m.position) ?? [];
-  if (mode === "keep") return keptShape(starts, pick.leader, to, placed, view);
+  // A Deploy has nothing to keep or stand: the engine sets the rest, the hands go over it.
+  // ponytail: no Keep shape for a Deploy (nothing to keep); add if asked.
+  if (pick.deploy !== null) return placed;
+  const starts = board.unitOf(pick.unit)?.models.map((m) => m.position) ?? [];
+  if (mode === "keep") return keptShape(starts, pick.leader, to, placed, view());
   // A Charge's Followers are placed for the player; in other moves they stand until moved.
   if (pick.kind === "charge_move" || pick.stuck !== null) return placed;
   const stood = starts.flatMap((at, model) =>

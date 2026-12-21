@@ -117,13 +117,16 @@ function followersPreview(
 }
 
 /** The staged path as sent: with the Models placed by hand, once the engine takes them all. */
-export function withFollowers(
+export function withFollowers<S extends PathStaged | Extract<Staged, { kind: "deploy" }>>(
   options: PathPickOptions,
   pick: PathPick | null,
-  staged: PathStaged,
-): PathStaged {
+  staged: S,
+): S {
   if (pick === null || pick.placed.length === 0) return staged;
-  if (pick.kind !== "charge_move") return allFollowers(options, pick, staged);
+  // A Charge's and a Deploy's Followers are the engine's to place, hands over its spots.
+  if (pick.kind !== "charge_move" && pick.deploy === null) {
+    return allFollowers(options, pick, staged);
+  }
   const answer = options.board.preview();
   // The board's answer, unless it is not about this end and placement yet (read before flush).
   const fresh =
@@ -132,7 +135,13 @@ export function withFollowers(
     answer.value.placed === pick.placed;
   const current = fresh
     ? answer
-    : askPreview(options.engine(), options.view(), moveOf(pick, staged.to), pick.placed);
+    : askPreview(
+        options.engine(),
+        options.view(),
+        moveOf(pick, staged.to),
+        pick.placed,
+        pick.deploy,
+      );
   if (current.kind !== "ok" || current.value.manual.length === 0) return staged;
   const { manual, manual_facings } = current.value;
   // Facings go only where the player turned a Model by hand; else they follow the leader.
@@ -143,17 +152,24 @@ export function withFollowers(
 }
 
 // Every Follower is where the player has it, placed or still standing: all are sent.
-function allFollowers(options: PathPickOptions, pick: PathPick, staged: PathStaged): PathStaged {
+function allFollowers<S extends PathStaged | Extract<Staged, { kind: "deploy" }>>(
+  options: PathPickOptions,
+  pick: PathPick,
+  staged: S,
+): S {
   const placed = [...pick.placed].sort((a, b) => a.model - b.model);
   const followers = placed.map((hand) => hand.at);
   // Facings go only where the player turned a Model by hand; else they follow the leader.
-  if (!placed.some((hand) => hand.facing !== undefined)) return { ...staged, followers };
-  const unit = byId(options.view().units, pick.unit);
+  if (!placed.some((hand) => hand.facing !== undefined)) return { ...staged, followers } as S;
+  const unit = options.board.unitOf(pick.unit);
   const facing = pick.facing ?? unit?.models[pick.leader]?.facing ?? 0;
   const follower_facings = placed.map((hand) => hand.facing ?? facing);
-  return { ...staged, followers, follower_facings };
+  return { ...staged, followers, follower_facings } as S;
 }
 
-function sameEnd(move: Move, { unit, leader, to }: PathPreviewed): boolean {
+function sameEnd(
+  move: Move,
+  { unit, leader, to }: PathPreviewed | Extract<Staged, { kind: "deploy" }>,
+): boolean {
   return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
 }

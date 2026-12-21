@@ -7,6 +7,8 @@ import type { DeploymentCard } from "../../gen/data";
 import type {
   Base,
   BlastCover,
+  DeployReach,
+  Deploying,
   DeploymentCardId,
   GameView,
   Measure,
@@ -31,6 +33,7 @@ import {
   type HandPlaced,
   type MovePreview,
   measureOf,
+  deployShadingOf,
   previewOf,
   shadingOf,
   shownShading,
@@ -114,7 +117,6 @@ export interface DeployPick {
   reach: { lines: Segment[]; distance: number; inset: number } | null;
   /** Where the enemy's Zones of Influence keep the Leading Model's centre out. */
   zones: Zone[];
-  ghost: { at: Point; from: Point; base: Base; facing: number; ok: boolean } | null;
 }
 
 export interface RulerReading {
@@ -140,7 +142,7 @@ export function createBoard(options: BoardOptions) {
   const camera = createCamera(options);
   const onTap = options.onTap ?? ((unit: number | null) => picks.select(unit));
   // The staged move's ghosts may be grabbed where they are drawn.
-  const ghosts = () => ghostUnit(options.view(), queries.preview(), picks);
+  const ghosts = () => ghostUnit(queries.preview(), picks);
   const input = createInput({ ...options, onTap }, camera, ghosts);
   const ruler = createRuler(options, input.ruler_ends);
   const failure = () => {
@@ -173,6 +175,7 @@ export function createBoard(options: BoardOptions) {
     zones_preview: zones_preview(),
     selected: picks.selected(),
     deployPick: picks.deployPick(),
+    arriving: picks.arriving(),
     hovered: picks.hovered(),
     able: picks.able(),
     glow: picks.glow(),
@@ -269,10 +272,12 @@ function createPicks(options: BoardOptions) {
   const selectable = createMemo(
     () => new Set(selectableUnits(options.view().units).map((unit) => unit.id)),
   );
+  const arrival = createArrival(options, (id) => on_board().has(id));
   const unitId = (id: number | null) => (id !== null && on_board().has(id) ? id : null);
   const ofUnit = <T extends { unit: number }>(pick: T | null) =>
-    pick !== null && on_board().has(pick.unit) ? pick : null;
+    pick !== null && arrival.here(pick.unit) ? pick : null;
   return {
+    ...arrival.read,
     selected: createMemo(() => {
       const id = selected_raw();
       return id !== null && selectable().has(id) ? id : null;
@@ -304,10 +309,12 @@ function createPicks(options: BoardOptions) {
     },
     reach: createMemo(() => ofUnit(reach_raw())),
     setReach: (reach: Reach | null) => void setReach(reach),
-    ...createAim(on_board),
+    ...createAim(arrival.here),
     draft: createMemo(() => ofUnit(draft_raw())),
-    setDraft: (draft: Move | null) => {
+    /** `deploy`: the draft is a Deploy of a Unit in Reserves. */
+    setDraft: (draft: Move | null, deploy: Deploying | null = null) => {
       setDraft(draft);
+      arrival.setDeploying(draft === null ? null : deploy);
       // Hand placements belong to one draft; stageEnd sets them again after this.
       setPlaced([]);
     },
@@ -319,9 +326,36 @@ function createPicks(options: BoardOptions) {
   };
 }
 
+// A Unit arriving from Reserves has no Models in the view: the board holds a stand-in of it, and
+// the Deploy it is staged as.
+function createArrival(options: BoardOptions, onBoard: (unit: number) => boolean) {
+  const [arriving, setArriving] = createSignal<Unit | null>(null);
+  const [deploying, setDeploying] = createSignal<Deploying | null>(null);
+  const [deployReach, setDeployReach] = createSignal<DeployReach | null>(null);
+  return {
+    arriving,
+    setDeploying,
+    /** A Unit the board draws: on it, or arriving. */
+    here: (id: number) => onBoard(id) || arriving()?.id === id,
+    read: {
+      /** The Unit as the board draws it: the stand-in while it arrives, else the view's. */
+      unitOf: (id: number): Unit | undefined => {
+        const standIn = arriving();
+        return standIn?.id === id ? standIn : byId(options.view().units, id);
+      },
+      arriving,
+      setArriving: (unit: Unit | null) => void setArriving(unit),
+      deploying,
+      /** Where the Leading Model of the Unit arriving may end: shaded in place of any reach. */
+      deployReach,
+      setDeployReach: (reach: DeployReach | null) => void setDeployReach(reach),
+    },
+  };
+}
+
 // The Follower being placed, or the ability point being picked. Set, its spots are shaded in
 // place of the reach.
-function createAim(on_board: () => Set<number>) {
+function createAim(onBoard: (unit: number) => boolean) {
   const [aim_raw, setFollowerAim] = createSignal<FollowerAim | null>(null);
   const [pointAim, setPointAim] = createSignal<PointAim | null>(null);
   const [pointBase, setPointBase] = createSignal<Base | null>(null);
@@ -335,7 +369,7 @@ function createAim(on_board: () => Set<number>) {
     },
     followerAim: createMemo(() => {
       const aim = aim_raw();
-      return aim !== null && on_board().has(aim.move.unit) ? aim : null;
+      return aim !== null && onBoard(aim.move.unit) ? aim : null;
     }),
     setFollowerAim: (aim: FollowerAim | null) => void setFollowerAim(aim),
   };
@@ -348,23 +382,30 @@ function createQueries(options: BoardOptions, picks: ReturnType<typeof createPic
     if (aim !== null) return followerShadingOf(options.engine(), options.view(), aim);
     const point = picks.pointAim();
     if (point !== null) return pointShadingOf(options.engine(), options.view(), point);
+    const deploy = picks.deployReach();
+    if (deploy !== null) return deployShadingOf(options.engine(), options.view(), deploy);
     return shadingOf(options.engine(), options.view(), picks.reach());
   });
   // What is drawn: where a body lands, the spots grown by its Base; `shading` stays raw to snap to.
   const shown = createMemo((): Answer<Shading> => {
     const aim = picks.followerAim();
     if (aim !== null) {
-      const model = options.view().units.find((u) => u.id === aim.move.unit)?.models[aim.model];
+      const model = picks.unitOf(aim.move.unit)?.models[aim.model];
       return shownShading(shading(), model?.base ?? null, model?.facing ?? 0);
     }
     const found = shading();
+    const deploy = picks.deployReach();
+    if (deploy !== null && picks.pointAim() === null) {
+      const leader = picks.unitOf(deploy.unit)?.models[deploy.leader];
+      return shownShading(found, leader?.base ?? null, deploy.facing ?? 0);
+    }
     if (picks.pointAim() === null) return found;
     const base = picks.pointBase() ?? (found.kind === "ok" ? found.value.base : null);
     return shownShading(found, base, 0);
   });
   const preview = createMemo(
     (): Answer<MovePreview> =>
-      previewOf(options.engine(), options.view(), picks.draft(), picks.placed()),
+      previewOf(options.engine(), options.view(), picks.draft(), picks.placed(), picks.deploying()),
   );
   const sight = createMemo((): Answer<Sight> => {
     const observer = tools().line_of_sight ? picks.observer() : null;
@@ -405,13 +446,17 @@ function createCamera(options: BoardOptions) {
 }
 
 /** The drafted Unit as its ghosts stand: the Leading Model at its end, the placed Followers. */
-function ghostUnit(
-  view: GameView,
+export function ghostUnit(
   preview: Answer<MovePreview>,
-  picks: { draft: () => Move | null; placed: () => HandPlaced[] },
+  picks: {
+    draft: () => Move | null;
+    placed: () => HandPlaced[];
+    unitOf: (id: number) => Unit | undefined;
+    arriving: () => Unit | null;
+  },
 ): Unit[] {
   const [draft, placed] = [picks.draft(), picks.placed()];
-  const unit = draft === null ? undefined : byId(view.units, draft.unit);
+  const unit = draft === null ? undefined : picks.unitOf(draft.unit);
   if (draft === null || unit === undefined) return [];
   // A SUMMON's ghost is the new Unit's: the acting Unit stays where it is.
   const base = preview.kind === "ok" ? preview.value.summoned : undefined;
@@ -419,9 +464,13 @@ function ghostUnit(
   if (base !== undefined && leader !== undefined) {
     return [{ ...unit, models: [{ ...leader, base, position: draft.to }] }];
   }
+  // An arriving Unit stands nowhere: a Model not put down is where the engine would set it.
+  const set =
+    picks.arriving()?.id === unit.id && preview.kind === "ok" ? preview.value.followers : [];
   const models = unit.models.map((model, index) => {
-    const at = index === draft.leader ? draft.to : placed.find((p) => p.model === index)?.at;
-    return at === undefined ? model : { ...model, position: at };
+    const put = placed.find((p) => p.model === index)?.at;
+    const at = index === draft.leader ? draft.to : (put ?? set.find((s) => s.model === index)?.at);
+    return at == null ? model : { ...model, position: at };
   });
   return [{ ...unit, models }];
 }

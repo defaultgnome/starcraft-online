@@ -4,7 +4,7 @@ import { baseReach } from "../board/base-shape";
 import { judgedEnd } from "../board/board-queries";
 import type { LeadingModelDrag } from "../board/board-state";
 import { moveOf, stuckAt } from "./path-answer";
-import { putDown, snapFollower, tapPlace } from "./path-place";
+import { dragFollower, tapPlace } from "./path-place";
 import { onMap } from "./path-shape";
 import type { PathPick, PathStage } from "./path-stage";
 import type { PathKind } from "./staged";
@@ -17,21 +17,12 @@ export function createPathGestures(stage: PathStage) {
     const stuck = kind === "disengage" ? stuckAt(options, unit, leader) : null;
     stage.begin(newPick({ unit, kind, leader, stuck, distance: null, targets: [] }));
   };
-  const place = (pick: PathPick, phase: LeadingModelDrag["phase"], model: number, at: Point) => {
-    if (pick.end === null) return;
-    // Under the drag it stays where it is held, red where illegal; it snaps on release (#89).
-    if (phase === "move") return putDown(stage, model, onMap(options.view(), at));
-    if (phase === "end") return putDown(stage, model, snapFollower(stage, model, at));
-    pick.hands = pick.hands.filter((hand) => hand.model !== model);
-    pick.focus = null;
-    stage.stageEnd(pick.end);
-  };
   const drag = ({ phase, unit, leading_model, to }: LeadingModelDrag) => {
     const pick = stage.current();
     if (pick === null || pick.unit !== unit) return;
     // With the Leading Model down, the others are moved and it stays (#79).
     if (pick.committed) {
-      if (leading_model !== pick.leader) place(pick, phase, leading_model, to);
+      if (leading_model !== pick.leader) dragFollower(stage, phase, leading_model, to);
       return;
     }
     if (phase === "cancel") {
@@ -128,7 +119,8 @@ type PickStart = Pick<PathPick, "unit" | "kind" | "leader" | "stuck" | "distance
 export function newPick(start: PickStart): PathPick {
   const open = { chosen: start.kind === "charge_move" || start.stuck !== null, committed: false };
   const none = { end: null, placed: [], hands: [], facing: null, focus: null, selected: null };
-  return { ...start, ...open, ...none };
+  const deploy = null;
+  return { ...start, ...open, ...none, deploy };
 }
 
 /** Turns and path kind changes: they keep the end that was picked. */

@@ -310,7 +310,7 @@ function pathControlsOf(
     autoCoherency: () => void activation.autoCoherency(),
     /** The Leading Model is down, so Auto coherency has something to do. */
     cohering: () => staged() !== null && activation.cohering(),
-    endGhost: () => endGhostOf(options.view(), staged()),
+    endGhost: () => endGhostOf(options.board, staged()),
     /** The control shows: a path is open for a Unit of more than one Model. */
     formationShown: () => {
       const unit = activation.pathUnit();
@@ -323,15 +323,16 @@ function pathControlsOf(
 }
 
 /** A Leading Model is down under an armed Action: the X petal shows, and Esc is X. */
-function cancellableOf(view: GameView, staged: Staged | null, activation: Activation): boolean {
-  return endGhostOf(view, staged) !== null && activation.action() !== null;
+function cancellableOf(board: BoardModel, staged: Staged | null, activation: Activation): boolean {
+  return endGhostOf(board, staged) !== null && activation.action() !== null;
 }
 
 /** Where a staged move ends, for the ring to go round, clear of where the others may go. */
-function endGhostOf(view: GameView, staged: Staged | null) {
+function endGhostOf(board: BoardModel, staged: Staged | null) {
   const path = staged === null ? null : pathOfStaged(staged);
   if (path === null) return null;
-  const models = byId(view.units, path.unit)?.models ?? [];
+  // A Unit coming in from Reserves has its Models on the board's stand-in.
+  const models = board.unitOf(path.unit)?.models ?? [];
   const base = models[path.leader]?.base;
   if (base === undefined) return null;
   const clear = models.length > 1 ? coherency_clear_world : 0;
@@ -340,7 +341,7 @@ function endGhostOf(view: GameView, staged: Staged | null) {
 
 /** Who goes where: a staged path's own, or the one a staged ability moves. */
 function pathOfStaged(staged: Staged): { unit: number; leader: number; to: Point } | null {
-  if (isPathStaged(staged)) return staged;
+  if (isPathStaged(staged) || staged.kind === "deploy") return staged;
   if (staged.kind !== "use_ability" || staged.path === null) return null;
   return { unit: staged.unit, leader: staged.path.leader, to: staged.path.to };
 }
@@ -396,7 +397,7 @@ interface Firing {
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
   const { decision, yours, staged, activation, options, restage, confirmable } = parts;
-  const cancellable = () => cancellableOf(options.view(), staged(), activation);
+  const cancellable = () => cancellableOf(options.board, staged(), activation);
   const optionKind = () => {
     const top = decision();
     return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
