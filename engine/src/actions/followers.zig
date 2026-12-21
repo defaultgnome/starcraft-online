@@ -179,6 +179,7 @@ pub fn stageSetIn(
     const unit = view.findUnit(id).?.*;
     var staged = try stageIn(reader.arena, scratch, view, unit, leader, null, rules);
     staged.set_directly = true;
+    staged.obstacles.level = true;
     return staged;
 }
 
@@ -196,6 +197,7 @@ pub fn stageArrival(
     const reader = exec.reader();
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
     staged.set_directly = true;
+    staged.obstacles.level = true;
     return staged;
 }
 
@@ -246,6 +248,7 @@ pub fn stageNewIn(
     const rules = setRules(&seen, unit.id);
     var staged = try stageIn(reader.arena, scratch, view, unit, leader, entry, rules);
     staged.set_directly = true;
+    staged.obstacles.level = true;
     return staged;
 }
 

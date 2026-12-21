@@ -5,6 +5,7 @@ const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
 const terrainBit = board_types.terrainBit;
+const elevation = @import("elevation.zig");
 const engagement = @import("engagement.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
@@ -38,6 +39,9 @@ pub const EndRule = union(enum) {
 pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
     if (!traverse.endpointFits(obstacles, end)) return false;
     const base = obstacles.mover.at(end);
+    if (obstacles.level and !standsWhollyOn(obstacles.board, base, obstacles.mover.flying)) {
+        return false;
+    }
     const spared: []const UnitId = switch (rule) {
         .charge => |targets| targets,
         .move, .deploy => &.{},
@@ -47,6 +51,13 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
         .deploy => |zones| !withinAnyZone(zones, base),
         .move, .charge => true,
     };
+}
+
+/// The Base is on GROUND LEVEL clear of every platform, or wholly inside the piece it stands on.
+fn standsWhollyOn(board: *const Board, base: Circle, flying: bool) bool {
+    const stand = elevation.standing(board, base, flying);
+    const id = stand.piece orelse return true;
+    return polygon.holdsBase(board.battlefield.terrain[id].footprint, base);
 }
 
 /// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token or Model with

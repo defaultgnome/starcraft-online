@@ -293,3 +293,25 @@ test "RESPAWN stops when the battlefield holds all the Models it can" {
     try ctx.respawn(brood, 2);
     try expectEqual(8, s.unitOf(brood).models.len);
 }
+
+test "PLACE ends wholly on one elevation, not half over a platform's edge" {
+    const platform: []const Point = &.{ at(2000, 0), at(3000, 0), at(3000, 3000), at(2000, 3000) };
+    var map = open_ground;
+    map.terrain = &.{.{
+        .kind = .platform,
+        .size = 3,
+        .footprint = platform,
+        .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+    }};
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    // The centre is on the platform's edge: half the Base would hang in the air.
+    const hanging = try run(&ctx, ctx.place(stalker, .{ .to = at(2000, 1000) }, 1500, .{}));
+    try expectEqual(.end_illegal, hanging.?);
+    try expectEqual(at(1000, 1000), s.unitOf(stalker).models[0].position);
+    // Wholly up on the platform, and wholly down on the ground, are both fine.
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(1500, 1000) }, 1800, .{})));
+}

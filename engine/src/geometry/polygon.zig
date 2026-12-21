@@ -49,6 +49,17 @@ pub fn containsPoint(footprint: []const Point, p: Point) bool {
     return true;
 }
 
+/// The whole base is inside the footprint.
+pub fn holdsBase(footprint: []const Point, c: Circle) bool {
+    if (c.half_spine == 0) return containsPointDeflated(footprint, c.centre, c.radius);
+    var spines: [2]Segment = undefined;
+    for (shapes.spines(c, &spines)) |spine| {
+        if (!containsPointDeflated(footprint, spine.a, c.radius)) return false;
+        if (!containsPointDeflated(footprint, spine.b, c.radius)) return false;
+    }
+    return true;
+}
+
 /// `p` is inside the footprint and at least `inset` from every edge.
 pub fn containsPointDeflated(footprint: []const Point, p: Point, inset: i32) bool {
     assertWinding(footprint);
