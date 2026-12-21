@@ -32,7 +32,7 @@ import {
   stagedOf,
   token_abilities,
 } from "./ability-draft";
-import { ownDeployed, ownerName, resourceAt, textOf } from "./ability-info";
+import { ownDeployed, ownerName, resourceAt, resourceNameOf, textOf } from "./ability-info";
 import { abilityMenu, costs } from "./ability-menu";
 import { createAbilityPath } from "./ability-path";
 import { createHeld, type Menu } from "./menu";
@@ -307,15 +307,22 @@ function payments(
   },
 ) {
   return {
-    /** By card index; null until the ability is aimed, or where it costs nothing. */
-    paying(): { payable: number[]; paid: number[] } | null {
+    /**
+     * By card index; null until the ability is aimed, or where it costs nothing. `due`: what is
+     * left to pay, e.g. "2 CP"; null once paid or when the engine cannot tell.
+     */
+    paying(): { payable: number[]; paid: number[]; due: string | null } | null {
       const now = shownDraft();
       const seat = options.seat();
       if (now === null || seat === null || !aimed(now)) return null;
       const input = { content: options.content(), view: options.view(), seat };
       if (!costs(input, now)) return null;
-      if (now.payment.length === 0 && dueOf(options, now) === 0) return null;
-      return { payable: [...(now.listed?.payers ?? [])], paid: now.payment };
+      const due = dueOf(options, now);
+      if (now.payment.length === 0 && due === 0) return null;
+      const left = due === null ? 0 : due - sumOf(options, now.payment);
+      const named = `${left} ${resourceNameOf(input.content, input.view, seat)}`.trim();
+      const payable = [...(now.listed?.payers ?? [])];
+      return { payable, paid: now.payment, due: left > 0 ? named : null };
     },
     pay: (index: number) => change({ pay: index }),
     settled(): boolean {
@@ -620,13 +627,15 @@ function listMenu(
     return {
       label: `${text?.name ?? ability}${from}`,
       selected: false,
-      choose: () => {
-        const { target_kind, takes_path } = listed;
-        const aimed = { target_kind: aimOf(target_kind), takes_path };
-        open({ mode: "use", unit, owner, ability, listed, ...aimed });
-      },
+      choose: () => open(useOpening(unit, listed)),
       fires: false as const,
     };
   });
   return { rows: [entries], note: "Pick an ability." };
+}
+
+/** Where aiming a listed ability starts. */
+export function useOpening(unit: number, listed: AbilityOption): Opening {
+  const { owner, ability, target_kind, takes_path } = listed;
+  return { mode: "use", unit, owner, ability, listed, target_kind: aimOf(target_kind), takes_path };
 }

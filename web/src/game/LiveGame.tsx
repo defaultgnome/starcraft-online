@@ -150,6 +150,8 @@ function LiveScreen(props: LiveScreenProps) {
       onUnit={play.select}
       paying={play.paying()}
       onPay={play.pay}
+      usableCards={play.usableCards()}
+      onCard={(card) => play.fire({ kind: "ability", source: "card", card })}
       controls={
         <Show when={open()}>
           <PlayControls

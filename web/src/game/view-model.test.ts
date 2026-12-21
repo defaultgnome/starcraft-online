@@ -260,11 +260,11 @@ describe("sidesOf", () => {
 
   it("shows the list's Faction, Tactical and Creep Cards with the resource each gives", () => {
     const [own, enemy] = sides(view(units), engine_says);
-    expect(own.cards.map((each) => [each.name, each.worth])).toEqual([
-      ["raynors_raiders", "2 CP"],
-      ["barracks", "1 CP"],
-      ["barracks", "1 CP"],
-      ["Malignant Creep", null],
+    expect(own.cards.map((each) => [each.name, each.worth, each.value])).toEqual([
+      ["raynors_raiders", "2 CP", 2],
+      ["barracks", "1 CP", 1],
+      ["barracks", "1 CP", 1],
+      ["Malignant Creep", null, null],
     ]);
     expect(own.cards[0]?.abilities).toEqual([
       { name: "raynors_raiders ability", text: "raynors_raiders text" },
@@ -343,6 +343,7 @@ describe("card status", () => {
     const shown = { ...view([]), players: [{ cards: states }, { cards: [] }] };
     const [own] = sides(shown as unknown as GameView, null);
     expect(own.cards.map((card) => card.status)).toEqual(["ready", "spent", "ready", "ready"]);
+    // Two Barracks keep their own place in the player's cards.
     expect(own.cards.map((card) => card.index)).toEqual([0, 1, 2, null]);
   });
 });

@@ -68,7 +68,7 @@ export type FireTarget =
   | { kind: "pass" }
   | { kind: "option"; option: number }
   | { kind: "action"; action: ActionKind }
-  | { kind: "ability"; source: AbilitySource }
+  | { kind: "ability"; source: AbilitySource; card?: number }
   | { kind: "entry"; entry: MenuEntry };
 
 export type Play = ReturnType<typeof createPlay>;
@@ -282,10 +282,10 @@ function glowAble(
 function actionControlsOf(board: BoardModel, activation: Activation) {
   const { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle } =
     activation;
-  const { draggable, drag } = activation;
+  const { draggable, drag, abilityCards } = activation;
   const select = selectFrom(board, activation);
   const armed = { action, actions, abilitySource, abilitySources, badges, chooseAction, cycle };
-  return { ...armed, select, draggable, drag };
+  return { ...armed, select, draggable, drag, usableCards: abilityCards };
 }
 
 /** The readout beside the ghost of a staged move, and the Formation control. */
@@ -401,14 +401,29 @@ interface Firing {
   confirm: () => void;
 }
 
+/** The Staged kind an option click stages under `top`. */
+function optionKindOf(top: Decision | null) {
+  return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
+}
+
+/** The staged target tapped again: a second click sends, as on a petal. */
+function tappedAgain(
+  activation: Activation,
+  picked: Staged | null,
+  unit: number | null,
+  send: () => void,
+) {
+  if (unit === null || !activation.namedTarget(unit)) return resent(picked, unit, send);
+  // Named already: the tap takes nothing back, and sends only once all is paid.
+  if (activation.settled()) send();
+  return true;
+}
+
 /** Arm then fire: a first click stages, a second on the same thing sends; Esc steps back. */
 function createFiring(parts: Firing) {
   const { decision, yours, staged, activation, board, restage, confirmable } = parts;
   const cancellable = () => cancellableOf(board, staged(), activation);
-  const optionKind = () => {
-    const top = decision();
-    return top !== null && "draft_pick" in top ? "draft_pick" : "choose";
-  };
+  const optionKind = () => optionKindOf(decision());
   const armed = (target: FireTarget): boolean => {
     const picked = staged();
     switch (target.kind) {
@@ -421,7 +436,11 @@ function createFiring(parts: Firing) {
       case "action":
         return activation.action() === target.action;
       case "ability":
-        return activation.action() === "ability" && activation.abilitySource() === target.source;
+        return (
+          activation.action() === "ability" &&
+          activation.abilitySource() === target.source &&
+          activation.abilityCard() === (target.card ?? null)
+        );
       case "entry":
         return target.entry.selected && target.entry.fires !== false;
     }
@@ -435,7 +454,7 @@ function createFiring(parts: Firing) {
       case "action":
         return activation.chooseAction(target.action);
       case "ability":
-        return activation.chooseAction("ability", target.source);
+        return activation.chooseAction("ability", target.source, target.card ?? null);
       case "entry":
         return target.entry.choose();
     }
@@ -446,13 +465,7 @@ function createFiring(parts: Firing) {
     if (confirmable()) parts.confirm();
   };
   const send = () => confirmable() && parts.confirm();
-  /** The staged target tapped again: a second click sends, as on a petal. */
-  const again = (unit: number | null) => {
-    if (unit === null || !activation.namedTarget(unit)) return resent(staged(), unit, send);
-    // Named already: the tap takes nothing back, and sends only once all is paid.
-    if (activation.settled()) send();
-    return true;
-  };
+  const again = (unit: number | null) => tappedAgain(activation, staged(), unit, send);
   return {
     armed,
     /** A tap on the board; the staged target again sends it. */

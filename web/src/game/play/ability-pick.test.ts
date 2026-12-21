@@ -35,8 +35,14 @@ const content = {
     { id: "ravager", name: "Ravager", base_diameter_mm: 50, base_shape: { round: {} } },
   ],
   faction_cards: [
-    { id: "khalai", name: "Khalai", resource: 2, abilities: [text("daeuhl")] },
-    { id: "daelaam", name: "Daelaam", resource: 1, abilities: [text("ancestral_wisdom")] },
+    { id: "khalai", name: "Khalai", faction: "protoss", resource: 2, abilities: [text("daeuhl")] },
+    {
+      id: "daelaam",
+      name: "Daelaam",
+      faction: "protoss",
+      resource: 1,
+      abilities: [text("ancestral_wisdom")],
+    },
   ],
   tactical_cards: [],
   creep_cards: [],
@@ -290,6 +296,65 @@ describe("abilities in play", () => {
     expect(play.armed({ kind: "ability", source: "unit" })).toBe(false);
     act(() => play.fire({ kind: "ability", source: "unit" }));
     expect(chips(play)).toEqual(["orders", "force_wall", "telekinetic_push"]);
+    dispose();
+  });
+
+  it("uses a card's ability from the card itself", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    expect(play.usableCards()).toEqual([0, 1]);
+    // Card 1 has the one ability: it opens at once, with nothing to pick from.
+    act(() => play.fire({ kind: "ability", source: "card", card: 1 }));
+    expect(play.menu()?.note).not.toBe("Pick an ability.");
+    expect(play.armed({ kind: "ability", source: "card", card: 1 })).toBe(true);
+    expect(play.armed({ kind: "ability", source: "card", card: 0 })).toBe(false);
+    dispose();
+  });
+
+  it("widens to every card when the Tactical cards petal follows a card click", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    act(() => play.fire({ kind: "ability", source: "card", card: 1 }));
+    expect(play.armed({ kind: "ability", source: "card" })).toBe(false);
+    act(() => play.fire({ kind: "ability", source: "card" }));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)", "comsat_station (Daelaam)"]);
+    dispose();
+  });
+
+  it("forgets the card filter when the Action is dropped", () => {
+    const card = { ...daeuhl, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [card, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    act(() => play.fire({ kind: "ability", source: "card", card: 1 }));
+    act(() => play.back());
+    act(() => play.back());
+    act(() => play.fire({ kind: "ability", source: "card" }));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)", "comsat_station (Daelaam)"]);
+    dispose();
+  });
+
+  it("lists only that card's abilities when it has several", () => {
+    const first = { ...daeuhl, payers: [], named: [] };
+    const second = { ...comsat, payers: [], named: [] };
+    const other = { ...comsat, owner: { card: 1 }, payers: [], named: [] };
+    const { play, act, dispose } = setup(activation(), [], false, [first, second, other]);
+    act(() => play.tap(1, { x: 100, y: 100 }));
+    act(() => play.fire({ kind: "ability", source: "card", card: 0 }));
+    expect(chips(play)).toEqual(["daeuhl (Khalai)", "comsat_station (Khalai)"]);
+    dispose();
+  });
+
+  it("offers no card to use when no Action is asked of you", () => {
+    const trigger = { charge_declared: { unit: 2, targets: [1] } };
+    const window = { reaction_window: { player: 1, trigger } } as unknown as Decision;
+    const card = { ...daeuhl, payers: [], named: [] };
+    const { play, dispose } = setup(window, [], false, [card]);
+    expect(play.usableCards()).toEqual([]);
     dispose();
   });
 
@@ -937,7 +1002,7 @@ describe("aim first, then pay from the Cards tab", () => {
     expect(made.play.paying()).toBeNull();
     expect(chips(made.play)).toEqual(["Critical Hit (2)", "Ignore Disengage", orders_options[2]]);
     made.act(() => made.play.tap(2, { x: 500, y: 100 }));
-    expect(made.play.paying()).toEqual({ payable: [0, 1], paid: [] });
+    expect(made.play.paying()).toEqual({ payable: [0, 1], paid: [], due: "2 PE" });
     expect(chips(made.play)).toContain("Discount: Daelaam");
     expect(chips(made.play).filter((label) => label.startsWith("Pay "))).toEqual([]);
     made.dispose();
@@ -955,6 +1020,8 @@ describe("aim first, then pay from the Cards tab", () => {
     made.act(() => made.play.pay(1));
     expect(made.sent).toEqual([]);
     expect(made.play.paying()?.paid).toEqual([1]);
+    // The Daelaam card's 1 leaves 1 to pay.
+    expect(made.play.paying()?.due).toBe("1 PE");
     made.act(() => made.play.pay(1));
     expect(made.play.paying()?.paid).toEqual([]);
     made.act(() => made.play.pay(0));

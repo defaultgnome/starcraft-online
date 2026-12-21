@@ -14,6 +14,8 @@ export function SidePanel(
     player: PlayerInfo;
     side: SideModel;
     tab: SideTab;
+    usableCards?: number[];
+    onCard?: (index: number) => void;
     onTab(tab: SideTab): void;
     /** Your own side, while an ability is being paid. */
     pay?: CardPaying;
@@ -77,6 +79,8 @@ export function SidePanel(
             side={props.side}
             tab={props.tab}
             pay={props.pay}
+            usableCards={props.usableCards}
+            onCard={props.onCard}
             selected={props.selected}
             onSelect={props.onSelect}
             hovered={props.hovered}

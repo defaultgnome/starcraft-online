@@ -2,6 +2,7 @@
 import { byId } from "../../data/ids";
 import type { ContentData } from "../../gen/data";
 import type { AbilityId, AbilityOwner, CardRef, GameView, Unit } from "../../gen/engine";
+import { RESOURCE_NAMES } from "../../ui/values";
 import { unitName } from "../unit-name";
 
 /** The ready cards the engine says may be named to lower a cost, by card index. */
@@ -82,4 +83,11 @@ export function resourceAt(
 
 export function ownDeployed(units: readonly Unit[], seat: number): Unit[] {
   return units.filter((unit) => unit.owner === seat && unit.models.length > 0);
+}
+
+/** The resource the player's cards give, e.g. "CP", from their Faction Card; "" without one. */
+export function resourceNameOf(content: ContentData, view: GameView, seat: number): string {
+  const cards = (view.players[seat]?.cards ?? []).map((each) => cardOf(content, each.card));
+  const faction = cards.find((card) => card && "faction" in card);
+  return faction && "faction" in faction ? RESOURCE_NAMES[faction.faction] : "";
 }
