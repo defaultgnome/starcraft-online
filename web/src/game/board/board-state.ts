@@ -135,7 +135,7 @@ export function createBoard(options: BoardOptions) {
   const onTap = options.onTap ?? ((unit: number | null) => picks.select(unit));
   // The staged move's ghosts may be grabbed where they are drawn.
   const ghosts = () => ghostUnit(queries.preview(), picks);
-  const input = createInput({ ...options, onTap }, camera, ghosts);
+  const input = createInput({ ...options, onTap }, camera, ghosts, () => picks.arriving()?.id);
   const ruler = createRuler(options, input.ruler_ends);
   const failure = () => {
     const answers = [queries.shading(), queries.preview(), queries.sight(), ruler.measured()];
@@ -469,6 +469,7 @@ function createInput(
   options: BoardOptions,
   camera: ReturnType<typeof createCamera>,
   ghosts: () => Unit[],
+  arriving: () => number | undefined,
 ) {
   // Plain state: events of one tick must see each other's result.
   let state = idle;
@@ -481,7 +482,9 @@ function createInput(
     },
     hit: (world, slop_px) => {
       const slop = slop_px / camera.camera().scale;
-      return modelAt(ghosts(), world, slop) ?? modelAt(options.view().units, world, slop);
+      // An arrival's stand-in has the acting Unit's id: that Unit's real Models are not its own.
+      const real = options.view().units.filter((unit) => unit.id !== arriving());
+      return modelAt(ghosts(), world, slop) ?? modelAt(real, world, slop);
     },
     draggable: (id) => {
       const unit = byId(options.view().units, id);
