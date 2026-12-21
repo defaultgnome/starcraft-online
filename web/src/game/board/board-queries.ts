@@ -1,4 +1,5 @@
 // The board's engine questions, over plain values.
+import { byId } from "../../data/ids";
 import { type Answer, answerOf } from "../../engine/answer";
 import type { Engine, HandPlaced } from "../../engine/engine";
 import type {
@@ -16,6 +17,7 @@ import type {
   Reach,
   Shading,
   Spot,
+  Unit,
 } from "../../gen/engine";
 
 import { grownShading } from "./shading-mask";
@@ -41,8 +43,6 @@ export interface MovePreview {
   placed: HandPlaced[];
   /** The most the move may go (1/100 inch); null where the engine does not say. */
   reach: number | null;
-  /** The Base of the Unit the ability summons at `move.to`; unset where the Leading Model goes. */
-  summoned?: Base;
 }
 
 export interface Sight {
@@ -57,13 +57,15 @@ export function shadingOf(
   engine: Engine | null,
   view: GameView,
   reach: Reach | null,
+  unitOf: (id: number) => Unit | undefined = (id) => byId(view.units, id),
 ): Answer<Shading> {
   if (engine === null || reach === null) return waiting;
   const answer = answerOf(engine.moveReach(view, reach));
   if (answer.kind !== "ok") return answer;
   // ponytail: with no leader named, model 0's Base widens every Model's reach; per-Model Bases
   // if a Unit ever mixes them.
-  const model = view.units.find((unit) => unit.id === reach.unit)?.models[reach.leader ?? 0];
+  // A Unit set by an ability has the Base of the Unit it sets (`Shading.base`, else its stand-in).
+  const model = unitOf(reach.unit)?.models[reach.leader ?? 0];
   if (model === undefined) return answer;
   const facing = reach.facing ?? model.facing;
   return { kind: "ok", value: grownShading(answer.value, answer.value.base ?? model.base, facing) };
@@ -153,7 +155,7 @@ export function previewOf(
   if (engine === null || move === null) return waiting;
   const answer = answerOf(engine.previewMove(view, move, placed, deploy ?? undefined));
   if (answer.kind !== "ok") return answer;
-  const { spots, followers_check, reach, snapped, summoned } = answer.value;
+  const { spots, followers_check, reach, snapped } = answer.value;
   // A snapped answer judges another end: why `move.to` itself is refused is asked apart (#89).
   const asked = snapped ? answerOf(engine.checkMove(view, move)) : null;
   if (asked !== null && asked.kind !== "ok") return asked;
@@ -162,7 +164,6 @@ export function previewOf(
     move,
     check,
     ...(snapped ? { held: true as const } : {}),
-    ...(summoned ? { summoned } : {}),
     followers: [],
     lost: [],
     manual: [],

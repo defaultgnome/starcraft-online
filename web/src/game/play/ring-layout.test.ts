@@ -196,9 +196,14 @@ describe("petalsOf", () => {
       { kind: "cancel" },
       { kind: "info" },
     ]);
-    expect(petalsOf({ ...from, cancel: true }).some((petal) => petal.kind === "cancel")).toBe(
-      false,
-    );
+  });
+
+  it("adds Auto coherency and X with no Action armed, for an answer that sets Models", () => {
+    const from = { ...base, actions: [], acting: false, picking: null, info: false };
+    expect(petalsOf({ ...from, coherency: true, cancel: true })).toEqual([
+      { kind: "coherency" },
+      { kind: "cancel" },
+    ]);
   });
 
   it("shows no petals while the armed Deploy waits for its spot", () => {

@@ -1,7 +1,7 @@
 // The open path pick: which Unit's path is being picked, and staging its end.
 import { createSignal } from "solid-js";
 import type { Engine } from "../../engine/engine";
-import type { Deploying, GameView, Point, Reach } from "../../gen/engine";
+import type { AbilityId, Deploying, GameView, Point, Reach } from "../../gen/engine";
 import type { HandPlaced } from "../board/board-queries";
 import { judgedEnd } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
@@ -51,7 +51,12 @@ export interface PathPick {
   focus: number | null;
   /** The Unit is coming in from Reserves by this way: the move is its Deploy. */
   deploy: Deploying | null;
+  /** The ability whose rule judges the path (a SUMMON, a PLACE, an answer); null for a Move. */
+  ability: AbilityId | null;
 }
+
+/** The engine places the other Models (the hands go over its spots): a Deploy or an ability. */
+export const spotted = (pick: PathPick) => pick.deploy !== null || pick.ability !== null;
 
 interface Hand {
   model: number;
@@ -153,11 +158,19 @@ function stagedOf({ unit, kind, leader, facing, deploy }: PathPick, to: Point): 
   return { kind: "deploy", unit, leader, to, from: deploy.from, ...faced, ...via };
 }
 
-function reachFor({ kind, unit, leader, distance, facing, chosen }: PathPick): Reach {
+export function reachFor({
+  kind,
+  unit,
+  leader,
+  distance,
+  facing,
+  chosen,
+  ability,
+}: PathPick): Reach {
   const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
   const any = chosen ? leader : null;
   const close_ranks = kind === "close_ranks";
-  return { unit, leader: any, distance: shown, facing, ability: null, close_ranks };
+  return { unit, leader: any, distance: shown, facing, ability, close_ranks };
 }
 
 // The board is asked for a reach only when it changes: the engine shades it anew each time.
@@ -186,9 +199,10 @@ function layout(
     const at = onMap(view(), offsetBy(to, by));
     return facing === undefined ? { model, at } : { model, at, facing };
   });
-  // A Deploy has nothing to keep or stand: the engine sets the rest, the hands go over it.
-  // ponytail: no Keep shape for a Deploy (nothing to keep); add if asked.
-  if (pick.deploy !== null) return placed;
+  // A Deploy or an ability has nothing to keep or stand: the engine sets the rest, the hands go
+  // over it.
+  // ponytail: no Keep shape for these (nothing to keep); add if asked.
+  if (spotted(pick)) return placed;
   const starts = board.unitOf(pick.unit)?.models.map((m) => m.position) ?? [];
   if (mode === "keep") return keptShape(starts, pick.leader, to, placed, view());
   // A Charge's Followers are placed for the player; in other moves they stand until moved.

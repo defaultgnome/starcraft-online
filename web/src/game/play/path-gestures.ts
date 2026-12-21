@@ -119,8 +119,8 @@ type PickStart = Pick<PathPick, "unit" | "kind" | "leader" | "stuck" | "distance
 export function newPick(start: PickStart): PathPick {
   const open = { chosen: start.kind === "charge_move" || start.stuck !== null, committed: false };
   const none = { end: null, placed: [], hands: [], facing: null, focus: null, selected: null };
-  const deploy = null;
-  return { ...start, ...open, ...none, deploy };
+  const [deploy, ability] = [null, null];
+  return { ...start, ...open, ...none, deploy, ability };
 }
 
 /** Turns and path kind changes: they keep the end that was picked. */

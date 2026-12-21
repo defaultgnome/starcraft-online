@@ -9,6 +9,8 @@ const game = @import("../game.zig");
 const tokens = @import("tokens.zig");
 const deploy_query = @import("../query/deploy.zig");
 const deploy_reach = @import("../query/deploy_reach.zig");
+const preview_query = @import("../query/preview.zig");
+const query_movement = @import("../query/movement.zig");
 const run = GameScenario.refusal;
 const data = @import("data");
 const GameScenario = engine.GameScenario;
@@ -566,6 +568,24 @@ test "checkDeploy at a Faction Indicator says when the spot is in the enemy's Zo
     const in: DeployVia = .{ .faction_indicator = .{ .token = blocked } };
     const shut = try deploy_query.checkDeployOf(&ctx.reader, marines, middle, in, null);
     try expect(shut.in_zone);
+}
+
+test "previewMove of a Faction Indicator Deploy refuses a spot in the enemy's Zone of Influence" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const marines = try s.unit(0, .marine, 4, &.{});
+    var ctx = indicatorUser(&s);
+    const enemy = (try movement.enemyZones(ctx.reader.arena, s.view(), 0)).?;
+    const box = enemy[0].box;
+    const middle = at(@divTrunc(box.min.x + box.max.x, 2), @divTrunc(box.min.y + box.max.y, 2));
+    const token = try indicator(&s, middle);
+    ctx = indicatorUser(&s);
+    const via: DeployVia = .{ .faction_indicator = .{ .token = token } };
+    const move: query_movement.Move = .{ .unit = marines, .leader = 0, .to = middle };
+    const arena = ctx.reader.arena;
+    const found = try preview_query.previewMove(arena, s.view(), move, &.{}, .{ .via = via });
+    try expect(found.check.problem != null);
 }
 
 test "checkDeploy at a Faction Indicator gives the range its Leading Model is set within" {

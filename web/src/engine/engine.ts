@@ -58,7 +58,6 @@ export interface MovePreviewCheck {
   reach: number | null;
   /** The legal end used in place of an illegal `move.to`; the rest is of the move there. */
   snapped: Point | null;
-  summoned: Base | null;
 }
 
 /** `autoCoherency`'s answer (engine/src/query/preview.zig `AutoCoherency`). */

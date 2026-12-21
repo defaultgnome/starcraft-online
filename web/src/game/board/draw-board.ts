@@ -56,7 +56,7 @@ export function drawBoard(
   if (scene.blast !== null) drawTemplate(ctx, camera, palette, scene.view.units, scene.blast);
   if (scene.spot !== null) drawSpot(ctx, camera, palette, scene.spot);
   for (const token of scene.ghosts) drawSpot(ctx, camera, palette, token);
-  if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.view, scene.deployPick);
+  if (scene.deployPick !== null) drawDeployPick(ctx, camera, palette, scene.deployPick);
   if (scene.preview.kind === "ok") {
     const preview = scene.preview.value;
     const unit =
@@ -66,11 +66,7 @@ export function drawBoard(
     if (unit !== undefined) drawPreview(ctx, camera, palette, unit, preview);
     const leader = unit?.models[preview.move.leader];
     const radius = leader === undefined ? undefined : baseReach(leader.base);
-    if (
-      scene.readout !== null &&
-      radius !== undefined &&
-      preview.check.problem !== "not_previewed"
-    ) {
+    if (scene.readout !== null && radius !== undefined) {
       drawReadout(ctx, camera, palette, preview.move.to, radius, scene.readout);
     }
   }

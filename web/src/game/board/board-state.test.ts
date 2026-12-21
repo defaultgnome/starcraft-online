@@ -2,6 +2,7 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
+import { toScreen } from "../../maps/page/viewport";
 import { toggleTool } from "../tools";
 import { createBoard, ghostUnit } from "./board-state";
 import { unitAt } from "./test-units";
@@ -292,4 +293,14 @@ test("a Unit arriving from Reserves keeps its draft, its ghosts and its shading"
   flush();
   expect(board.deploying()).toBeNull();
   made.dispose();
+});
+
+test("the acting Unit's real Models are not the arriving stand-in's, which has its id", () => {
+  const { board, dispose } = setup();
+  const at = toScreen(board.camera(), { x: 100, y: 100 });
+  expect(board.unitAt(at)).toBe(1);
+  board.setArriving(unitAt(1, [[1500, 1500]]));
+  flush();
+  expect(board.unitAt(at)).toBeNull();
+  dispose();
 });

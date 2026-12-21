@@ -279,8 +279,6 @@ export function petalsOf(from: {
   const petals: Petal[] = [];
   if (from.armed !== null) {
     petals.push(from.armed);
-    if (from.coherency) petals.push({ kind: "coherency" });
-    if (from.cancel) petals.push({ kind: "cancel" });
   } else if (from.acting) {
     for (const action of from.actions) {
       if (action === "ability") {
@@ -289,6 +287,9 @@ export function petalsOf(from: {
     }
     if (from.ending) petals.push({ kind: "pass" });
   }
+  // With no Action armed too: an answer that sets Models has its own staged move.
+  if (from.coherency) petals.push({ kind: "coherency" });
+  if (from.cancel) petals.push({ kind: "cancel" });
   if (from.info) petals.push({ kind: "info" });
   return petals;
 }

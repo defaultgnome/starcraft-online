@@ -6,7 +6,7 @@ import { previewOf as askPreview } from "../board/board-queries";
 import type { BoardModel } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { action_labels, hand_words, handRefusal, problem_words } from "./action-words";
-import type { PathPick, PathPickOptions } from "./path-stage";
+import { type PathPick, type PathPickOptions, spotted } from "./path-stage";
 import type { PathKind, Staged } from "./staged";
 
 const move_kinds: Record<PathPick["kind"], MoveKind> = {
@@ -21,6 +21,15 @@ export type PathStaged = Extract<Staged, { kind: PathKind | "charge_move" }>;
 
 /** A path as previewed: a Close Ranks' too, which is sent only as part of its attack. */
 export type PathPreviewed = PathStaged | Extract<Staged, { kind: "close_ranks" }>;
+
+/** What carries a path's Followers: a staged path or Deploy, or an ability's own path. */
+interface Pathed {
+  unit: number;
+  leader: number;
+  to: Point;
+  followers?: Point[];
+  follower_facings?: number[];
+}
 
 export interface Preview {
   lines: string[];
@@ -37,13 +46,11 @@ export interface Preview {
 }
 
 /** The move the engine judges for the pick's Leading Model going to `to`. */
-export function moveOf(
-  { unit, kind, leader, distance, targets, facing }: PathPick,
-  to: Point,
-): Move {
+export function moveOf(pick: PathPick, to: Point): Move {
+  const { unit, kind, leader, distance, targets, facing } = pick;
   const charge_targets = targets ?? [];
   const waypoints = null;
-  const ability = null;
+  const { ability } = pick;
   const rest = { waypoints, distance, charge_targets, ability, facing };
   return { kind: move_kinds[kind], unit, leader, to, ...rest };
 }
@@ -117,14 +124,14 @@ function followersPreview(
 }
 
 /** The staged path as sent: with the Models placed by hand, once the engine takes them all. */
-export function withFollowers<S extends PathStaged | Extract<Staged, { kind: "deploy" }>>(
+export function withFollowers<S extends Pathed>(
   options: PathPickOptions,
   pick: PathPick | null,
   staged: S,
 ): S {
   if (pick === null || pick.placed.length === 0) return staged;
   // A Charge's and a Deploy's Followers are the engine's to place, hands over its spots.
-  if (pick.kind !== "charge_move" && pick.deploy === null) {
+  if (pick.kind !== "charge_move" && !spotted(pick)) {
     return allFollowers(options, pick, staged);
   }
   const answer = options.board.preview();
@@ -152,11 +159,7 @@ export function withFollowers<S extends PathStaged | Extract<Staged, { kind: "de
 }
 
 // Every Follower is where the player has it, placed or still standing: all are sent.
-function allFollowers<S extends PathStaged | Extract<Staged, { kind: "deploy" }>>(
-  options: PathPickOptions,
-  pick: PathPick,
-  staged: S,
-): S {
+function allFollowers<S extends Pathed>(options: PathPickOptions, pick: PathPick, staged: S): S {
   const placed = [...pick.placed].sort((a, b) => a.model - b.model);
   const followers = placed.map((hand) => hand.at);
   // Facings go only where the player turned a Model by hand; else they follow the leader.
@@ -169,7 +172,7 @@ function allFollowers<S extends PathStaged | Extract<Staged, { kind: "deploy" }>
 
 function sameEnd(
   move: Move,
-  { unit, leader, to }: PathPreviewed | Extract<Staged, { kind: "deploy" }>,
+  { unit, leader, to }: Pick<Pathed, "unit" | "leader" | "to">,
 ): boolean {
   return move.unit === unit && move.leader === leader && move.to.x === to.x && move.to.y === to.y;
 }
