@@ -5,7 +5,7 @@ import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { empty_tray } from "./dice-timing";
-import { big_queued_max, createFeedback } from "./feedback";
+import { banners_queued_max, createFeedback } from "./feedback";
 
 const viewOf = () => ({ units: [] }) as unknown as GameView;
 const events: Event[] = [
@@ -207,6 +207,9 @@ describe("createFeedback", () => {
     expect(titles()).toEqual(["Round 2"]);
     vi.advanceTimersByTime(1400);
     flush();
+    expect(titles()).toEqual(["Movement Phase"]);
+    vi.advanceTimersByTime(1400);
+    flush();
     expect(titles()).toEqual(["Your activation"]);
     dispose();
   });
@@ -260,7 +263,7 @@ describe("createFeedback", () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { feedback, dispose } = setup();
-    const titles = Array.from({ length: big_queued_max + 3 }, (_, at) => `${at}`);
+    const titles = Array.from({ length: banners_queued_max + 3 }, (_, at) => `${at}`);
     feedback.announce(titles.map((title) => ({ kind: "big", title, ms: 100 })));
     const seen: string[] = [];
     for (let turn = 0; turn < titles.length; turn++) {
@@ -268,7 +271,7 @@ describe("createFeedback", () => {
       seen.push(...feedback.banners().map((banner) => banner.title));
       vi.advanceTimersByTime(100);
     }
-    expect(seen).toEqual(["0", ...titles.slice(-big_queued_max)]);
+    expect(seen).toEqual(["0", ...titles.slice(-banners_queued_max)]);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
     dispose();
@@ -327,9 +330,60 @@ describe("createFeedback", () => {
       { kind: "big", title: "one", ms: 100 },
       { kind: "big", title: "two", ms: 100 },
     ]);
+    flush();
+    expect(feedback.announcing()).toBe(true);
     vi.advanceTimersByTime(199);
+    flush();
     expect(feedback.announcing()).toBe(true);
     vi.advanceTimersByTime(1);
+    flush();
+    expect(feedback.announcing()).toBe(false);
+    dispose();
+  });
+
+  it("is announcing while a small banner is up, but not announcing_big", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    feedback.announce([{ kind: "small", title: "s", ms: 100 }]);
+    flush();
+    expect(feedback.announcing()).toBe(true);
+    expect(feedback.announcing_big()).toBe(false);
+    vi.advanceTimersByTime(100);
+    flush();
+    expect(feedback.announcing()).toBe(false);
+    dispose();
+  });
+
+  it("makes a small banner wait for the big one up, and the reverse", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    const titles = () => feedback.banners().map((banner) => banner.title);
+    for (const kinds of [
+      ["big", "small"],
+      ["small", "big"],
+    ] as const) {
+      feedback.announce(kinds.map((kind) => ({ kind, title: kind, ms: 100 })));
+      flush();
+      expect(titles()).toEqual([kinds[0]]);
+      vi.advanceTimersByTime(100);
+      flush();
+      expect(titles()).toEqual([kinds[1]]);
+      vi.advanceTimersByTime(100);
+      flush();
+      expect(titles()).toEqual([]);
+    }
+    dispose();
+  });
+
+  it("drops a waiting small banner that lapses when news comes", () => {
+    vi.useFakeTimers();
+    const { feedback, dispose } = setup();
+    feedback.announce([{ kind: "big", title: "big", ms: 100 }]);
+    feedback.announce([{ kind: "small", title: "small", ms: 100, lapses: true }]);
+    feedback.announce([]);
+    vi.advanceTimersByTime(100);
+    flush();
+    expect(feedback.banners()).toEqual([]);
     expect(feedback.announcing()).toBe(false);
     dispose();
   });

@@ -32,11 +32,11 @@ const feed_fade_ms = 400;
 const feed_tick_ms = 100;
 /** A Damage number floats this long at 100% game speed. */
 const float_ms = 1000;
-/** Soft limit on big banners waiting their turn: the oldest give way. */
-export const big_queued_max = 8;
+/** Soft limit on banners waiting their turn: the oldest give way. */
+export const banners_queued_max = 8;
 
 const reportBannersFull = reportOnce(
-  `Banners: over ${big_queued_max} waiting, the oldest give way.`,
+  `Banners: over ${banners_queued_max} waiting, the oldest give way.`,
 );
 
 export interface FeedbackOptions {
@@ -109,6 +109,7 @@ export function createFeedback(options: FeedbackOptions) {
     settle: dice.settle,
     banners: banners.shown,
     announcing: banners.announcing,
+    announcing_big: banners.announcing_big,
     /** Shows banners made elsewhere: the fixture page's sample. */
     announce: banners.show,
     feed: feed.lines,
@@ -142,22 +143,23 @@ function tellWhenUncovered(
   };
 }
 
-/** The banners on show, each taken down after its own time. Big ones take turns. */
+/** The banner on show, taken down after its own time. All take turns: one at a time. */
 function createBanners() {
   const [shown, setShown] = createSignal<ShownBanner[]>([]);
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let next = 0;
-  // The big banners share the board's middle: the next waits until the one there has gone.
-  let big_showing = false;
+  // Mirrors `shown`, which only changes at the next flush.
+  let up = false;
   let waiting: ShownBanner[] = [];
   const put = (one: ShownBanner) => {
-    setShown((held) => [...held, one]);
+    up = true;
+    setShown([one]);
     const timer = setTimeout(() => {
       timers.delete(timer);
-      setShown((held) => held.filter((other) => other.id !== one.id));
-      if (one.kind !== "big") return;
       const after = waiting.shift();
-      big_showing = after !== undefined;
+      up = after !== undefined;
+      // One write, so `shown` is never empty while one waits.
+      setShown(after ? [after] : []);
       if (after) put(after);
     }, one.ms);
     timers.add(timer);
@@ -166,7 +168,7 @@ function createBanners() {
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     waiting = [];
-    big_showing = false;
+    up = false;
   };
   const dropLapsed = () => {
     waiting = waiting.filter((one) => !one.lapses);
@@ -174,8 +176,10 @@ function createBanners() {
   onCleanup(stop);
   return {
     shown,
-    /** A big banner is up, or waits its turn. */
-    announcing: () => big_showing,
+    /** A banner is up; while one is, any other waits its turn. Idle is `!announcing()`. */
+    announcing: () => shown().length > 0,
+    /** A big banner is up or waits: what a replay's steps wait for. */
+    announcing_big: () => [...shown(), ...waiting].some((one) => one.kind === "big"),
     clear() {
       stop();
       setShown([]);
@@ -185,17 +189,17 @@ function createBanners() {
       dropLapsed();
       for (const banner of made) {
         const one = { ...banner, id: next++ };
-        if (one.kind === "big" && big_showing) {
-          dropLapsed();
-          waiting.push(one);
-          if (waiting.length > big_queued_max) {
-            waiting.shift();
-            reportBannersFull();
-          }
+        if (!up) {
+          put(one);
           continue;
         }
-        if (one.kind === "big") big_showing = true;
-        put(one);
+        // A big one overtakes a waiting "Your activation".
+        if (one.kind === "big") dropLapsed();
+        waiting.push(one);
+        if (waiting.length > banners_queued_max) {
+          waiting.shift();
+          reportBannersFull();
+        }
       }
     },
   };
