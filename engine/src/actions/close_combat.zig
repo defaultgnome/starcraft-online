@@ -425,7 +425,11 @@ pub fn strikeOptions(
             .keywords = spent.kept.keywords,
             .changes = spent.kept.changes,
         });
-        try found.append(reader.arena, .{ .unit = enemy, .dice = dice });
+        try found.append(reader.arena, .{
+            .unit = enemy,
+            .dice = dice,
+            .acting = try targeting.modelsOfRefs(reader.arena, actors.items),
+        });
     }
     std.mem.sort(TargetOption, found.items, {}, byUnit);
     return found.items;

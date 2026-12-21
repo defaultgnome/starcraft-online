@@ -70,7 +70,7 @@ export function createAttackPick(options: AttackPickOptions) {
   let grabbed: number | null | undefined;
   const hold = (pick: Pick) => {
     held.set(pick);
-    options.stage(stagedOf(pick));
+    options.stage(stagedOf(pick, options.view()));
   };
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
@@ -168,8 +168,22 @@ function menuOf(
   return { rows, note: noteOf(pick) };
 }
 
-// ponytail: the first `count` Models flame; the engine refuses one that is not in the pool.
-const modelsOf = (count: number) => Array.from({ length: count }, (_, model) => model);
+/** `count` of the Models that act against the target, the nearest to it first. */
+function flamersOf(view: GameView, pick: Pick, target: TargetOption, count: number): number[] {
+  if (count === 0) return [];
+  const models = (id: number) => byId(view.units, id)?.models ?? [];
+  const goal = models(target.unit);
+  const gap = (model: number) =>
+    Math.min(
+      ...goal.map((other) =>
+        Math.hypot(
+          other.position.x - (models(pick.unit)[model]?.position.x ?? 0),
+          other.position.y - (models(pick.unit)[model]?.position.y ?? 0),
+        ),
+      ),
+    );
+  return [...target.acting].sort((a, b) => gap(a) - gap(b)).slice(0, count);
+}
 
 function flamerRow(pick: Pick, choose: (count: number) => void) {
   const most = pick.weapon?.flamer_models ?? 0;
@@ -189,7 +203,7 @@ function badgesOf(pick: Pick | null): { unit: number; text: string }[] {
 }
 
 /** The aim so far as a Staged Action; null while a part of it is still to pick. */
-function stagedOf(pick: Pick): Staged | null {
+function stagedOf(pick: Pick, view: GameView): Staged | null {
   const found = pick.targets.find((target) => target.unit === pick.target);
   if (pick.weapon === null || found === undefined || (pick.ranks && pick.end === null)) return null;
   const { kind, unit, model, at, end, declined } = pick;
@@ -204,7 +218,7 @@ function stagedOf(pick: Pick): Staged | null {
     uses,
   };
   if (declined.length > 0) Object.assign(aimed, { declined });
-  const flamers = modelsOf(pick.flamers);
+  const flamers = flamersOf(view, pick, found, pick.flamers);
   return { ...aimed, target_model: model, template_at: at, close_ranks: end, flamers };
 }
 

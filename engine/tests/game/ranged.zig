@@ -321,6 +321,8 @@ test "validTargets lists what may be shot, with the dice the Batch would roll" {
     const options = try engine.query.validTargets(arena, s.view(), m.squad, c14);
     for (options) |option| {
         if (option.unit == m.marker) try expectEqual(8, option.dice);
+        // The Models that act against it, for a Flamer Template to name.
+        try expect(option.acting.len > 0);
     }
     try expectEqual(3, options.len);
     const melee = try engine.query.validTargets(arena, s.view(), m.squad, strike);

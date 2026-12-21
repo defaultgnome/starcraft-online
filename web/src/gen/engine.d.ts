@@ -353,6 +353,7 @@ export interface TargetOption {
   dice: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  acting: number[];
 }
 
 export interface ChargeOption {
