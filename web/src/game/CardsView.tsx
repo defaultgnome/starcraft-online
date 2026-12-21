@@ -9,7 +9,7 @@ const statuses = {
   spent: { label: "Exhausted", pill: "st-lock", frame: "is-off" },
 };
 
-/** One line per card: name, status, ⓘ with what it is worth and its abilities. */
+/** One line per card: value, name, status, ⓘ with what it is worth and its abilities. */
 export function CardsView(props: { cards: CardModel[] }) {
   return (
     <>
@@ -22,8 +22,11 @@ export function CardsView(props: { cards: CardModel[] }) {
               statuses[card.status].frame,
             ]}
           >
-            <span class="rt x min-w-0 flex-1 truncate text-xs" title={card.name}>
-              {card.name}
+            <Show when={card.value !== null}>
+              <span class="rt x flex-none text-xs">({card.value})</span>
+            </Show>
+            <span class="rt x min-w-0 flex-1 text-xs" title={card.name}>
+              <For each={card.name.split(" ")}>{(word) => <span class="block">{word}</span>}</For>
             </span>
             <span class={["pill", statuses[card.status].pill]}>{statuses[card.status].label}</span>
             <InfoPopover label={`${card.name} info`}>
