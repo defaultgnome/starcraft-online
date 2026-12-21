@@ -86,6 +86,7 @@ test {
     _ = @import("abilities/arrival_test.zig");
     _ = @import("abilities/expiry_test.zig");
     _ = @import("abilities/terran/siege_tank_test.zig");
+    _ = @import("abilities/terran/firebat_test.zig");
     _ = @import("step_oom_test.zig");
     _ = @import("view_redaction_test.zig");
     _ = @import("compact.zig");
