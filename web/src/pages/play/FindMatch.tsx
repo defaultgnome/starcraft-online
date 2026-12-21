@@ -114,6 +114,9 @@ function MatchOptions() {
           { value: "any", label: "Any", disabled: guest() },
         ]}
       />
+      <Show when={guest()}>
+        <p class="tl text-[13px]">Ranked tables need an account.</p>
+      </Show>
       <ChipGroup
         layout="inline"
         label="Minerals"

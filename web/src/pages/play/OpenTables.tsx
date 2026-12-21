@@ -131,6 +131,9 @@ function Row(props: {
         <span class={["text-[13px]", props.table.settings.ranked ? "text-chi" : "tl"]}>
           {mode()}
         </span>
+        <Show when={props.noGuests}>
+          <span class="tl text-[13px]">Ranked tables need an account.</span>
+        </Show>
         <span class={["text-[13px] md:hidden", full() ? "td" : "st-ok"]}>
           {status()} · {seated()}/2
         </span>
@@ -141,7 +144,6 @@ function Row(props: {
         size="small"
         class="w-[84px] self-center"
         disabled={!props.mine && (full() || props.blocked || props.noGuests)}
-        title={props.noGuests ? "Ranked tables need an account." : undefined}
         onClick={props.onEnter}
       >
         {props.mine ? "Open" : "Join"}

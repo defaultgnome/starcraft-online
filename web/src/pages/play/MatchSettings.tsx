@@ -31,7 +31,8 @@ interface Props {
 export function MatchSettings(props: Props) {
   const content = useContentData();
   const session = useSession();
-  const noRanked = () => props.guestSeated || (session.user()?.guest ?? false);
+  const viewerGuest = () => session.user()?.guest ?? false;
+  const noRanked = () => props.guestSeated || viewerGuest();
   // A new size takes the table to a map that fits it.
   const changeSize = (change: Partial<TableSettings>) => {
     const data = content.isSuccess ? content.data : undefined;
@@ -54,7 +55,11 @@ export function MatchSettings(props: Props) {
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
       <Show when={noRanked()}>
-        <p class="tl text-[13px]">Ranked tables need an account.</p>
+        <p class="tl text-[13px]">
+          {viewerGuest()
+            ? "Ranked tables need an account."
+            : "Your opponent is a guest: ranked needs an account."}
+        </p>
       </Show>
       <SizeSetting {...props} onChange={changeSize} />
       <Async query={content}>
