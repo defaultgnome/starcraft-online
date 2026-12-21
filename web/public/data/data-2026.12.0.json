@@ -7904,8 +7904,12 @@
       },
       "composition": [
         {
+          "models": 4,
+          "cost_minerals": 160
+        },
+        {
           "models": 6,
-          "cost_minerals": 0
+          "cost_minerals": 210
         }
       ],
       "supply": [
@@ -8005,7 +8009,8 @@
           "id": "incinerator_gauntlets",
           "name": "Incinerator Gauntlets",
           "cost_minerals": [
-            0
+            20,
+            20
           ],
           "specialist": false,
           "ability": {
@@ -8027,7 +8032,8 @@
           "id": "need_a_light",
           "name": "Need a Light?",
           "cost_minerals": [
-            0
+            20,
+            20
           ],
           "specialist": false,
           "ability": {
@@ -8070,7 +8076,7 @@
       "composition": [
         {
           "models": 1,
-          "cost_minerals": 0
+          "cost_minerals": 260
         }
       ],
       "supply": [
@@ -8340,11 +8346,11 @@
       "composition": [
         {
           "models": 1,
-          "cost_minerals": 0
+          "cost_minerals": 180
         },
         {
           "models": 2,
-          "cost_minerals": 0
+          "cost_minerals": 280
         }
       ],
       "supply": [
@@ -8477,7 +8483,7 @@
       "composition": [
         {
           "models": 1,
-          "cost_minerals": 0
+          "cost_minerals": 200
         }
       ],
       "supply": [
@@ -8589,7 +8595,7 @@
           "id": "solarite_scarab",
           "name": "Solarite Scarab",
           "cost_minerals": [
-            0
+            20
           ],
           "specialist": false,
           "ability": {
@@ -8611,7 +8617,7 @@
           "id": "phasing_scarab",
           "name": "Phasing Scarab",
           "cost_minerals": [
-            0
+            20
           ],
           "specialist": false,
           "ability": {
@@ -8633,7 +8639,7 @@
           "id": "shuttle",
           "name": "Shuttle",
           "cost_minerals": [
-            0
+            20
           ],
           "specialist": false,
           "ability": {
@@ -9016,7 +9022,7 @@
       "composition": [
         {
           "models": 1,
-          "cost_minerals": 0
+          "cost_minerals": 240
         }
       ],
       "supply": [
@@ -9206,12 +9212,8 @@
       },
       "composition": [
         {
-          "models": 3,
-          "cost_minerals": 0
-        },
-        {
           "models": 6,
-          "cost_minerals": 0
+          "cost_minerals": 160
         }
       ],
       "supply": [
@@ -9320,8 +9322,7 @@
           "id": "burrow_ambush",
           "name": "Burrow Ambush",
           "cost_minerals": [
-            0,
-            0
+            20
           ],
           "specialist": false,
           "ability": {
@@ -9341,8 +9342,7 @@
           "id": "plagued_munitions",
           "name": "Plagued Munitions",
           "cost_minerals": [
-            0,
-            0
+            10
           ],
           "specialist": false,
           "ability": {
@@ -9362,8 +9362,7 @@
           "id": "infested_missile_launcher_acid_blast",
           "name": "Infested Missile Launcher - Acid Blast",
           "cost_minerals": [
-            0,
-            0
+            20
           ],
           "specialist": true,
           "ability": null,
@@ -9412,8 +9411,7 @@
           "id": "infested_missile_launcher_scourgeshot",
           "name": "Infested Missile Launcher - Scourgeshot",
           "cost_minerals": [
-            0,
-            0
+            20
           ],
           "specialist": true,
           "ability": null,
@@ -9456,7 +9454,6 @@
           "id": "wild_mutation",
           "name": "Wild Mutation",
           "cost_minerals": [
-            0,
             0
           ],
           "specialist": false,
@@ -9464,7 +9461,7 @@
           "effects": [
             {
               "replace_weapon": {
-                "replaced": "strike",
+                "replaced": "infested_c_14_rifle",
                 "weapon": {
                   "id": "wild_mutation",
                   "name": "Wild Mutation",
@@ -9515,7 +9512,7 @@
       "composition": [
         {
           "models": 3,
-          "cost_minerals": 0
+          "cost_minerals": 210
         }
       ],
       "supply": [
@@ -11629,7 +11626,7 @@
       "name": "Barracks (Reactor)",
       "faction": "terran",
       "wave": 4,
-      "cost_gas": 0,
+      "cost_gas": 35,
       "unique": true,
       "faction_card_required": null,
       "slots": {
@@ -11670,7 +11667,7 @@
       "name": "Robotics Support Bay",
       "faction": "protoss",
       "wave": 4,
-      "cost_gas": 0,
+      "cost_gas": 35,
       "unique": true,
       "faction_card_required": null,
       "slots": {
@@ -11700,7 +11697,7 @@
       "name": "Infested Barracks",
       "faction": "zerg",
       "wave": 4,
-      "cost_gas": 0,
+      "cost_gas": 30,
       "unique": false,
       "faction_card_required": null,
       "slots": {
@@ -11730,7 +11727,7 @@
       "name": "Infested Command Center",
       "faction": "zerg",
       "wave": 4,
-      "cost_gas": 0,
+      "cost_gas": 30,
       "unique": true,
       "faction_card_required": "stukovs_forces",
       "slots": {
@@ -11771,7 +11768,7 @@
       "name": "Hive",
       "faction": "zerg",
       "wave": 4,
-      "cost_gas": 0,
+      "cost_gas": 35,
       "unique": true,
       "faction_card_required": null,
       "slots": {
@@ -11969,7 +11966,7 @@
     {
       "id": "weighted_pustule",
       "name": "Weighted Pustule",
-      "cost_gas": 0,
+      "cost_gas": 5,
       "abilities": [
         {
           "id": "fetid_touch",
@@ -11998,7 +11995,7 @@
     {
       "id": "hungering_infestation",
       "name": "Hungering Infestation",
-      "cost_gas": 0,
+      "cost_gas": 10,
       "abilities": [
         {
           "id": "growing_infestation",

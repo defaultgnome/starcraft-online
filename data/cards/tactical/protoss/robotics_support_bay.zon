@@ -3,7 +3,7 @@
     .name = "Robotics Support Bay",
     .faction = .protoss,
     .wave = 4,
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 35,
     .unique = true,
     .slots = .{ .elite = 2 },
     .resource = 1,

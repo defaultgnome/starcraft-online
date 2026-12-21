@@ -12,7 +12,7 @@
     .size = 2,
     .base_diameter_mm = 40,
     .composition = .{
-        .{ .models = 1, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+        .{ .models = 1, .cost_minerals = 240 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 1 },
@@ -89,7 +89,7 @@
         .{
             .id = .plague_warden,
             .name = "Plague Warden",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{0},
             .ability = .{
                 .id = .plague_warden,
                 .name = "Plague Warden",
@@ -101,7 +101,7 @@
         .{
             .id = .bio_kill_switch,
             .name = "Bio-Kill Switch",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{0},
             .ability = .{
                 .id = .bio_kill_switch,
                 .name = "Bio-Kill Switch",

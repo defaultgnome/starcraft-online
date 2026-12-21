@@ -12,7 +12,7 @@
     .size = 4,
     .base_diameter_mm = 150,
     .composition = .{
-        .{ .models = 1, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+        .{ .models = 1, .cost_minerals = 200 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 2 },
@@ -82,7 +82,7 @@
         .{
             .id = .solarite_scarab,
             .name = "Solarite Scarab",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .solarite_scarab,
                 .name = "Solarite Scarab",
@@ -96,7 +96,7 @@
         .{
             .id = .phasing_scarab,
             .name = "Phasing Scarab",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .phasing_scarab,
                 .name = "Phasing Scarab",
@@ -110,7 +110,7 @@
         .{
             .id = .shuttle,
             .name = "Shuttle",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .shuttle,
                 .name = "Shuttle",

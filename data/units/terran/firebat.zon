@@ -12,7 +12,8 @@
     .size = 2,
     .base_diameter_mm = 40,
     .composition = .{
-        .{ .models = 6, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+        .{ .models = 4, .cost_minerals = 160 },
+        .{ .models = 6, .cost_minerals = 210 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 0 },
@@ -71,7 +72,7 @@
         .{
             .id = .incinerator_gauntlets,
             .name = "Incinerator Gauntlets",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{ 20, 20 },
             .ability = .{
                 .id = .incinerator_gauntlets,
                 .name = "Incinerator Gauntlets",
@@ -84,7 +85,7 @@
         .{
             .id = .need_a_light,
             .name = "Need a Light?",
-            .cost_minerals = .{0}, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{ 20, 20 },
             .ability = .{
                 .id = .need_a_light,
                 .name = "Need a Light?",

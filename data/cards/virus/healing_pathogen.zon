@@ -1,7 +1,7 @@
 .{
     .id = .healing_pathogen,
     .name = "Healing Pathogen",
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 0,
     .abilities = .{
         .{
             .id = .universal_carrier,

@@ -3,7 +3,7 @@
     .name = "Infested Command Center",
     .faction = .zerg,
     .wave = 4,
-    .cost_gas = 0, // ponytail: cost not printed, asked on #42
+    .cost_gas = 30,
     .unique = true,
     .faction_card_required = .stukovs_forces,
     .slots = .{ .elite = 1 },

@@ -12,8 +12,7 @@
     .size = 2,
     .base_diameter_mm = 40,
     .composition = .{
-        .{ .models = 3, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
-        .{ .models = 6, .cost_minerals = 0 }, // ponytail: cost not printed, asked on #42
+        .{ .models = 6, .cost_minerals = 160 },
     },
     .supply = .{
         .{ .models_min = 1, .supply = 1 },
@@ -76,7 +75,7 @@
         .{
             .id = .burrow_ambush,
             .name = "Burrow Ambush",
-            .cost_minerals = .{ 0, 0 }, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .ability = .{
                 .id = .burrow_ambush,
                 .name = "Burrow Ambush",
@@ -88,7 +87,7 @@
         .{
             .id = .plagued_munitions,
             .name = "Plagued Munitions",
-            .cost_minerals = .{ 0, 0 }, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{10},
             .ability = .{
                 .id = .plagued_munitions,
                 .name = "Plagued Munitions",
@@ -100,7 +99,7 @@
         .{
             .id = .infested_missile_launcher_acid_blast,
             .name = "Infested Missile Launcher - Acid Blast",
-            .cost_minerals = .{ 0, 0 }, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .specialist = true,
             .effects = .{
                 .{
@@ -129,7 +128,7 @@
         .{
             .id = .infested_missile_launcher_scourgeshot,
             .name = "Infested Missile Launcher - Scourgeshot",
-            .cost_minerals = .{ 0, 0 }, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{20},
             .specialist = true,
             .effects = .{
                 .{
@@ -156,11 +155,11 @@
         .{
             .id = .wild_mutation,
             .name = "Wild Mutation",
-            .cost_minerals = .{ 0, 0 }, // ponytail: cost not printed, asked on #42
+            .cost_minerals = .{0},
             .effects = .{
                 .{
                     .replace_weapon = .{
-                        .replaced = .strike,
+                        .replaced = .infested_c_14_rifle,
                         .weapon = .{
                             .id = .wild_mutation,
                             .name = "Wild Mutation",
