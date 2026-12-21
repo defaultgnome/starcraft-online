@@ -808,9 +808,11 @@ describe("Deploy of several Models", () => {
   const crewed = unitAt(4, [], { ...base, profile: "marine" });
   const legal = { 4: ["deploy"] as ActionKind[] };
   const leader = { x: 900, y: 337 };
+  const follower = { x: 1100, y: 500 };
   const from = { x: 900, y: -63 };
+  const way = { via: { entry_edge: {} }, from };
   const deploying = (more: Partial<Setup> = {}) => ({
-    ...{ extra: [crewed], legal, deployCells: spotAt(leader) },
+    ...{ extra: [crewed], legal, deployCells: spotAt(leader), followerCells: spotAt(follower) },
     ...more,
   });
   const down = (made: ReturnType<typeof setup>) => {
@@ -839,6 +841,72 @@ describe("Deploy of several Models", () => {
     dispose();
   });
 
+  it("sets the next Model where a tap snaps in the Follower's shading", () => {
+    const made = setup(deploying());
+    const { play, board, engine, sent, act, dispose } = made;
+    down(made);
+    expect(board.setDeployReach).toHaveBeenLastCalledWith(null);
+    act(() => play.tap(null, { x: 990, y: 420 }));
+    expect(engine.followerReach).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ unit: 4, to: leader }),
+      [],
+      1,
+      way,
+    );
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 1, at: follower }]);
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { unit: 4, from, to: leader, followers: [follower] } }]);
+    dispose();
+  });
+
+  it("drags a Follower and snaps it on release; the Leading Model stays", () => {
+    const made = setup(deploying());
+    const { play, board, act, dispose } = made;
+    down(made);
+    const lead = { phase: "end" as const, unit: 4, leading_model: 0, to: { x: 700, y: 700 } };
+    act(() => play.drag(lead));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([]);
+    expect(play.staged()).toMatchObject({ to: leader });
+    act(() => play.drag({ ...lead, leading_model: 2, to: { x: 1000, y: 430 } }));
+    expect(board.setPlaced).toHaveBeenLastCalledWith([{ model: 2, at: follower }]);
+    dispose();
+  });
+
+  it("offers Auto coherency once the Leading Model is down, for several Models", () => {
+    const made = setup(deploying());
+    const { play, engine, act, dispose } = made;
+    act(() => play.select(4));
+    expect(play.cohering()).toBe(false);
+    act(() => play.tap(null, leader));
+    expect(play.cohering()).toBe(true);
+    act(play.autoCoherency);
+    expect(engine.autoCoherency).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ unit: 4 }),
+      expect.anything(),
+      way,
+    );
+    dispose();
+    const lone = setup({ extra: [reserve], legal });
+    lone.act(() => lone.play.select(4));
+    lone.act(() => lone.play.tap(null, leader));
+    expect(lone.play.cohering()).toBe(false);
+    lone.dispose();
+  });
+
+  it("sends the Models turned by hand with their own facing, and none otherwise", () => {
+    const oval = unitAt(4, [], { ...base, profile: "hydralisk" });
+    const made = setup(deploying({ extra: [oval] }));
+    const { play, sent, act, dispose } = made;
+    down(made);
+    act(() => play.tap(null, follower));
+    act(() => play.turn(8));
+    act(play.confirm);
+    expect(sent).toMatchObject([{ deploy: { followers: [follower], follower_facings: [8] } }]);
+    dispose();
+  });
+
   it("rings the Leading Model's spot, and X clears the Deploy and its shading", () => {
     const made = setup(deploying());
     const { play, board, act, dispose } = made;
@@ -853,6 +921,19 @@ describe("Deploy of several Models", () => {
     expect(board.setDeployReach).toHaveBeenLastCalledWith(null);
     expect(board.setDeployPick).toHaveBeenLastCalledWith(null);
     dispose();
+  });
+
+  it("is not ready while the engine would refuse the Models, and says why", () => {
+    const refused = setup(deploying({ lost: [1] }));
+    down(refused);
+    expect(refused.play.preview()).toMatchObject({ ready: false, bad: true });
+    expect(refused.play.preview().lines.at(-1)).toBe("Place every Model In Coherency.");
+    refused.dispose();
+    const hand = setup(deploying({ handProblem: "end_illegal" }));
+    down(hand);
+    expect(hand.play.preview().lines.at(-1)).toContain("A Model cannot end there.");
+    expect(hand.play.preview().ready).toBe(false);
+    hand.dispose();
   });
 });
 

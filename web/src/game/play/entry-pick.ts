@@ -12,7 +12,7 @@ import type {
   Point,
   Zone,
 } from "../../gen/engine";
-import type { BoardModel, DeployPick } from "../board/board-state";
+import type { BoardModel, DeployPick, LeadingModelDrag } from "../board/board-state";
 import { inchLabel } from "../board/ruler";
 import { rejectionMessage } from "../room-status";
 import { deployMenu } from "./deploy-menu";
@@ -20,8 +20,8 @@ import { createHeld, type Menu } from "./menu";
 import { type PathPick, type PathStage, createPathStage } from "./path-stage";
 import { handRefusal } from "./action-words";
 import { createPathChanges, newPick } from "./path-gestures";
-import type { Preview } from "./path-answer";
-import { nearestOpen } from "./path-place";
+import { type Preview, withFollowers } from "./path-answer";
+import { autoCoherency, dragFollower, nearestOpen, tapPlace } from "./path-place";
 import { onMap } from "./path-shape";
 import { baseOfProfile, standIn } from "./reserve-base";
 import type { Staged } from "./staged";
@@ -61,7 +61,7 @@ export function createEntryPick(options: EntryPickOptions) {
   const ways = createWays(options);
   const { baseOf, checkOf } = deployLookups(options);
   const leading = createLeading(options, stage, ways, checkOf);
-  const { aimLeader, turn } = leading;
+  const { committed, aimLeader, turn } = leading;
 
   const clear = () => {
     stage.drop();
@@ -104,16 +104,28 @@ export function createEntryPick(options: EntryPickOptions) {
       clear();
     },
     owns: (unit: number) => stage.current()?.unit === unit,
+    committed,
     /** A tap says where the Leading Model goes, then places or selects the others. */
     tapEnd(world: Point): boolean {
       if (picked === null) return false;
       // With a way yet to be chosen a tap takes no spot, but it is not a tap on empty board.
       if (stage.current() === null) return true;
+      if (committed()) return tapPlace(stage, world);
       aimLeader(onMap(options.view(), world));
       return true;
     },
+    draggable: (unit: { id: number }) => committed() && stage.current()?.unit === unit.id,
+    /** Only the other Models are dragged; the Leading Model is re-aimed by a tap, or X. */
+    // ponytail: re-aim by tapping while one Model; with more, X starts over.
+    drag({ phase, unit, leading_model, to }: LeadingModelDrag) {
+      const pick = stage.current();
+      const set = pick !== null && pick.unit === unit && committed();
+      if (set && leading_model !== pick.leader) dragFollower(stage, phase, leading_model, to);
+    },
     turnable: stage.turnable,
     turn,
+    autoCoherency: () => autoCoherency(stage),
+    withFollowers: (staged: StagedDeploy) => withFollowers(options, stage.current(), staged),
   };
 }
 
@@ -160,7 +172,7 @@ function createLeading(
     const to = found.kind === "ok" ? found.check.to : spot;
     const from = found.kind === "ok" && !found.check.placed ? found.check.from : null;
     pick.deploy = { via: found.kind === "ok" ? found.check.via : via, from };
-    stage.stageEnd(to);
+    stage.stageEnd(to, { commit: true });
     shade();
   };
   const changes = createPathChanges(stage);

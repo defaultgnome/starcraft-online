@@ -87,7 +87,7 @@ function armedPetal(play: Play): Petal | null {
 function canCohere(play: Play): boolean {
   const action = play.action();
   if (!play.cohering() || action === null) return false;
-  return action === "ability" || (play.formationShown() && isPath(action));
+  return action === "ability" || action === "deploy" || (play.formationShown() && isPath(action));
 }
 
 /** What the ring shows and where, from the play state and the camera. */

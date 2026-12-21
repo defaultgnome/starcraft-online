@@ -304,9 +304,13 @@ function createPicks(options: ActivationOptions) {
       menu: () =>
         attack.menu() ?? charge.menu() ?? mission.menu() ?? entry.menu() ?? ability.menu(),
       draggable: (unit: Unit) =>
-        path.draggable(unit) || ability.draggable(unit) || attack.draggable(unit),
+        path.draggable(unit) ||
+        entry.draggable(unit) ||
+        ability.draggable(unit) ||
+        attack.draggable(unit),
       drag(drag: LeadingModelDrag) {
         path.drag(drag);
+        entry.drag(drag);
         ability.drag(drag);
         attack.drag(drag);
       },
@@ -326,13 +330,17 @@ function createPicks(options: ActivationOptions) {
       committed: path.committed,
       ...ownTaps(options, path, entry),
       blast: () => attack.blast() ?? ability.blast(),
-      ...coherencyOf(path, ability),
+      ...coherencyOf(path, entry, ability),
       ...abilityAsked(ability),
       preview: (staged: Extract<Staged, { to: Point }>) =>
         staged.kind === "deploy" ? entry.preview(staged) : path.preview(staged),
       /** The Staged Action as sent: a path carries the Models placed by hand. */
-      sent: (staged: Staged, remove = false): Staged =>
-        isPathStaged(staged) ? path.withFollowers(staged, remove) : ability.withFollowers(staged),
+      sent: (staged: Staged, remove = false): Staged => {
+        if (staged.kind === "deploy") return entry.withFollowers(staged);
+        return isPathStaged(staged)
+          ? path.withFollowers(staged, remove)
+          : ability.withFollowers(staged);
+      },
     },
   };
 }
@@ -350,7 +358,9 @@ function ownTaps(
      * move's: only a tap on the Base leaves it.
      */
     slipped: (unit: number, world: Point) =>
-      path.committed() && !owns(unit) && modelAt(options.view().units, world, 0)?.unit !== unit,
+      (path.committed() || entry.committed()) &&
+      !owns(unit) &&
+      modelAt(options.view().units, world, 0)?.unit !== unit,
     /** A tap on the selected Unit backs out, unless the open path has a use for it. */
     backsOut: (unit: number, world: Point) => !owns(unit) || path.onLeader(world),
     /** A tap on a Model of the Unit whose path or Deploy is open is theirs. */
@@ -359,14 +369,15 @@ function ownTaps(
   };
 }
 
-/** Auto coherency, for whichever of a path or an ability has its Leading Model down. */
+/** Auto coherency, for whichever of a path, a Deploy or an ability has its Leading Model down. */
 function coherencyOf(
   path: ReturnType<typeof createPathPick>,
+  entry: ReturnType<typeof createEntryPick>,
   ability: ReturnType<typeof createAbilityPick>,
 ) {
   return {
-    autoCoherency: () => path.autoCoherency() || ability.autoCoherency(),
-    cohering: () => path.committed() || ability.committed(),
+    autoCoherency: () => path.autoCoherency() || entry.autoCoherency() || ability.autoCoherency(),
+    cohering: () => path.committed() || entry.committed() || ability.committed(),
   };
 }
 
