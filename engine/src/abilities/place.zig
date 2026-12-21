@@ -9,6 +9,7 @@ const command = @import("../command.zig");
 const followers = @import("../actions/followers.zig");
 const geometry = @import("../geometry.zig");
 const ids = @import("../ids.zig");
+const move_directly = @import("move_directly.zig");
 const movement = @import("../actions/movement.zig");
 const notify = @import("notify.zig");
 const reader_file = @import("reader.zig");
@@ -45,6 +46,11 @@ pub fn place(
     const to = leading.base.at(path.to, path.facing orelse leading.facing);
     const reach = std.math.clamp(distance, 0, geometry.limits.distance_query_max);
     if (!geometry.circleWhollyWithin(to, from, reach)) return ctx.refuse(.target_out_of_range);
+    if (path.towards) |enemy| {
+        if (towardsRefusal(&ctx.reader, unit, from.centre, to.centre, enemy)) |why| {
+            return ctx.refuse(why);
+        }
+    }
     // Part 11: only in the Assault Phase may a PLACE engage.
     const may_engage = ctx.exec.view().phase == .assault and !rule.keeps_out_of_engagement;
     const spared: []const ids.UnitId = if (may_engage)
@@ -55,8 +61,36 @@ pub fn place(
     if (try setDown(ctx.exec, &staged, path, spared, null)) |why| return ctx.refuse(why);
     // A Model with no position may have been the last.
     if (!ctx.exec.view().findUnit(unit).?.onBattlefield()) return;
+    if (path.towards) |enemy| try blinkedTowards(ctx, unit, enemy);
     try notify.fireFrom(ctx, .{ .place_resolved = .{ .unit = unit } });
     return;
+}
+
+/// Bloodshard Blink: R-216, the PLACE ends on the line from the Leading Model to the nearest Model
+/// of the Enemy Unit, at any distance up to X.
+fn towardsRefusal(
+    reader: *const reader_file.Reader,
+    unit: ids.UnitId,
+    from: Point,
+    to: Point,
+    enemy: ids.UnitId,
+) ?Rejection {
+    if (!reader.printsAbility(unit, .bloodshard_blink)) return .not_eligible_now;
+    const found = reader.view.findUnit(enemy) orelse return .target_illegal;
+    if (!reader.isEnemy(unit, enemy) or !found.onBattlefield()) return .target_illegal;
+    const aim = move_directly.extremeModel(found, from, .towards);
+    const reach = geometry.limits.grid_step_hundredths;
+    const on_line = geometry.int_math.pointSegmentWithin(to, .{ .a = from, .b = aim }, reach);
+    return if (on_line) null else .end_illegal;
+}
+
+/// Until the End of the Round the Unit's weapons gain BUFF RoA (1) against `enemy`, though it need
+/// not be Visible (R-215); `Bloodshard Blink` answers the weapon Question from this Effect.
+fn blinkedTowards(ctx: *Ctx, unit: ids.UnitId, enemy: ids.UnitId) Ctx.Error!void {
+    try ctx.addEffect(unit, .{
+        .source = .bloodshard_blink,
+        .kind = .{ .ability_defined = .{ enemy, 0 } },
+    });
 }
 
 /// R-106: the first Model's centre goes on the token's, the others around it, Engagement Range

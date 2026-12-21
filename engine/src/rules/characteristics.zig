@@ -257,7 +257,7 @@ pub fn targetKeywords(reader: *const Reader, asked: TargetKeywords) TargetKeywor
         .tough => |amount| held.addTough(amount),
         .dodge => |amount| held.addDodge(amount),
         .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
+        .status_grant, .weapon_buff, .weapon_debuff, .use_again => {},
     };
     ask(reader, asked.defender, &question);
     return question.target_keywords;
@@ -279,7 +279,7 @@ fn addEffects(
             if (change.characteristic == characteristic) tally.addModifier(change.amount);
         },
         .weapon_keyword, .ability_defined, .tough, .dodge => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
+        .status_grant, .weapon_buff, .weapon_debuff, .use_again => {},
     };
 }
 

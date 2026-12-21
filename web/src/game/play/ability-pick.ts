@@ -416,7 +416,7 @@ function boardPicks(
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
-      const part = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
+      const part = spotted(options, now, world) ?? tapped(options, now, unit, world);
       if (part !== null) change(part);
       return true;
     },
@@ -450,11 +450,21 @@ function boardPicks(
 }
 
 /** What a tap on a Unit names; null where the aim is not picked on the board. */
-function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit | null {
+function tapped(
+  options: AbilityPickOptions,
+  draft: Draft,
+  unit: number,
+  world: Point,
+): Edit | null {
+  const view = options.view();
   const hit = modelAt(view.units, world, tap_slop_world);
   const model = hit !== null && hit.unit === unit ? hit.model : 0;
   if (draft.aim === "path") {
     const to = onMap(view, world);
+    const towards = blinkTowards(options, draft, unit);
+    if (towards !== undefined) {
+      return { path: { leader: draft.path?.leader ?? 0, to: draft.path?.to ?? to, towards } };
+    }
     // A tap on the acting Unit says which Model leads; anywhere else says where it goes.
     if (unit !== draft.unit) return { path: { leader: draft.path?.leader ?? 0, to } };
     return { path: { leader: model, to: draft.path?.to ?? to } };
@@ -462,6 +472,30 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
   return draft.aim === "unit" ? { target: { unit } } : null;
+}
+
+// ponytail: Bloodshard Blink's choice is a tap on an Enemy Unit's Model while Blink is aimed
+// (a Model cannot be set on another anyway); the same tap again takes it back. No line preview.
+function blinkTowards(
+  options: AbilityPickOptions,
+  draft: Draft,
+  unit: number,
+): number | null | undefined {
+  if (draft.ability !== "blink") return undefined;
+  const view = options.view();
+  // Only the Slayer's Blink goes towards a Unit; a Stalker's does not.
+  const seat = options.seat() ?? 0;
+  const prints = textOf(
+    options.content(),
+    view,
+    seat,
+    { unit: draft.unit ?? 0 },
+    "bloodshard_blink",
+  );
+  if (!prints) return undefined;
+  const owner = (id: number | null) => view.units.find((one) => one.id === id)?.owner;
+  if (owner(unit) === owner(draft.unit)) return undefined;
+  return draft.path?.towards === unit ? null : unit;
 }
 
 /** Where an ability comes from: the Unit's own, or one of the player's cards. */

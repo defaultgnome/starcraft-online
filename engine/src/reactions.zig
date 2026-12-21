@@ -16,6 +16,7 @@ const owners = @import("abilities/owner.zig");
 const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
 const listing = @import("query/abilities.zig");
+const notify = @import("abilities/notify.zig");
 const redaction = @import("view_redaction.zig");
 const stack = @import("decision_stack.zig");
 const Command = command.Command;
@@ -166,6 +167,17 @@ pub fn @"resume"(
     var next = resolution.*;
     while (next.trigger_index < next.triggers.len) {
         const trigger = next.triggers[next.trigger_index];
+        // Passives hear `activation_ended` last, once every window before it is answered (R-213).
+        const later = next.triggers[next.trigger_index + 1 ..];
+        if (trigger == .activation_ended and endedBefore(later)) {
+            const moved = try exec.arena.alloc(Trigger, next.triggers.len);
+            const at = next.trigger_index;
+            @memcpy(moved[0..at], next.triggers[0..at]);
+            @memcpy(moved[at .. moved.len - 1], next.triggers[at + 1 ..]);
+            moved[moved.len - 1] = trigger;
+            next.triggers = moved;
+            continue;
+        }
         while (next.asked < ids.player_count) {
             const player: ids.PlayerId = @intCast((next.first + next.asked) % ids.player_count);
             next.asked += 1;
@@ -178,9 +190,19 @@ pub fn @"resume"(
                 .@"resume" = .{ .reaction_offer = next },
             });
         }
+        if (trigger == .activation_ended) try notify.notify(exec, trigger);
         next.trigger_index += 1;
         next.asked = 0;
     }
+}
+
+/// Whether something other than `activation_ended` still waits after it: moving it to the end
+/// only helps then, and two of them would swap forever.
+fn endedBefore(later: []const Trigger) bool {
+    for (later) |trigger| {
+        if (trigger != .activation_ended) return true;
+    }
+    return false;
 }
 
 /// The Trigger with its slices copied into `arena`, to be kept past the step.
@@ -203,6 +225,7 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         // Nothing to copy. The slices here, attacks' weapon names, point into static content.
         .activation_started,
         .activation_ending,
+        .activation_ended,
         .action_started,
         .attack_resolved,
         .ability_resolved,

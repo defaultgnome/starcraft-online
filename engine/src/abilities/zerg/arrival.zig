@@ -93,13 +93,7 @@ fn onlyByDeploying(_: *const Reader, _: abilities.Use) ?Rejection {
 }
 
 fn sacsCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
-    const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
-    if (aim.onePoint(reader, use)) |why| return why;
-    if (aim.oneToken(reader, use)) |why| return why;
-    const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
-    if (tokens.placeable(reader, circle, .{})) |why| return why;
-    const near = reader.enemyModelWithin(use.player, circle, sacs_enemy_distance);
-    return if (near) .end_illegal else null;
+    return arrival_file.indicatorSpotRefusal(reader, use, sacs_enemy_distance);
 }
 
 fn sacsResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {

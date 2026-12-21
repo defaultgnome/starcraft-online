@@ -484,6 +484,7 @@ describe("activation", () => {
       followers: [],
       facing: null,
       follower_facings: [],
+      towards: null,
     };
     const priced = { unit: 5, ability: "orders" as const, targets: [], payment: [], discounts: [] };
     act(() => board.setDraft(move));

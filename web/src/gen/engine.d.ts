@@ -1080,6 +1080,7 @@ export type Trigger =
   | { action_resolved: TriggerAction }
   | { activation_started: EventUnitRef }
   | { activation_ending: EventUnitRef }
+  | { activation_ended: EventUnitRef }
   | { action_started: TriggerAction }
   | { attack_resolved: TriggerAttackResolved }
   | { ability_resolved: TriggerAbility }
@@ -1191,6 +1192,7 @@ export interface LeaderPath {
   followers: Point[];
   facing: number | null;
   follower_facings: number[];
+  towards: number | null;
 }
 
 export type Discount =
@@ -1371,7 +1373,8 @@ export type EffectKind =
   | { dodge: number }
   | { status_grant: EventStatusChangedStatus }
   | { weapon_buff: EffectWeaponChange }
-  | { weapon_debuff: EffectWeaponChange };
+  | { weapon_debuff: EffectWeaponChange }
+  | { use_again: AbilityId };
 
 export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play" | "end_of_attack" | "end_of_game" | "until_action";
 

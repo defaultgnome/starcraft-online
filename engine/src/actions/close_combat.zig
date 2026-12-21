@@ -108,6 +108,27 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
     }
 }
 
+/// A Close Combat Attack outside an Action (Proximity Detonation, Explosive Charge): every Model
+/// strikes `target`, in base contact or not. Casualties are the Engaged Models first where the
+/// two Units are Engaged, else any Model (R-214).
+pub fn strikeAt(exec: *Exec, unit: ids.UnitId, target: ids.UnitId) Exec.Error!?Rejection {
+    const reader = exec.reader();
+    if (!reader.onBattlefield(unit) or !reader.onBattlefield(target)) return .target_illegal;
+    const carried = reader.loadout(unit);
+    const slot = firstUsableWeapon(exec, unit);
+    if (weaponProblem(&carried, slot)) |why| return why;
+    const engaged = try engagedEnemies(exec, unit);
+    const actors = try exec.arena.alloc(Event.ModelRef, exec.view().findUnit(unit).?.models.len);
+    for (actors, 0..) |*actor, model| actor.* = .{ .unit = unit, .model = @intCast(model) };
+    const split: Split = .{
+        .target = target,
+        .acting_models = actors,
+        .casualty_rule = if (contains(engaged, target)) .engaged else .any,
+    };
+    try declare(exec, unit, slot, &.{split}, &.{});
+    return null;
+}
+
 /// A Combat weapon the Unit may use now (`Loadout.usableNow`).
 fn usable(carried: *const loadout.Loadout, slot: *const loadout.WeaponSlot) bool {
     return slot.weapon.phase == .combat and carried.usableNow(slot);
@@ -166,7 +187,7 @@ fn declare(
         .acting_models = pools[0].acting_models,
         .long_range_models = 0,
         .pools_for = pools[1..],
-        .casualty_rule = .engaged,
+        .casualty_rule = pools[0].casualty_rule,
         .keywords = spent.kept.keywords,
         .changes = spent.kept.changes,
     };
