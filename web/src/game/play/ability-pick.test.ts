@@ -40,6 +40,7 @@ const content = {
   ],
   tactical_cards: [],
   creep_cards: [],
+  virus_cards: [],
 } as unknown as ContentData;
 
 const unitAt = (id: number, owner: number, x: number) => ({

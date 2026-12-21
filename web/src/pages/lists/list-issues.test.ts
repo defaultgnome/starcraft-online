@@ -13,6 +13,7 @@ const content = {
   ],
   tactical_cards: [{ id: "barracks", name: "Barracks", cost_gas: 25 }],
   creep_cards: [],
+  virus_cards: [],
   mission_cards: [],
   deployment_cards: [],
 } as unknown as ContentData;
@@ -27,6 +28,7 @@ const draft: ListInput = {
   faction_card: "raynors_raiders",
   tactical_cards: ["barracks"],
   creep_card: null,
+  virus_card: null,
   mission_cards: ["supply_drop", "frontlines"],
   deployment_cards: ["acropolis", "breach"],
 };
@@ -88,6 +90,7 @@ describe("a list's issues", () => {
     const answer = check(
       violation("no_units"),
       violation("creep_card_missing", { creep_card: {} }),
+      violation("virus_card_missing", { virus_card: {} }),
       violation("slots_exceeded", { slot: "core" }, 2, 1),
       violation("slots_exceeded", { slot: "hero" }, 1, 0),
       violation("slots_exceeded", { slot: "rockstar" }, 1, 0),
@@ -96,6 +99,7 @@ describe("a list's issues", () => {
     );
     expect(texts(draft, answer)).toEqual([
       "faction: Choose a creep card",
+      "faction: Choose a virus card",
       "units: 2 core slots used, 1 available. Add a tactical card with core slots",
       "units: 1 hero slot used, 0 available. Add a tactical card with hero slots",
       "units: 1 rockstar slot used, 0 available. Collection only: no list can take it",

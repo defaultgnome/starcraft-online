@@ -350,6 +350,9 @@ test "no kind of question nests answers past the limit, with each card seated" {
         for (tables.creep_cards) |card| {
             try expectSeated(&fixture, weapon, .{ .creep = card.id });
         }
+        for (tables.virus_cards) |card| {
+            try expectSeated(&fixture, weapon, .{ .virus = card.id });
+        }
     }
 }
 

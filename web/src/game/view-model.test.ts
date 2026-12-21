@@ -41,13 +41,20 @@ const content = {
   faction_cards: [card("raynors_raiders", "terran", 2)],
   tactical_cards: [card("barracks", "terran", 1)],
   creep_cards: [{ id: "malignant_creep", name: "Malignant Creep", abilities: [] }],
+  virus_cards: [],
 } as unknown as ContentData;
 const cards: SideCards = {
   faction_card: "raynors_raiders",
   tactical_cards: ["barracks", "barracks"],
   creep_card: "malignant_creep",
+  virus_card: null,
 };
-const none: SideCards = { faction_card: null, tactical_cards: [], creep_card: null };
+const none: SideCards = {
+  faction_card: null,
+  tactical_cards: [],
+  creep_card: null,
+  virus_card: null,
+};
 const sides = (shown: GameView, supply: SupplyReport | null, named: number[] = []) =>
   sidesOf(shown, content, supply, [cards, none], named);
 
@@ -117,6 +124,7 @@ describe("playersOf", () => {
         faction_card: "raynors_raiders",
         tactical_cards: ["barracks"],
         creep_card: "malignant_creep",
+        virus_card: null,
       },
     });
     expect(second.timer_ms).toBeNull();

@@ -15,6 +15,7 @@ pub const UpgradeId = data.UpgradeId;
 pub const FactionCardId = data.FactionCardId;
 pub const TacticalCardId = data.TacticalCardId;
 pub const CreepCardId = data.CreepCardId;
+pub const VirusCardId = data.VirusCardId;
 pub const MissionCardId = data.MissionCardId;
 pub const DeploymentCardId = data.DeploymentCardId;
 pub const EngagementScale = @FieldType(data.MissionCard, "engagement_scale");
@@ -175,6 +176,8 @@ pub const ListInput = struct {
     tactical_cards: []const TacticalCardId = &.{},
     /// Zerg only.
     creep_card: ?CreepCardId = null,
+    /// Zerg only.
+    virus_card: ?VirusCardId = null,
     /// Rules 9.2: 2 each for a legal list; a list being built may hold fewer.
     mission_cards: []const MissionCardId = &.{},
     deployment_cards: []const DeploymentCardId = &.{},
@@ -188,6 +191,7 @@ pub const ArmyList = struct {
     faction_card: ?FactionCardId,
     tactical_cards: []const TacticalCardId,
     creep_card: ?CreepCardId,
+    virus_card: ?VirusCardId,
     mission_cards: []const MissionCardId,
     deployment_cards: []const DeploymentCardId,
     /// Composition Options plus upgrades of the units, under the current rules version.

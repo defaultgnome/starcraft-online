@@ -71,6 +71,7 @@ function Catalogue(props: Props) {
             content={props.content}
             draft={draft()}
             creep_card_wanted={props.report?.creep_card_wanted ?? false}
+            virus_card_wanted={props.report?.virus_card_wanted ?? false}
             onFactionCard={changeFactionCard}
             onChange={edit}
           />

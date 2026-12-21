@@ -56,4 +56,8 @@ pub const UnitProfileId = enum {
     scarab,
     solarite_scarab,
     phasing_scarab,
+    stukov,
+    infested_marine,
+    infested_trooper,
+    infested_missile_turret,
 };

@@ -32,6 +32,7 @@ const draft: ListInput = {
   faction_card: "raynors_raiders",
   tactical_cards: ["barracks"],
   creep_card: null,
+  virus_card: null,
   mission_cards: [],
   deployment_cards: [],
 };
@@ -90,6 +91,7 @@ describe("the engine's totals", () => {
         units: draft.units,
         tactical_cards: ["barracks"],
         creep_card: null,
+        virus_card: null,
       },
     ]);
   });

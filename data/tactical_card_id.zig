@@ -39,4 +39,7 @@ pub const TacticalCardId = enum {
     templar_archives,
     barracks_reactor,
     robotics_support_bay,
+    infested_barracks,
+    infested_command_center,
+    hive,
 };

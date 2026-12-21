@@ -71,6 +71,7 @@ pub const ListTotalsInput = struct {
     units: []const lists.ListUnit,
     tactical_cards: []const data.TacticalCardId,
     creep_card: ?data.CreepCardId,
+    virus_card: ?data.VirusCardId,
 };
 
 /// A list's report with the engine's own words for each violation.
@@ -463,6 +464,7 @@ fn listTotals(arena: Allocator, input: ListTotalsInput) game.ApplyError!lists.To
     return lists.totals(arena, input.rules_version, .{
         .tactical_cards = input.tactical_cards,
         .creep_card = input.creep_card,
+        .virus_card = input.virus_card,
         .units = input.units,
     }, input.table_settings);
 }
@@ -874,7 +876,7 @@ test "validateList reports on a list, and fails on an unknown card" {
 test "validateList gives each violation its message, in order, with no Faction Card too" {
     const gpa = std.testing.allocator;
     const input =
-        \\{"list":{"faction_card":null,"tactical_cards":[],"creep_card":null,
+        \\{"list":{"faction_card":null,"tactical_cards":[],"creep_card":null,"virus_card":null,
         \\"units":[],"mission_cards":[],"deployment_cards":[]},
         \\"rules_version":"v2026_12","table_settings":{"scale":"standard"}}
     ;
@@ -902,7 +904,7 @@ test "listTotals prices the rulebook example with no Faction Card" {
     const input =
         \\{"rules_version":"v2026_12","table_settings":{"scale":"standard"},
         \\"tactical_cards":["barracks","barracks_proxy","factory","orbital_command","academy",
-        \\"engineering_bay"],"creep_card":null,
+        \\"engineering_bay"],"creep_card":null,"virus_card":null,
         \\"units":[{"profile":"marine","models":9,"upgrades":[]},
         \\{"profile":"marine","models":9,"upgrades":[]},
         \\{"profile":"marine","models":6,"upgrades":[]},

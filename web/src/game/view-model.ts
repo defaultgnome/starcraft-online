@@ -28,7 +28,10 @@ export interface PlayerInfo {
 }
 
 /** The cards of a player's List: what the Cards view shows. */
-export type SideCards = Pick<ListInput, "faction_card" | "tactical_cards" | "creep_card">;
+export type SideCards = Pick<
+  ListInput,
+  "faction_card" | "tactical_cards" | "creep_card" | "virus_card"
+>;
 
 export interface CardModel {
   id: string;
@@ -124,6 +127,7 @@ export function playersOf(
         faction_card: shown?.faction_card ?? null,
         tactical_cards: refs.flatMap((ref) => ("tactical" in ref ? [ref.tactical] : [])),
         creep_card: refs.flatMap((ref) => ("creep" in ref ? [ref.creep] : []))[0] ?? null,
+        virus_card: refs.flatMap((ref) => ("virus" in ref ? [ref.virus] : []))[0] ?? null,
       },
     };
   };
@@ -239,9 +243,10 @@ function cardModels(content: ContentData, cards: SideCards, held: CardState[]): 
     content.tactical_cards.filter((card) => card.id === id),
   );
   const creep = content.creep_cards.filter((card) => card.id === cards.creep_card);
+  const virus = content.virus_cards.filter((card) => card.id === cards.virus_card);
   const models = [
     ...[...faction, ...tactical].map(resourceCardModel),
-    ...creep.map((card) => cardModel(card, null)),
+    ...[...creep, ...virus].map((card) => cardModel(card, null)),
   ];
   return withStatus(models, held);
 }
@@ -273,12 +278,13 @@ function resourceCardModel(card: FactionCard | TacticalCard): CardModel {
   return cardModel(card, `${card.resource} ${RESOURCE_NAMES[card.faction]}`);
 }
 
-/** Every Faction, Tactical and Creep Card of the Content Data, for the `/dev/cards` preview. */
+/** Every Faction, Tactical, Creep and Virus Card of the Content Data, for `/dev/cards`. */
 export function allCardModels(content: ContentData): CardModel[] {
   return [
     ...content.faction_cards.map(resourceCardModel),
     ...content.tactical_cards.map(resourceCardModel),
     ...content.creep_cards.map((card) => cardModel(card, null)),
+    ...content.virus_cards.map((card) => cardModel(card, null)),
   ];
 }
 
@@ -295,6 +301,7 @@ export function allUnitModels(content: ContentData, engine: Engine | null): Unit
       units: [{ profile: profile.id, models, upgrades: [] }],
       tactical_cards: [],
       creep_card: null,
+      virus_card: null,
     });
     const supply = priced && "ok" in priced ? (priced.ok.units[0]?.supply ?? null) : null;
     return unitModel({ id: index, deployed: false, models: [] }, profile, false, supply);

@@ -35,6 +35,7 @@ const sources = [_]struct { path: []const u8, text: []const u8 }{
     .{ .path = "zerg/ravager.zig", .text = @embedFile("zerg/ravager.zig") },
     .{ .path = "zerg/roach.zig", .text = @embedFile("zerg/roach.zig") },
     .{ .path = "zerg/shared.zig", .text = @embedFile("zerg/shared.zig") },
+    .{ .path = "zerg/stukov.zig", .text = @embedFile("zerg/stukov.zig") },
     .{ .path = "zerg/summoned.zig", .text = @embedFile("zerg/summoned.zig") },
     .{ .path = "zerg/tactical_cards.zig", .text = @embedFile("zerg/tactical_cards.zig") },
     .{ .path = "zerg/zagara.zig", .text = @embedFile("zerg/zagara.zig") },

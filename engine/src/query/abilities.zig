@@ -457,6 +457,7 @@ test "the data names as many options as the engine's option_count" {
     for (data.faction_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
     for (data.tactical_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
     for (data.creep_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
+    for (data.virus_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
 }
 
 fn expectOptionsNamed(text: data.AbilityText) !void {

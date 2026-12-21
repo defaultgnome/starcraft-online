@@ -6,6 +6,7 @@ import { heldIn, pickedIn } from "./picked";
 const content = {
   faction_cards: [{ id: "zerg_swarm", name: "Zerg Swarm" }],
   creep_cards: [{ id: "reactive_creep", name: "Reactive Creep" }],
+  virus_cards: [{ id: "healing_pathogen", name: "Healing Pathogen" }],
   tactical_cards: [{ id: "lair", name: "Lair", cost_gas: 25 }],
   mission_cards: [{ id: "frontlines", name: "Frontlines" }],
   deployment_cards: [{ id: "breach", name: "Breach" }],
@@ -14,6 +15,7 @@ const content = {
 const draft = {
   faction_card: "zerg_swarm",
   creep_card: "reactive_creep",
+  virus_card: "healing_pathogen",
   tactical_cards: ["lair", "lair"],
   mission_cards: ["frontlines"],
   deployment_cards: ["breach"],
@@ -34,13 +36,19 @@ describe("what the list holds of a step", () => {
         id: "zerg_swarm",
         name: "Zerg Swarm",
         line: "Faction",
-        without: { faction_card: null, creep_card: null },
+        without: { faction_card: null, creep_card: null, virus_card: null },
       },
       {
         id: "reactive_creep",
         name: "Reactive Creep",
         line: "Creep",
         without: { creep_card: null },
+      },
+      {
+        id: "healing_pathogen",
+        name: "Healing Pathogen",
+        line: "Virus",
+        without: { virus_card: null },
       },
     ]);
   });

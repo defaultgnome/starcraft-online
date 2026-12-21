@@ -14,6 +14,7 @@ pub const Tables = struct {
     faction_cards: []const data.FactionCard,
     tactical_cards: []const data.TacticalCard,
     creep_cards: []const data.CreepCard,
+    virus_cards: []const data.VirusCard,
     deployment_cards: []const data.DeploymentCard,
     mission_cards: []const data.MissionCard,
 };
@@ -23,6 +24,7 @@ const tables_v2026_12: Tables = .{
     .faction_cards = &data.faction_cards,
     .tactical_cards = &data.tactical_cards,
     .creep_cards = &data.creep_cards,
+    .virus_cards = &data.virus_cards,
     .deployment_cards = &data.deployment_cards,
     .mission_cards = &data.mission_cards,
 };
@@ -47,6 +49,10 @@ pub fn tacticalCard(version: RulesVersion, id: data.TacticalCardId) *const data.
 
 pub fn creepCard(version: RulesVersion, id: data.CreepCardId) *const data.CreepCard {
     return &tables(version).creep_cards[@backingInt(id)];
+}
+
+pub fn virusCard(version: RulesVersion, id: data.VirusCardId) *const data.VirusCard {
+    return &tables(version).virus_cards[@backingInt(id)];
 }
 
 pub fn deploymentCard(
@@ -117,6 +123,7 @@ test "every lookup returns the id asked for, in every live version" {
         try expectIds(version, data.FactionCardId, factionCard);
         try expectIds(version, data.TacticalCardId, tacticalCard);
         try expectIds(version, data.CreepCardId, creepCard);
+        try expectIds(version, data.VirusCardId, virusCard);
         try expectIds(version, data.DeploymentCardId, deploymentCard);
         try expectIds(version, data.MissionCardId, missionCard);
     }
