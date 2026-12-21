@@ -62,7 +62,9 @@ const unitsOf = (shaped: boolean, models: number) => {
     ? { ...mine, models: mine.models.map((model) => ({ ...model, base: oval, facing: 4 })) }
     : mine;
   const reserved = { ...unitAt(3, 0, 0), models: [], profile: shaped ? "hydralisk" : "marine" };
-  return [own, unitAt(2, 1, 500), reserved];
+  // The Decoy the acting Unit just made: its answer is a move of this one.
+  const decoy = { ...unitAt(4, 0, 700), profile: "holo_decoy", summoned_by: 1 };
+  return [own, unitAt(2, 1, 500), reserved, decoy];
 };
 
 const viewOf = (decision: Decision, tokens: unknown[] = [], shaped = false, models = 1) =>
@@ -327,6 +329,22 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("moves a Holo Decoy as a move, dragged where it stands, not as an arrival", () => {
+    const input = {
+      ability_input: { player: 0, owner: { unit: 1 }, ability: "holo_decoy", kind: "path" },
+    } as unknown as Decision;
+    const made = setup(input);
+    expect(made.play.draggable({ id: 4 } as unknown as Unit)).toBe(true);
+    made.act(() =>
+      made.play.drag({ phase: "end", unit: 4, leading_model: 0, to: { x: 300, y: 500 } }),
+    );
+    expect(made.board.setDraft.mock.lastCall?.[0]).toMatchObject({
+      unit: 4,
+      to: { x: 300, y: 500 },
+    });
+    made.dispose();
+  });
+
   // The engine snaps these to the token; the web asks it for the preview at the tapped spot.
   it.each([
     ["psionic_transfer", "shade", 1],
@@ -450,6 +468,19 @@ describe("aiming an ability", () => {
       expect(made.play.staged()).toMatchObject({ path: { to: { x: 300, y: 500 } } });
       made.act(made.play.confirm);
       expect(made.sent[0]).toMatchObject({ use_ability: { path: { followers: manual } } });
+      made.dispose();
+    });
+
+    it("takes the move back on X, and aiming again sets the Leading Model down anew", () => {
+      const made = moved();
+      made.act(made.play.cancelStaged);
+      expect(made.play.staged()).toBeNull();
+      expect(made.board.setPlaced).toHaveBeenLastCalledWith([]);
+      made.act(() => made.play.chooseAction("ability"));
+      made.choose("blink");
+      made.act(() => made.play.tap(null, { x: 500, y: 700 }));
+      expect(made.play.staged()).toMatchObject({ path: { leader: 0, to: { x: 500, y: 700 } } });
+      expect(aimOf(made)).toMatchObject({ model: 1, move: { to: { x: 500, y: 700 } } });
       made.dispose();
     });
 
