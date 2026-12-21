@@ -40,6 +40,7 @@ pub const Error = error{
     GasInvalid,
     ClockInvalid,
     SettingsLocked,
+    GuestRanked,
 };
 
 /// What happened to one table, and who knew it before.
@@ -84,6 +85,7 @@ pub fn create(
     host_online: bool,
 ) !Change {
     try check(request);
+    if (request.settings.ranked and host.guest) return error.GuestRanked;
     const seat: slot.Seat = .{
         .user = try .init(host),
         .away_since_s = if (host_online) null else now_s,
@@ -133,6 +135,11 @@ pub fn update(
     defer lobby.unlock();
     const table = try lobby.open(table_id);
     if (table.hostId() != user_id) return error.NotHost;
+    if (request.settings.ranked) {
+        for (table.seats) |maybe| {
+            if (maybe) |seat| if (seat.user.guest) return error.GuestRanked;
+        }
+    }
     if (table.anyReady()) {
         if (!sameMatch(table.settings, request.settings)) return error.SettingsLocked;
     }
@@ -178,6 +185,7 @@ pub fn join(
         if (!std.ascii.eqlIgnoreCase(given, &table.invite_code)) return error.WrongCode;
     }
     if (table.seats[1] != null) return error.TableFull;
+    if (table.settings.ranked and user.guest) return error.GuestRanked;
     const before = table.before();
     table.seats[1] = seat;
     return before.after(arena, table);

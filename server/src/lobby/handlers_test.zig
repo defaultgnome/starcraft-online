@@ -322,3 +322,46 @@ test "a start that fails leaves the table to be fixed and started" {
     try expectEqual(200, (try fixture.seat(&fixture.guest, fixture.guest_list, true)).status);
     try expectEqual(200, (try fixture.start(&fixture.host)).status);
 }
+
+test "a guest cannot host, sit at, or be seated into a ranked table" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    const no_code: api.TableJoin = .{ .invite_code = null };
+    var ranked = table_request;
+    ranked.settings.ranked = true;
+
+    var visitor = try Client.guest(fixture.app, arena);
+    try expectEqual(403, (try visitor.post("/api/tables", ranked)).status);
+
+    var rival = try Client.signUp(fixture.app, arena, "Ari");
+    const created = try rival.post("/api/tables", ranked);
+    try expectEqual(201, created.status);
+    const table = try created.json(api.Table, arena);
+    const join_path = try std.fmt.allocPrint(arena, "/api/tables/{d}/join", .{table.id});
+    try expectEqual(403, (try visitor.post(join_path, no_code)).status);
+
+    // A guest already seated at a casual table: the host cannot make it ranked.
+    var solo = try Client.signUp(fixture.app, arena, "Kay");
+    const solo_table = try (try solo.post("/api/tables", table_request)).json(api.Table, arena);
+    const solo_path = try std.fmt.allocPrint(arena, "/api/tables/{d}", .{solo_table.id});
+    const solo_join = try std.fmt.allocPrint(arena, "{s}/join", .{solo_path});
+    try expectEqual(200, (try visitor.post(solo_join, no_code)).status);
+    try expectEqual(403, (try solo.put(solo_path, ranked)).status);
+}
+
+test "a guest hosting a casual table cannot make it ranked" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    const arena = fixture.arena.allocator();
+    var visitor = try Client.guest(fixture.app, arena);
+    const created = try visitor.post("/api/tables", table_request);
+    try expectEqual(201, created.status);
+    const table = try created.json(api.Table, arena);
+    const path = try std.fmt.allocPrint(arena, "/api/tables/{d}", .{table.id});
+    var ranked = table_request;
+    ranked.settings.ranked = true;
+    try expectEqual(403, (try visitor.put(path, ranked)).status);
+}
