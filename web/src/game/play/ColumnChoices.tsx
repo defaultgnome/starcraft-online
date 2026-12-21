@@ -5,7 +5,7 @@ import { For } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
 import { columnSide } from "./decision";
-import { OptionButton } from "./DecisionPrompt";
+import { OptionButton } from "./OptionButton";
 import type { Play } from "./play-state";
 import { optionsOf, promptTitle } from "./prompt";
 

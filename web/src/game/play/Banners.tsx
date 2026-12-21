@@ -1,6 +1,6 @@
 // Over the board: the banners that announce a round, a phase or a turn, and the last few event
 // lines. Neither takes a tap.
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 import { dock_bottom_px } from "./ring-layout";
 import type { Feedback, ShownBanner } from "./feedback";
 
@@ -19,9 +19,6 @@ export function Banners(props: { feedback: Feedback }) {
               <span class="block text-[40px] leading-none font-bold tracking-[0.3em] uppercase">
                 {banner.title}
               </span>
-              <Show when={banner.sub}>
-                <span class="td mt-1 block text-lg tracking-widest uppercase">{banner.sub}</span>
-              </Show>
             </div>
           )}
         </For>

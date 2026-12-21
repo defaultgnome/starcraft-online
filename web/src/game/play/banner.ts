@@ -10,7 +10,6 @@ import { unitName } from "../unit-name";
 export interface Banner {
   kind: "big" | "small";
   title: string;
-  sub?: string;
   /** Stale by the next news: it is not shown late. */
   lapses?: true;
   /** How long it stays, already at the player's game speed. */

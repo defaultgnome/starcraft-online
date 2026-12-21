@@ -112,8 +112,7 @@ export function createFeedback(options: FeedbackOptions) {
     tumbling: dice.tumbling,
     settle: dice.settle,
     banners: banners.shown,
-    announcing: banners.announcing,
-    announcing_big: banners.announcing_big,
+    announcingBig: banners.announcingBig,
     /** Everything arrived is told and no banner is up or waits: the score table's gate. */
     settled,
     /** Also nothing kept for after the review: the decision UI's gate. */
@@ -153,11 +152,7 @@ function tellWhenUncovered(
       if (next !== seen) {
         seen = next;
         // While the review is open, the next Round's news waits for it to close.
-        const at = !held
-          ? -1
-          : kept.length > 0
-            ? 0
-            : next.events.findIndex((event) => "round_started" in event);
+        const at = held ? roundStartAt(next, kept) : -1;
         now.push(at < 0 ? next : { ...next, events: next.events.slice(0, at) });
         if (at >= 0) kept.push({ ...next, events: next.events.slice(at) });
       }
@@ -186,6 +181,12 @@ function tellWhenUncovered(
     told: () => told() === arrival() || arrival().events.length === 0,
     keeping,
   };
+}
+
+/** Where the news goes to the kept: all of it if some is kept, else from the next Round on. */
+function roundStartAt(next: Arrival, kept: Arrival[]): number {
+  if (kept.length > 0) return 0;
+  return next.events.findIndex((event) => "round_started" in event);
 }
 
 /** The banner on show, taken down after its own time. All take turns: one at a time. */
@@ -224,7 +225,7 @@ function createBanners() {
     /** A banner is up; while one is, any other waits its turn. Idle is `!announcing()`. */
     announcing: () => shown().length > 0,
     /** A big banner is up or waits: what a replay's steps wait for. */
-    announcing_big: () => [...shown(), ...waiting].some((one) => one.kind === "big"),
+    announcingBig: () => [...shown(), ...waiting].some((one) => one.kind === "big"),
     clear() {
       stop();
       setShown([]);

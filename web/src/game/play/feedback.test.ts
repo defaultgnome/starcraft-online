@@ -432,32 +432,32 @@ describe("createFeedback", () => {
   it("is announcing until the last big banner has gone", () => {
     vi.useFakeTimers();
     const { feedback, dispose } = setup();
-    expect(feedback.announcing()).toBe(false);
+    expect(feedback.settled()).toBe(true);
     feedback.announce([
       { kind: "big", title: "one", ms: 100 },
       { kind: "big", title: "two", ms: 100 },
     ]);
     flush();
-    expect(feedback.announcing()).toBe(true);
+    expect(feedback.settled()).toBe(false);
     vi.advanceTimersByTime(199);
     flush();
-    expect(feedback.announcing()).toBe(true);
+    expect(feedback.settled()).toBe(false);
     vi.advanceTimersByTime(1);
     flush();
-    expect(feedback.announcing()).toBe(false);
+    expect(feedback.settled()).toBe(true);
     dispose();
   });
 
-  it("is announcing while a small banner is up, but not announcing_big", () => {
+  it("is announcing while a small banner is up, but not announcingBig", () => {
     vi.useFakeTimers();
     const { feedback, dispose } = setup();
     feedback.announce([{ kind: "small", title: "s", ms: 100 }]);
     flush();
-    expect(feedback.announcing()).toBe(true);
-    expect(feedback.announcing_big()).toBe(false);
+    expect(feedback.settled()).toBe(false);
+    expect(feedback.announcingBig()).toBe(false);
     vi.advanceTimersByTime(100);
     flush();
-    expect(feedback.announcing()).toBe(false);
+    expect(feedback.settled()).toBe(true);
     dispose();
   });
 
@@ -491,7 +491,7 @@ describe("createFeedback", () => {
     vi.advanceTimersByTime(100);
     flush();
     expect(feedback.banners()).toEqual([]);
-    expect(feedback.announcing()).toBe(false);
+    expect(feedback.settled()).toBe(true);
     dispose();
   });
 

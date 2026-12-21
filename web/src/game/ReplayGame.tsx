@@ -193,7 +193,7 @@ function createPlayback(
       if (!on) return;
       // A step waits for the big banners: they would fall behind, and play on after Pause.
       const step = () => {
-        if (!feedback.announcing_big()) forward();
+        if (!feedback.announcingBig()) forward();
       };
       const timer = setInterval(step, 1000 / Number(per_second));
       return () => clearInterval(timer);
