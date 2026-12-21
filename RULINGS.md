@@ -422,9 +422,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   other passives that listen. (since v2026_12)
 - R-172: Does a Unit's own passive that changes its Coherency (Squadron) apply while it is set on
   the battlefield from Reserves? Rules 2.7.2 and 10.3 make passives inactive there. →
-  Provisional, awaiting maintainer confirmation: yes, for its Coherency only, on a Deploy and
-  on a PLACE from Reserves; its Speed is not changed. Read strictly, two 80 mm Bases cannot be
-  within 3" Coherency without overlapping, so such a Unit could never enter play.
+  Yes, for its Coherency only (confirmed by the maintainer, 2026-12-10): a Squadron's Coherency
+  is checked after its Leading Model has moved, so the Unit is no longer in Reserves and has the
+  passive applied. This holds for a Deploy; its Speed is not
+  changed, as the Leading Model moved while still in Reserves. Read strictly, two 80 mm Bases
+  cannot be within 3" Coherency without overlapping, so such a Unit could never enter play.
   (since v2026_12)
 - R-182: Who picks the spot when DISPLACEMENT sets the token beside the Leading Model? → The
   player whose Leading Model ended on it (confirmed by the maintainer, 2026-12-10). They set it in

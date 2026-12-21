@@ -33,6 +33,7 @@ const map_fit_message = "The chosen map does not fit these lists' Deployment Car
 const list_mismatch_message = "A chosen list does not fit this table's limits or map.";
 const locked_message = "Match settings are locked while a player is ready.";
 const list_changed_message = "A chosen list was edited while the game started. Confirm again.";
+const guest_ranked_message = "Ranked tables need an account. Create one to play ranked.";
 const clock_message = std.fmt.comptimePrint(
     "Set a clock from 1 to {d} minutes, or none.",
     .{Lobby.clock_minutes_max},
@@ -127,7 +128,11 @@ pub fn join(app: *App, ex: *Exchange) anyerror!void {
         .code = request.invite_code,
         .now_s = ex.now_s,
         .user_online = online,
-    } }) catch |err| return refuse(ex, err);
+    } }) catch |err| return switch (err) {
+        // A join request has no ranked field to name.
+        error.GuestRanked => ex.fail(.forbidden, guest_ranked_message, null),
+        else => refuse(ex, err),
+    };
     const presence: channel.Presence = .{ .lobby = &app.lobby, .now_s = ex.now_s };
     app.sockets.markBackIfOnline(user_id, presence);
     try ex.ok(change.table.?);
@@ -296,6 +301,7 @@ fn refuse(ex: *Exchange, err: anyerror) anyerror {
         error.ListMissing => ex.fail(.invalid_input, "Choose a list first.", "list_id"),
         error.NotReady => ex.fail(.conflict, "Both players must be ready.", null),
         error.ListMismatch => ex.fail(.conflict, list_mismatch_message, null),
+        error.GuestRanked => ex.fail(.forbidden, guest_ranked_message, "ranked"),
         error.SettingsLocked => ex.fail(.conflict, locked_message, "settings"),
         error.NameInvalid => ex.fail(.invalid_input, name_message, "name"),
         error.MineralsInvalid => ex.fail(.invalid_input, minerals_message, "limits"),
