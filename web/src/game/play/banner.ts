@@ -45,29 +45,16 @@ export function bannersOf(events: readonly Event[], told: Announcing): Banner[] 
 }
 
 function rawBanners(events: readonly Event[], told: Announcing): Raw[] {
-  // The Round names only what comes after its start: a batch may open with the last Round's end.
-  let round: number | null = null;
   const out: Raw[] = [];
-  for (const [at, event] of events.entries()) {
+  for (const event of events) {
     if ("round_started" in event) {
-      round = event.round_started.round;
-      // A Round with no phase event of its own still starts.
-      if (!events.slice(at + 1).some((later) => "phase_started" in later)) {
-        out.push({ kind: "big", title: `Round ${round}` });
-      }
-      continue;
+      out.push({ kind: "big", title: `Round ${event.round_started.round}` });
+    } else if ("phase_started" in event) {
+      out.push({ kind: "big", title: `${capital(event.phase_started.phase)} Phase` });
+    } else {
+      const one = banner(event, told);
+      if (one !== null) out.push(one);
     }
-    if ("phase_started" in event) {
-      const phase = `${capital(event.phase_started.phase)} Phase`;
-      out.push(
-        round === null
-          ? { kind: "big", title: phase }
-          : { kind: "big", title: `Round ${round}`, sub: phase },
-      );
-      continue;
-    }
-    const one = banner(event, told);
-    if (one !== null) out.push(one);
   }
   return out;
 }
@@ -80,7 +67,7 @@ function banner(event: Event, { view, content, names, seat }: Announcing): Raw |
     const owner = byId(view.units, event.unit_activated.unit)?.owner;
     if (owner === undefined || owner === seat) return null;
     const unit = unitName(content, view, event.unit_activated.unit);
-    return { kind: "small", title: `${names[owner]} · ${unit}` };
+    return { kind: "small", title: `${names[owner]} · ${unit}`, lapses: true };
   }
   if ("deployment_set" in event) {
     return { kind: "small", title: `Deployment: ${words(event.deployment_set)}` };
