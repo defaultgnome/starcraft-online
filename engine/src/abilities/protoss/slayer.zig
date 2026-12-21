@@ -39,7 +39,7 @@ fn blinkAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) 
 fn seekEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const slayer = occasion.owner.unitOrNull() orelse return false;
     const reduced = occasion.trigger.supply_reduced;
-    if (reduced.unit == slayer or reduced.owner != occasion.player) return false;
+    if (!reduced.lost() or reduced.unit == slayer or reduced.owner != occasion.player) return false;
     if (!reader.onBattlefield(slayer) or reader.engaged(slayer)) return false;
     return shared.stoodWithin(reader, slayer, reduced.stood, seek_distance);
 }

@@ -118,8 +118,8 @@ fn warpInArrive(reader: *const Reader, arriving: abilities.Arrival) abilities.Pe
 fn khalaEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     const templar = occasion.owner.unitOrNull() orelse return false;
     const reduced = occasion.trigger.supply_reduced;
+    if (!reduced.lost()) return false;
     if (reduced.unit == templar or reduced.owner != occasion.player) return false;
-    if (reduced.amount == 0) return false;
     if (!shared.stoodWithin(reader, templar, reduced.stood, bound_by_the_khala_distance)) {
         return false;
     }

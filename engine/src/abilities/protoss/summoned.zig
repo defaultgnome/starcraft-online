@@ -126,6 +126,7 @@ fn monumentEligible(reader: *const Reader, occasion: abilities.Occasion) bool {
     // The Pylon set this Round has no Special Abilities.
     if (reader.setThisRound(pylon)) return false;
     const reduced = occasion.trigger.supply_reduced;
+    if (!reduced.lost()) return false;
     if (!shared.stoodWithin(reader, pylon, reduced.stood, monument_distance)) return false;
     return cards.nthNonUnique(reader.view, occasion.player, 0) != null;
 }
