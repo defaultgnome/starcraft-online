@@ -1282,3 +1282,35 @@ test "deployReach Armed and Ready leaves out the Entry Edge's own stretch" {
     try expectEqual('#', shaded(shading, at(2500, 300)));
     try expectEqual(.deploy_refused, (try s.command(0, fromTop(marines, own, 2000))).rejected);
 }
+
+test "deployReach Armed and Ready: not within 10 inches of an enemy, as Confirm refuses" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    _ = try s.put(1, .marine, .{ .at = &.{at(900, 1500)} });
+    const marines = try s.unit(0, .marine, 4, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .table_edge = .{ .edge = left_edge, .enabler = .{ .card = 0 } } };
+    const shading = try shadeOf(&s, marines, via);
+    try expectEqual('.', shaded(shading, at(300, 1500)));
+    try expectEqual('#', shaded(shading, at(300, 2800)));
+    const near = try s.command(0, fromLeft(marines, at(300, 1500), left_edge));
+    try expectEqual(.deploy_refused, near.rejected);
+    const far: engine.EdgeRef = .{ .side = .left, .from = 2500, .to = 3000 };
+    _ = (try s.command(0, fromLeft(marines, at(300, 2800), far))).accepted;
+}
+
+test "deployReach Rapid Reinforcements from a big Base reaches as far as Confirm accepts" {
+    var s = GameScenario.init(table);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zagara = try s.put(0, .zagara, .{ .at = &.{at(2500, 1500)} });
+    const raiders = try s.unit(0, .raynors_raider, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{ .unit = zagara, .enabler = .{ .unit = raiders } } };
+    const shading = try shadeOf(&s, raiders, via);
+    const out = 2500 - radiusOf(.zagara) - 1000 + radiusOf(.raynors_raider);
+    const end = at(out + 25 - @mod(out, 25), 1500);
+    try expectEqual('#', shaded(shading, end));
+    _ = (try s.command(0, placedFrom(raiders, zagara, end))).accepted;
+}

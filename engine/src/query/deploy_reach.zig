@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const assert = std.debug.assert;
 const arrival = @import("../abilities/arrival.zig");
 const command = @import("../command.zig");
 const deploy = @import("deploy.zig");
@@ -72,6 +73,7 @@ pub fn deployReach(
 
 /// `deployReach` over a Reader, whose `lookup` is the abilities' code.
 pub fn deployReachOf(reader: *const Reader, reach: DeployReach) movement.Error!shading.Shading {
+    assert(reader.scratch != null);
     const view = reader.view;
     const unit = try deploy.inReserves(view, reach.unit);
     if (reach.leader >= unit.modelCount()) return error.UnknownModel;
@@ -82,9 +84,10 @@ pub fn deployReachOf(reader: *const Reader, reach: DeployReach) movement.Error!s
     const site: Site = .{ .reader = reader, .unit = unit, .reach = reach, .zones = zones };
     return switch (wayOf(reach.via, terms)) {
         .edges => try edgesShading(site, terms),
-        .anchor => try anchorShading(site),
+        .anchor => try anchorShading(site, terms),
         .area => try areaShading(site, terms.place.?, terms),
         .ring => try ringShading(site, terms),
+        .refused => grid.shading(),
     };
 }
 
@@ -95,6 +98,7 @@ pub fn judged(
     move: movement.Move,
     deploying: Deploying,
 ) movement.Error!movement.Judged {
+    assert(reader.scratch != null);
     const view = reader.view;
     const unit = try deploy.inReserves(view, move.unit);
     if (move.leader >= unit.modelCount()) return error.UnknownModel;
@@ -104,8 +108,9 @@ pub fn judged(
     const terms = termsOf(reader, unit.id, deploying.via) orelse return problemOf(.no_way);
     const rule: movement_rules.EndRule = .{ .deploy = zones };
     return switch (wayOf(deploying.via, terms)) {
-        .edges, .anchor => try movedJudged(reader, unit, move, deploying, rule),
+        .edges, .anchor => try movedJudged(reader, unit, move, deploying, terms, rule),
         .area, .ring => try setJudged(reader, unit, move, deploying, terms, rule),
+        .refused => problemOf(.no_way),
     };
 }
 
@@ -116,7 +121,7 @@ pub fn reachOf(reader: *const Reader, unit_id: ids.UnitId, deploying: Deploying)
     switch (wayOf(deploying.via, terms)) {
         .edges, .anchor => return speedOf(reader, unit_id),
         .area => return @intCast(terms.place.?),
-        .ring => return null,
+        .ring, .refused => return null,
     }
 }
 
@@ -158,9 +163,10 @@ pub fn straightBlocked(
     stretch: Segment,
     from: Point,
     to: Point,
+    facing: ?geometry.Facing,
 ) scene.Error!bool {
     const entry: followers.Entry = .{ .from = from, .edge = stretch };
-    const placed = try stagedOn(reader, unit_id, 0, entry, false, null);
+    const placed = try stagedOn(reader, unit_id, 0, entry, false, facing);
     return !geometry.traverse.legClear(&placed.staged.obstacles, from, to);
 }
 
@@ -173,14 +179,20 @@ const Way = enum {
     area,
     /// Set down touching a Unit or a Faction Indicator.
     ring,
+    /// The ability does not let it, as Confirm says (a PLACE the way needs and has not).
+    refused,
 };
 
 fn wayOf(via: DeployVia, terms: arrival.Terms) Way {
     return switch (via) {
         .entry_edge, .table_edge => .edges,
         .faction_indicator => .ring,
-        .place_from_entry_edge => .area,
-        .place_from, .entry_unit => if (terms.place) |distance|
+        .place_from_entry_edge => if (terms.place == null) .refused else .area,
+        .place_from => if (terms.place) |distance|
+            (if (distance > 0) Way.area else Way.ring)
+        else
+            .refused,
+        .entry_unit => if (terms.place) |distance|
             (if (distance > 0) Way.area else Way.ring)
         else
             .anchor,
@@ -339,8 +351,14 @@ fn movedJudged(
     unit: *const Unit,
     move: movement.Move,
     deploying: Deploying,
+    terms: arrival.Terms,
     rule: movement_rules.EndRule,
 ) movement.Error!movement.Judged {
+    const base = arrival.baseAt(reader.view, unit.id, move.to, move.facing);
+    const distance = terms.enemy_distance_more_than;
+    if (arrival.baseNearEnemy(reader.view, unit.owner, base, distance)) {
+        return problemOf(.end_illegal);
+    }
     const budget = speedOf(reader, unit.id) orelse return problemOf(.no_way);
     const entry = try entryFor(reader, unit, deploying) orelse return problemOf(.no_way);
     const placed = try stagedOn(reader, unit.id, move.leader, entry, false, move.facing);
@@ -439,12 +457,13 @@ fn edgesShading(site: Site, terms: arrival.Terms) movement.Error!shading.Shading
     else
         try deploy.segmentsOf(arena, view, site.unit.owner);
     if (stretches.len == 0) return grid.shading();
-    return try reachShading(site, stretches, budget);
+    return try reachShading(site, terms, stretches, budget);
 }
 
 /// '#' for each cell a Deploy over one of `stretches` reaches within `budget`.
 fn reachShading(
     site: Site,
+    terms: arrival.Terms,
     stretches: []const Segment,
     budget: u32,
 ) movement.Error!shading.Shading {
@@ -467,6 +486,7 @@ fn reachShading(
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             if (!geometry.reach.reachable(&found, end)) continue;
+            if (site.nearEnemy(end, terms)) continue;
             if (movement_rules.modelEndpointLegal(obstacles, site.rule(), end)) cell.* = '#';
         }
     }
@@ -476,7 +496,7 @@ fn reachShading(
 /// A Deploy out of an own Unit's Base: it starts in Base contact with it, on its level, and goes
 /// straight on.
 // ponytail: straight leg only, as checkDeploy's start; misses spots round a wall.
-fn anchorShading(site: Site) movement.Error!shading.Shading {
+fn anchorShading(site: Site, terms: arrival.Terms) movement.Error!shading.Shading {
     const reader = site.reader;
     const view = reader.view;
     const anchor = view.findUnit(site.reach.via.entry_unit.unit).?;
@@ -496,6 +516,7 @@ fn anchorShading(site: Site) movement.Error!shading.Shading {
         if (!arrival.nearAnyModel(anchor, entering, 0)) continue;
         if (!arrival.levelWith(reader, board, anchor, entering)) continue;
         if (geometry.int_math.lengthFloor(start, end) > budget) continue;
+        if (site.nearEnemy(end, terms)) continue;
         if (!geometry.traverse.legClear(obstacles, start, end)) continue;
         if (movement_rules.modelEndpointLegal(obstacles, site.rule(), end)) cell.* = '#';
     }
@@ -504,8 +525,8 @@ fn anchorShading(site: Site) movement.Error!shading.Shading {
 
 /// A PLACE (X) from an Entry Edge or a Unit: the Base is Wholly Within X of it.
 fn areaShading(site: Site, distance: i32, terms: arrival.Terms) movement.Error!shading.Shading {
-    const span = std.math.clamp(distance, 0, shading.shading_distance_max);
     const sources = try sourcesOf(site);
+    const span = std.math.clamp(distance, 0, shading.shading_distance_max) + anchorReach(site);
     if (sources.len == 0) return emptyOf(site);
     const grid = try boxGrid(site, sources, span);
     const at: followers.Entry = .{ .from = sources[0].a, .edge = null };
@@ -552,6 +573,21 @@ fn pulled(site: Site, radius: i32, end: Point) ?Point {
         },
         .entry_edge, .table_edge, .place_from_entry_edge => unreachable,
     }
+}
+
+/// The widest Base of the Unit a Deploy is set from: a centre may lie that far out, less the
+/// Leading Model's own, and Confirm measures Wholly Within from the anchor's edge.
+fn anchorReach(site: Site) i32 {
+    var apart: i32 = 0;
+    switch (site.reach.via) {
+        .place_from, .entry_unit => |from| {
+            for (site.reader.view.findUnit(from.unit).?.models) |model| {
+                apart = @max(apart, reader_file.circleOf(model).reach());
+            }
+        },
+        else => {},
+    }
+    return apart;
 }
 
 /// How far from its source a ring of Base contact lies, and a cell more.
