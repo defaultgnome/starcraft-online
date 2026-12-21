@@ -628,9 +628,9 @@ test "checkMove judges an ability's path by the ability's own rule" {
         \\{"unit":1,"leader":0,"to":{"x":1250,"y":1000}}
     , "\"problem\":\"no_way\"");
     try expectAbility("blink", "{\"x\":700,\"y\":1900}", "\"problem\":\"too_far\"");
-    // A path the ability does not read, and a MORPH only its use can judge.
+    // A path the ability does not read, and a MORPH set off Base contact.
     try expectAbility("scanner_sweep", "{\"x\":700,\"y\":1100}", "\"problem\":\"end_illegal\"");
-    try expectAbility("ravager_morph", "{\"x\":700,\"y\":1100}", "\"problem\":\"not_previewed\"");
+    try expectAbility("ravager_morph", "{\"x\":700,\"y\":1500}", "\"problem\":\"end_illegal\"");
 }
 
 test "previewMove snaps a Blink past its 6 inches to the nearest spot within them" {
@@ -698,10 +698,11 @@ test "moveReach shades a PLACE wherever it may set the Leading Model, past a wal
     try std.testing.expectEqual('.', cellAt(found.value.ok, 1150, 1450));
 }
 
-test "moveReach shades no MORPH, which only its use can judge" {
-    try expectContains(abi.moveReachJson, view_json,
-        \\"reach":{"unit":1,"leader":0,"ability":"ravager_morph"}
-    , "\"failure\"");
+test "moveReach shades a MORPH's ring of Base contact, not the Unit's own spot" {
+    const found = try reachShading("\"unit\":1,\"leader\":0,\"ability\":\"ravager_morph\"");
+    defer found.deinit();
+    try std.testing.expect(std.mem.indexOfScalar(u8, found.value.ok.cells, '#') != null);
+    try std.testing.expectEqual('.', cellAt(found.value.ok, 700, 1000));
 }
 
 test "usableAbilities says which paths can be shaded" {
@@ -712,6 +713,22 @@ test "usableAbilities says which paths can be shaded" {
     const view = try std.mem.replaceOwned(u8, gpa, stalker, "\"decisions\":[]", players);
     defer gpa.free(view);
     try expectContains(abi.usableAbilitiesJson, view, "\"unit\":1", "\"shaded\":true");
+}
+
+test "usableAbilities names the Unit an arrival creates" {
+    const corpser = try std.mem.replaceOwned(u8, gpa, view_json, "\"marine\"", "\"corpser\"");
+    defer gpa.free(corpser);
+    const cards = "\"players\":[{\"cards\":[{\"card\":{\"faction\":\"zerg_swarm\"}," ++
+        "\"exhausted\":false},{\"card\":{\"tactical\":\"lair\"},\"exhausted\":false}]},{}]," ++
+        "\"decisions\":[]";
+    const view = try std.mem.replaceOwned(u8, gpa, corpser, "\"decisions\":[]", cards);
+    defer gpa.free(view);
+    try expectContains(
+        abi.usableAbilitiesJson,
+        view,
+        "\"unit\":1",
+        "\"arrives\":{\"profile\":\"roachling\",\"models\":3}",
+    );
 }
 
 test "deployReach and previewMove of a Deploy cross the JSON boundary" {

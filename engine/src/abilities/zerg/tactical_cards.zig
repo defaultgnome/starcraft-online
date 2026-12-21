@@ -130,7 +130,7 @@ pub const predation: Ability = .{
 pub const ravager_morph: Ability = .{
     .kind = .active,
     .takes_path = true,
-    .path_rule = .morph,
+    .path_rule = .{ .morph = .ravager },
     .open_aim = true,
     .gate = morphGate,
     .check = morphCheck,
