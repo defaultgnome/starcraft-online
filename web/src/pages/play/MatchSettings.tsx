@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import { useSession } from "../../data/session";
 import { Async } from "../../data/Async";
 import { useContentData } from "../../data/content";
 import { customStart } from "../../engine/custom-start";
@@ -27,6 +28,8 @@ interface Props {
 
 export function MatchSettings(props: Props) {
   const content = useContentData();
+  const session = useSession();
+  const guest = () => session.user()?.guest ?? false;
   // A new size takes the table to a map that fits it.
   const changeSize = (change: Partial<TableSettings>) => {
     const data = content.isSuccess ? content.data : undefined;
@@ -42,12 +45,15 @@ export function MatchSettings(props: Props) {
         layout="inline"
         label="Mode"
         value={props.settings.ranked ? "ranked" : "casual"}
-        options={options(props.locked, [
-          ["casual", "Casual"],
-          ["ranked", "Ranked"],
-        ])}
+        options={[
+          { value: "casual", label: "Casual", disabled: props.locked },
+          { value: "ranked", label: "Ranked", disabled: props.locked || guest() },
+        ]}
         onChange={(mode) => props.onChange({ ranked: mode === "ranked" })}
       />
+      <Show when={guest()}>
+        <p class="tl text-[13px]">Ranked tables need an account.</p>
+      </Show>
       <SizeSetting {...props} onChange={changeSize} />
       <Async query={content}>
         {(data) => (
