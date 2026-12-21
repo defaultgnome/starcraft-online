@@ -7,6 +7,7 @@ const data = @import("data");
 const engine = @import("engine");
 const at = GameScenario.at;
 const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
 const terran_support = @import("terran_support.zig");
@@ -260,4 +261,82 @@ fn surpriseSetup(s: *GameScenario) !engine.UnitId {
 
 test "Surprise!: '#' within 3\" of the Holo Decoy, as the answer is accepted" {
     try agree(.{ .setup = surpriseSetup, .ability = .surprise, .accepts = answerAccepts });
+}
+
+test "Roachling Infestation: a six-Model parent's far point snaps into contact" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    try zones(&s);
+    const spots: []const Point = &.{
+        at(2000, 1500), at(2200, 1500), at(2400, 1500),
+        at(2000, 1700), at(2200, 1700), at(2400, 1700),
+    };
+    const parent = try s.put(0, .marine, .{ .at = spots });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    const preview = try engine.query.previewMove(s.arena.allocator(), s.view(), .{
+        .unit = parent,
+        .leader = 0,
+        .to = at(3000, 1000),
+        .ability = .roachling_infestation,
+    }, &.{}, null);
+    try expect(preview.snapped != null);
+    try expectEqual(null, preview.check.problem);
+}
+
+test "Roachling Infestation: a full board is an error, not a crash" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    try zones(&s);
+    const parent = try s.put(0, .marine, .{ .at = &.{at(2700, 3400)} });
+    // 511 more Models on the board of 512, in rows of 32 well clear of the parent.
+    var row: [32]Point = undefined;
+    for (0..16) |line| {
+        for (&row, 0..) |*point, column| {
+            const x: i32 = @intCast(column);
+            const y: i32 = @intCast(line);
+            point.* = at(300 + 150 * x, 200 + 150 * y);
+        }
+        const count: usize = if (line == 15) 31 else 32;
+        _ = try s.put(1, .marine, .{ .at = row[0..count] });
+    }
+    // The preview has no room to stage the Roachlings on; Confirm says `board_full`.
+    try std.testing.expectError(
+        error.TooManyModels,
+        shadingOf(&s, parent, .roachling_infestation),
+    );
+}
+
+test "Roachling Infestation: the three Roachlings' Followers are previewed, shaded and accepted" {
+    var s = GameScenario.init(terran_support.table);
+    defer s.deinit();
+    const corpser = try infestSetup(&s);
+    const contact = at(2000 + 150, 1500);
+    const arena = s.arena.allocator();
+    const move: engine.query.Move = .{
+        .unit = corpser,
+        .leader = 0,
+        .to = contact,
+        .ability = .roachling_infestation,
+    };
+    const preview = try engine.query.previewMove(arena, s.view(), move, &.{}, null);
+    const snapped = preview.snapped orelse contact;
+    try expectEqual(null, preview.check.problem);
+    // The Roachlings are 3 Models: 2 Followers, each given a place.
+    try expectEqual(2, preview.spots.len);
+    for (preview.spots) |spot| try expect(spot.at != null and spot.in_coherency);
+    var there = move;
+    there.to = snapped;
+    const reach = try engine.query.followerReach(arena, s.view(), there, &.{}, 1, null);
+    try expect(std.mem.indexOfScalar(u8, reach.cells, '#') != null);
+    const coherent = try engine.query.autoCoherency(arena, s.view(), there, &.{}, null);
+    try expect(coherent.in_coherency);
+    // Confirm takes the Followers the preview found.
+    var followers: [2]Point = undefined;
+    for (preview.spots, &followers) |spot, *point| point.* = spot.at.?;
+    try expect((try s.use(.{
+        .unit = corpser,
+        .ability = .roachling_infestation,
+        .payment = &.{ 0, 1 },
+        .path = .{ .to = snapped, .followers = &followers },
+    })) == .accepted);
 }

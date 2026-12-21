@@ -49,6 +49,7 @@ pub const placeFollowers = moving.placeFollowers;
 pub const FollowersCheck = moving.FollowersCheck;
 pub const checkFollowers = moving.checkFollowers;
 pub const previewMove = @import("query/preview.zig").previewMove;
+pub const autoCoherency = @import("query/preview.zig").autoCoherency;
 pub const Follower = @import("geometry/place_followers.zig").Spot;
 pub const Reach = shading.Reach;
 pub const Shading = shading.Shading;
