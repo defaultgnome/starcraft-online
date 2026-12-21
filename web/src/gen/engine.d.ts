@@ -352,6 +352,7 @@ export interface UnitWeapon {
   weapon: WeaponId;
   upgrade: UpgradeId | null;
   models: number;
+  flamer_models: number;
 }
 
 export interface EligibleReactionsInput {
@@ -558,6 +559,7 @@ export interface CommandAttack {
   uses: AbilityId | null;
   target_model: number | null;
   template_at: Point | null;
+  flamers: number[];
 }
 
 export interface CommandCharge {
@@ -1056,7 +1058,7 @@ export interface EdgeRef {
   to: number;
 }
 
-export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
+export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow" | "fire_wall";
 
 export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bane_blades" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "corrosive_blast" | "crawl_over" | "disruption_beam" | "energy_blast" | "firefly_missiles" | "flame_strike" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "infested_arm" | "infested_c_14_rifle" | "infested_missile_launcher_acid_blast" | "infested_missile_launcher_scourgeshot" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "overcharged_pylon" | "particle_disruptors" | "perdition_flamethrower" | "phase_blast" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scarab_detonation" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "solarite_blast" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "wild_mutation" | "zagara_s_acid_spines" | "zagara_s_talons";
 

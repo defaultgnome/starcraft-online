@@ -47,6 +47,21 @@ pub fn batch(
             .spec => |blast| blast,
         };
     }
+    if (attack.flamers.len > 0) {
+        if (targeting.isBlast(slot)) return .target_illegal;
+        const flaming = try targeting.flamerSpec(
+            &reader,
+            spec,
+            attack.flamers,
+            aim.acting_models,
+            aim.casualtyRule(),
+            true,
+        );
+        spec = switch (flaming) {
+            .refused => |why| return why,
+            .spec => |flamed| flamed,
+        };
+    }
     const spent = try first_weapon.of(&reader, attack.unit, slot, &.{attack.target});
     spec.keywords = spent.kept.keywords;
     spec.changes = spent.kept.changes;

@@ -26,7 +26,7 @@ const stimpack_precision = 3;
 const fire_wall_range = 400;
 const fire_wall_reach = 100;
 
-pub const fire_it_up: Ability = Ability.todo(.passive);
+pub const fire_it_up: Ability = .{ .kind = .passive, .answer = fireItUpAnswer };
 pub const firebat_stimpack: Ability = .{
     .kind = .active,
     .check = aim.noTarget,
@@ -48,7 +48,7 @@ pub const incinerator_gauntlets_written: Ability = .{
 };
 pub const incinerator_gauntlets =
     Ability.sizedBy(&.{.fire_wall}, incinerator_gauntlets_written);
-pub const need_a_light: Ability = Ability.todo(.passive);
+pub const need_a_light: Ability = .{ .kind = .passive, .answer = needALightAnswer };
 
 fn stimpackResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
     try ctx.nonLethalDamage(use.acting_unit.?, stimpack_damage);
@@ -68,6 +68,24 @@ fn stimpackAnswer(_: *const Reader, holder: abilities.Holder, question: *Questio
         },
         else => {},
     }
+}
+
+/// 1 Model flames, or 2 while the Unit's Current Supply Value is 2 (Flamer Template, R-207).
+fn fireItUpAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (question.* != .weapon) return;
+    const asked = &question.weapon;
+    if (asked.id != .perdition_flamethrower) return;
+    if (asked.attacker != (holder.ownerUnit() orelse return)) return;
+    const models: u8 = if (reader.currentSupply(asked.attacker) == 2) 2 else 1;
+    asked.flamer_models = @max(asked.flamer_models, models);
+}
+
+fn needALightAnswer(_: *const Reader, holder: abilities.Holder, question: *Question) void {
+    if (question.* != .weapon) return;
+    const asked = &question.weapon;
+    if (asked.id != .flame_strike) return;
+    if (asked.attacker != (holder.ownerUnit() orelse return)) return;
+    asked.flamer_models = @max(asked.flamer_models, 1);
 }
 
 fn fireWallCheck(reader: *const Reader, use: abilities.Use) ?Rejection {

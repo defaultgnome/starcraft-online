@@ -38,6 +38,8 @@ interface StagedAttack {
   target_model: number | null;
   /** Where the template was slid to on that Model's base; null: centred. */
   template_at: Point | null;
+  /** Flamer Template weapons: the Models that attack with the template (R-207). */
+  flamers?: number[];
 }
 
 interface StagedUse {
@@ -224,7 +226,7 @@ function mayAct(decision: Decision, unit: number, batches: boolean): boolean {
 }
 
 function attackOf(staged: StagedAttack): Command {
-  const { kind, unit, target, weapon, spotter, uses, target_model, template_at } = staged;
+  const { kind, unit, target, weapon, spotter, uses, target_model, template_at, flamers } = staged;
   const body = {
     unit,
     target,
@@ -235,6 +237,7 @@ function attackOf(staged: StagedAttack): Command {
     uses,
     target_model,
     template_at,
+    flamers: flamers ?? [],
   };
   return kind === "ranged_attack" ? { ranged_attack: body } : { close_combat_attack: body };
 }

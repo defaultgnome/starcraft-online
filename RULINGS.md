@@ -575,6 +575,33 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-201: May a move end with Followers out of Coherency? → Yes, if its command says so: each
   Follower not In Coherency is removed as a casualty (#79). Without it R-081 holds. (since v2026_12)
 
+- R-202: How big is the Fire Wall token? → A 28mm round base; the card prints no size. (since
+  v2026_12)
+
+- R-203: Does a Fire Wall burn Flying Units? → Yes, any Unit: one that passes over it or ends a
+  move, Deploy or set near it burns like any other. (since v2026_12)
+
+- R-204: Does a Fire Wall stop the IMPACT of a Terran Charge? → No. It only takes away the IMPACT
+  of the Unit that burns on it, so the Terran Charge IMPACT (1) 4+ a Biological Unit rolls after
+  its successful Charge is still rolled by a Unit the wall did not burn. The Unit it burns rolls
+  none from either source. (since v2026_12)
+
+- R-205: How is Surge worked out for an attack with a Flamer Template? → By the weapon's own
+  Surge Die, as for any attack with it: one die, once per Batch. The template adds no Surge. (since
+  v2026_12)
+
+- R-206: How big is the Flamer Template? → 8" long and straight-sided, 1" wide at the end on the
+  attacking Model's base, 3" wide at the far end; the cards print no size. (since v2026_12)
+
+- R-207: How does a Model attack with a Flamer Template? → It names its Model in the command
+  (`flamers`) and the template starts at that Model's base, pointing at the nearest Model of the
+  Unit it strikes, which the template must reach. In place of its Rate of Attack it rolls one die
+  for each Model the template lies over, those it can see: a Unit it strikes takes the dice for
+  its own Models, any other Unit under it is Spillover (R-135) with one die for each Model under
+  it, as under a Blast Template. Two Models flame only at Current Supply Value 2; a Model may
+  not flame twice. Wanting more than the card gives is refused; in Close Combat it is left out.
+  (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187

@@ -572,6 +572,128 @@ pub fn blastSpec(
     return .{ .spec = blast };
 }
 
+/// `spec` with a Flamer Template for each of `flamers` (Models of the attacker): it starts at the
+/// Model's base and points at the nearest Model of the Unit its pool strikes, which it must
+/// reach (R-207). Dice are the Models under it: a Unit already a pool takes them, any other
+/// Unit under it is Spillover, one pool each. A Batch past the pools the sequence holds drops
+/// the rest.
+pub fn flamerSpec(
+    reader: *const Reader,
+    spec: sequence.AttackSpec,
+    flamers: []const ids.ModelIndex,
+    /// What each Spillover pool is given.
+    spill_acting: []const Event.ModelRef,
+    spill_rule: casualties.Rule,
+    declaring: bool,
+) Allocator.Error!BlastSpec {
+    const carried = reader.loadout(spec.attacker.?);
+    const slot = &carried.weapons[carried.slotOf(spec.weapon.?).?];
+    const attacker = spec.attacker.?;
+    const stats = try characteristics.weaponCarrying(reader, attacker, slot, spec.target, &.{});
+    if (flamers.len > stats.flamer_models) return .{ .refused = .not_eligible_now };
+    var flaming = spec;
+    flaming.template = .{ .spill_from = @intCast(spec.pools_for.len + 1) };
+    const held = &flaming.template.?;
+    var split: std.ArrayList(sequence.AttackSpec.Split) = .empty;
+    try split.appendSlice(reader.arena, spec.pools_for);
+    for (flamers, 0..) |model, index| {
+        if (std.mem.findScalar(ids.ModelIndex, flamers[0..index], model) != null) {
+            return .{ .refused = .not_eligible_now };
+        }
+        const target = poolTargetOf(spec, model) orelse return .{ .refused = .target_illegal };
+        held.flamer_models |= @as(u32, 1) << @intCast(model);
+        const ref: Event.ModelRef = .{ .unit = spec.attacker.?, .model = model };
+        const under = try flamerCover(reader, ref, target, slot.weapon.target) orelse
+            return .{ .refused = .template_misplaced };
+        for (under) |covered| {
+            const pool = poolOf(spec, split.items, covered.unit) orelse blk: {
+                if (split.items.len + 1 >= sequence.pool_count_max) {
+                    if (declaring) log.warn("{d} Units under a template, {d} resolved", .{
+                        under.len,
+                        sequence.pool_count_max,
+                    });
+                    continue;
+                }
+                try split.append(reader.arena, .{
+                    .target = covered.unit,
+                    .acting_models = spill_acting,
+                    .casualty_rule = spill_rule,
+                });
+                break :blk split.items.len;
+            };
+            held.covered[pool] +|= covered.count;
+        }
+    }
+    flaming.pools_for = split.items;
+    return .{ .spec = flaming };
+}
+
+/// The Unit the pool `model` acts in strikes; null when it is in none.
+pub fn poolTargetOf(spec: sequence.AttackSpec, model: ids.ModelIndex) ?ids.UnitId {
+    if (actsIn(spec.acting_models, model)) return spec.target;
+    for (spec.pools_for) |pool| {
+        if (actsIn(pool.acting_models, model)) return pool.target;
+    }
+    return null;
+}
+
+fn actsIn(acting: []const Event.ModelRef, model: ids.ModelIndex) bool {
+    for (acting) |ref| if (ref.model == model) return true;
+    return false;
+}
+
+/// The pool striking `unit`: 0 is the target, then `split`'s in order; null for none.
+fn poolOf(
+    spec: sequence.AttackSpec,
+    split: []const sequence.AttackSpec.Split,
+    unit: ids.UnitId,
+) ?usize {
+    if (unit == spec.target) return 0;
+    for (split, 1..) |pool, index| if (pool.target == unit) return index;
+    return null;
+}
+
+/// What the Flamer Template of `model` lies over, aimed at the nearest Model of `target`; null
+/// when it does not reach that Model.
+fn flamerCover(
+    reader: *const Reader,
+    model: Event.ModelRef,
+    target: ids.UnitId,
+    reaches: @TypeOf(@as(loadout.WeaponSlot, undefined).weapon.target),
+) Allocator.Error!?[]const template.Covered {
+    const board = reader.loadBoard();
+    const own = for (board.bodies) |body| {
+        if (body.unit == model.unit and body.model == model.model) break body.circle;
+    } else return null;
+    var at: ?geometry.Point = null;
+    var nearest: i64 = std.math.maxInt(i64);
+    for (board.bodies) |body| {
+        if (body.unit != target) continue;
+        const dx: i64 = @as(i64, body.circle.centre.x) - own.centre.x;
+        const dy: i64 = @as(i64, body.circle.centre.y) - own.centre.y;
+        if (dx * dx + dy * dy >= nearest) continue;
+        nearest = dx * dx + dy * dy;
+        at = body.circle.centre;
+    }
+    const quad = template.flamer(own, at orelse return null) orelse return null;
+    const under = try template.coverShape(reader, .{ .flamer = quad }, .{ .weapon = .{
+        .primary = .{ .unit = target, .model = nearestModel(board, target, at.?) },
+        .target = reaches,
+        .from = model,
+    } });
+    if (under.len == 0 or under[0].unit != target) return null;
+    return under;
+}
+
+fn nearestModel(board: *const geometry.Board, unit: ids.UnitId, at: geometry.Point) ids.ModelIndex {
+    for (board.bodies) |body| {
+        if (body.unit == unit and body.circle.centre.x == at.x and body.circle.centre.y == at.y) {
+            return body.model;
+        }
+    }
+    unreachable;
+}
+
 pub const ModelAim = union(enum) {
     refused: Rejection,
     model: ids.ModelIndex,

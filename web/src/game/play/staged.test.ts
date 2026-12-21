@@ -57,7 +57,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
     target_model: null,
     template_at: null,
   };
-  const attack = { ...aim, close_ranks: null, targets: [] };
+  const attack = { ...aim, close_ranks: null, targets: [], flamers: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
     const ranged = { kind: "ranged_attack", ...aim } as const;

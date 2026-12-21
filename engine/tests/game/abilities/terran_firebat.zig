@@ -7,6 +7,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const GameScenario = engine.GameScenario;
 const Point = engine.geometry.Point;
+const data = @import("data");
 const terran_support = @import("terran_support.zig");
 const accepted = terran_support.accepted;
 const command_post = terran_support.command_post;
@@ -149,4 +150,119 @@ test "Fire Wall: a Charge that ends beside it burns, and rolls no IMPACT" {
     try expectEqual(0, w.standing());
     try expectEqual(5, rolled(events, .armour));
     try expectEqual(0, rolled(events, .impact));
+}
+
+const Flaming = struct {
+    s: GameScenario,
+    firebat: engine.UnitId,
+    enemy: engine.UnitId,
+
+    /// `firebats` Firebats in a row at x 1000; three Marines in a row from 1400, covered by a
+    /// template pointed straight at them.
+    fn init(firebats: usize, upgrades: []const data.UpgradeId) !Flaming {
+        var s = GameScenario.init(open_ground);
+        errdefer s.deinit();
+        const positions = [_]Point{ at(1000, 1500), at(1000, 1700), at(1000, 1900) } ++
+            [_]Point{ at(1000, 2100), at(1000, 2300) };
+        const at_all = positions[0..firebats];
+        const firebat = try s.put(0, .firebat, .{ .at = at_all, .upgrades = upgrades });
+        const enemy = try s.put(1, .marine, .{
+            .at = &.{ at(1400, 1500), at(1400, 1620), at(1600, 1500) },
+        });
+        try s.activation(.assault, 0);
+        return .{ .s = s, .firebat = firebat, .enemy = enemy };
+    }
+
+    fn fire(f: *Flaming, flamers: []const engine.ModelIndex) !engine.StepResult {
+        const slot = f.s.reader().loadout(f.firebat).slotOf(.perdition_flamethrower).?;
+        try f.s.forceDice(&@as([24]engine.Event.DieFace, @splat(1)));
+        return f.s.command(0, .{ .ranged_attack = .{
+            .unit = f.firebat,
+            .weapon = slot,
+            .target = f.enemy,
+            .flamers = flamers,
+        } });
+    }
+};
+
+test "Fire It Up: a Flamer Template rolls a die for each Model under it" {
+    for ([_]struct { flamers: []const engine.ModelIndex, dice: usize }{
+        .{ .flamers = &.{}, .dice = 2 },
+        .{ .flamers = &.{0}, .dice = 3 },
+    }) |case| {
+        var f = try Flaming.init(1, &.{});
+        defer f.s.deinit();
+        const result = try f.fire(case.flamers);
+        try expect(result == .accepted);
+        try expectEqual(case.dice, rolled(result.accepted, .hit));
+    }
+}
+
+test "Fire It Up: 2 Models flame at Supply 2, only 1 below it" {
+    for ([_]struct { firebats: usize, ok: bool }{
+        .{ .firebats = 5, .ok = true },
+        .{ .firebats = 2, .ok = false },
+    }) |case| {
+        var f = try Flaming.init(case.firebats, &.{});
+        defer f.s.deinit();
+        const result = try f.fire(&.{ 0, 1 });
+        if (case.ok) {
+            try expect(result == .accepted);
+        } else {
+            try expectEqual(.not_eligible_now, result.rejected);
+        }
+    }
+}
+
+test "Fire It Up: the same Model cannot flame twice" {
+    var f = try Flaming.init(5, &.{});
+    defer f.s.deinit();
+    const result = try f.fire(&.{ 0, 0 });
+    try expectEqual(.not_eligible_now, result.rejected);
+}
+
+test "Fire It Up: a Unit under the template besides the target is Spillover" {
+    var f = try Flaming.init(1, &.{});
+    defer f.s.deinit();
+    _ = try f.s.put(1, .zergling, .{ .at = &.{at(1800, 1500)} });
+    const result = try f.fire(&.{0});
+    try expect(result == .accepted);
+    try expectEqual(4, rolled(result.accepted, .hit));
+}
+
+test "Need a Light?: a Close Combat Flamer Template rolls a die for each Model under it" {
+    const Case = struct {
+        flamers: []const engine.ModelIndex,
+        upgrades: []const data.UpgradeId,
+        dice: usize,
+    };
+    for ([_]Case{
+        .{ .flamers = &.{}, .upgrades = &.{.need_a_light}, .dice = 2 },
+        .{ .flamers = &.{0}, .upgrades = &.{.need_a_light}, .dice = 3 },
+        .{ .flamers = &.{0}, .upgrades = &.{}, .dice = 2 },
+    }) |case| {
+        var s = GameScenario.init(open_ground);
+        defer s.deinit();
+        const firebat = try s.put(0, .firebat, .{
+            .at = &.{at(1000, 1500)},
+            .upgrades = case.upgrades,
+        });
+        const touching = s.unitOf(firebat).models[0].base.circle.radius + wall_radius + 8;
+        const enemy = try s.put(1, .marine, .{ .at = &.{
+            at(1000 + touching, 1500),
+            at(1000 + touching + 126, 1500),
+            at(1000 + touching + 252, 1500),
+        } });
+        try s.activation(.combat, 0);
+        try s.forceDice(&@as([24]engine.Event.DieFace, @splat(1)));
+        const slot = s.reader().loadout(firebat).slotOf(.flame_strike).?;
+        const result = try s.command(0, .{ .close_combat_attack = .{
+            .unit = firebat,
+            .weapon = slot,
+            .target = enemy,
+            .flamers = case.flamers,
+        } });
+        try expect(result == .accepted);
+        try expectEqual(case.dice, rolled(result.accepted, .hit));
+    }
 }

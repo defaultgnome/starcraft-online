@@ -36,6 +36,8 @@ interface Pick {
   model: number | null;
   /** Where the template is slid to on that Model's base; null: centred. */
   at: Point | null;
+  /** Flamer Template weapons: how many Models attack with the template. */
+  flamers: number;
   failure: string | null;
 }
 
@@ -46,7 +48,7 @@ export function createAttackPick(options: AttackPickOptions) {
   const arm = (pick: Pick, weapon: WeaponChoice) => {
     options.stage(null);
     const found = targetsOf(options, pick, weapon.slot);
-    held.set({ ...pick, weapon, target: null, model: null, at: null, ...found });
+    held.set({ ...pick, weapon, target: null, model: null, at: null, flamers: 0, ...found });
   };
   const aim = (unit: number, world: Point | null = null) => {
     const pick = held.now();
@@ -57,7 +59,12 @@ export function createAttackPick(options: AttackPickOptions) {
     const { spotter, uses } = found;
     const weapon = pick.weapon.slot;
     const staged = { kind: pick.kind, unit: pick.unit, weapon, target: unit, spotter, uses };
-    options.stage({ ...staged, target_model: model, template_at: null });
+    options.stage({
+      ...staged,
+      target_model: model,
+      template_at: null,
+      flamers: modelsOf(pick.flamers),
+    });
     return true;
   };
 
@@ -92,26 +99,86 @@ export function createAttackPick(options: AttackPickOptions) {
       if (pick.weapon === null || found === undefined) return;
       const { spotter, uses } = found;
       const staged = { kind: pick.kind, unit: pick.unit, weapon: pick.weapon.slot, target: unit };
-      options.stage({ ...staged, spotter, uses, target_model: model, template_at: at });
+      options.stage({
+        ...staged,
+        spotter,
+        uses,
+        target_model: model,
+        template_at: at,
+        flamers: modelsOf(pick.flamers),
+      });
     },
     marked: () => held.read()?.targets.map((target) => target.unit) ?? [],
     menu(): Menu | null {
       const pick = held.read();
       if (pick === null) return null;
-      const weapons = pick.weapons.map((weapon) => ({
-        label: weapon.name,
-        selected: pick.weapon?.slot === weapon.slot,
-        choose: () => arm(pick, weapon),
-        fires: false as const,
-      }));
-      const targets = pick.targets.map((target) => ({
-        label: targetLabel(options, pick.weapon?.name ?? "", target),
-        selected: pick.target === target.unit,
-        choose: () => void aim(target.unit),
-      }));
-      return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
+      return menuOf(options, pick, {
+        arm: (weapon) => arm(pick, weapon),
+        aim: (unit) => void aim(unit),
+        flame: (count) => flame(options, held, pick, count),
+      });
     },
   };
+}
+
+function menuOf(
+  options: AttackPickOptions,
+  pick: Pick,
+  choices: {
+    arm: (weapon: WeaponChoice) => void;
+    aim: (unit: number) => void;
+    flame: (count: number) => void;
+  },
+): Menu {
+  const weapons = pick.weapons.map((weapon) => ({
+    label: weapon.name,
+    selected: pick.weapon?.slot === weapon.slot,
+    choose: () => choices.arm(weapon),
+    fires: false as const,
+  }));
+  const flaming = flamerRow(pick, choices.flame);
+  const targets = pick.targets.map((target) => ({
+    label: targetLabel(options, pick.weapon?.name ?? "", target),
+    selected: pick.target === target.unit,
+    choose: () => choices.aim(target.unit),
+  }));
+  const rows: Menu["rows"] = [weapons.length > 1 ? weapons : [], targets];
+  if (flaming.length > 1) rows.push(flaming);
+  return { rows, note: noteOf(pick) };
+}
+
+// ponytail: the first `count` Models flame; the engine refuses one that is not in the pool.
+const modelsOf = (count: number) => Array.from({ length: count }, (_, model) => model);
+
+function flame(
+  options: AttackPickOptions,
+  held: ReturnType<typeof createHeld<Pick>>,
+  pick: Pick,
+  flamers: number,
+) {
+  held.set({ ...pick, flamers });
+  const found = pick.targets.find((target) => target.unit === pick.target);
+  if (pick.weapon === null || found === undefined || pick.target === null) return;
+  const { spotter, uses } = found;
+  const staged = { kind: pick.kind, unit: pick.unit, weapon: pick.weapon.slot, spotter, uses };
+  const [target_model, template_at] = [pick.model, pick.at];
+  options.stage({
+    ...staged,
+    target: pick.target,
+    target_model,
+    template_at,
+    flamers: modelsOf(flamers),
+  });
+}
+
+function flamerRow(pick: Pick, choose: (count: number) => void) {
+  const most = pick.weapon?.flamer_models ?? 0;
+  return Array.from({ length: most + 1 }, (_, count) => ({
+    label: count === 0 ? "No Flamer Template" : `${count} Flamer Template`,
+    selected: pick.flamers === count,
+    choose: () => choose(count),
+    fires: false as const,
+  }));
 }
 
 /** World units: a Blast Template is `blast_template_inches` across. */
@@ -133,6 +200,7 @@ function coverOf(options: AttackPickOptions, pick: Pick | null): BlastCover | nu
     uses: found?.uses ?? null,
     target_model: pick.model,
     template_at: pick.at,
+    flamers: [],
   });
   return "ok" in answer && answer.ok.units.length > 0 ? answer.ok : null;
 }
@@ -247,7 +315,16 @@ function nearestWithinArm(spines: Spine[], rho: number, to: Point): Point | null
 }
 
 function startOf(options: AttackPickOptions, unit: number, kind: AttackKind): Pick {
-  const pick = { unit, kind, weapon: null, targets: [], target: null, model: null, at: null };
+  const pick = {
+    unit,
+    kind,
+    weapon: null,
+    targets: [],
+    target: null,
+    model: null,
+    at: null,
+    flamers: 0,
+  };
   const engine = options.engine();
   const view = options.view();
   const profile = byId(view.units, unit)?.profile;
