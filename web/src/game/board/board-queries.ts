@@ -94,6 +94,20 @@ export function pointShadingOf(
 }
 
 /**
+ * What the board draws where a body stands at each spot (a Follower, a token): the spots grown by
+ * its `base`. Where `base` is null nothing lands there (a blast): the spots stand as they are.
+ * Snapping keeps the raw spots.
+ */
+export function shownShading(
+  answer: Answer<Shading>,
+  base: Base | null,
+  facing: number,
+): Answer<Shading> {
+  if (answer.kind !== "ok" || base === null) return answer;
+  return { kind: "ok", value: grownShading(answer.value, base, facing) };
+}
+
+/**
  * The end a move is judged at (an illegal one snaps to the nearest legal), and if it holds. While
  * `held` under a drag, an end that may not be ended on (terrain) is not snapped (#89).
  */
