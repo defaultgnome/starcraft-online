@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { Engine } from "../../engine/engine";
 import type { GameView, Move } from "../../gen/engine";
 import { toggleTool } from "../tools";
-import { createBoard } from "./board-state";
+import { createBoard, ghostUnit } from "./board-state";
 import { unitAt } from "./test-units";
 
 const map = { width: 4000, height: 3000, terrain: [] };
@@ -222,4 +222,74 @@ test("a point aim grows only where a body lands, and a move's shading is grown o
   flush();
   expect(columnsOf(board.scene().shading)).toBe(columnsOf(board.shading()));
   dispose();
+});
+
+test("a Unit arriving from Reserves keeps its draft, its ghosts and its shading", () => {
+  const reserve = unitAt(7, [], { deployed: false });
+  const arriving = unitAt(
+    7,
+    [
+      [-1e6, -1e6],
+      [-1e6, -1e6],
+    ],
+    { owner: 0 },
+  );
+  const withReserve = { ...full, units: [...units, reserve] } as GameView;
+  const deploy = { via: { entry_edge: {} }, from: { x: 300, y: -50 } } as const;
+  const move: Move = {
+    kind: "move",
+    unit: 7,
+    leader: 0,
+    to: { x: 300, y: 100 },
+    waypoints: null,
+    distance: null,
+    charge_targets: [],
+    ability: null,
+    facing: null,
+  };
+  const previewMove = vi.fn(() => ({
+    ok: {
+      check: { problem: null, path: [], length: 150 },
+      spots: [{ model: 1, at: { x: 380, y: 100 }, in_coherency: true, facing: 0 }],
+      followers_check: null,
+      snapped: null,
+      reach: null,
+    },
+  }));
+  const deployReach = vi.fn(() => ({ ok: one }));
+  const engine = { previewMove, deployReach, checkMove: () => ({ ok: {} }) } as unknown as Engine;
+  const made = createRoot((dispose) => {
+    const [view] = createSignal(withReserve);
+    const board = createBoard({ view, engine: () => engine, name: (unit) => `${unit.id}` });
+    return { board, dispose };
+  });
+  const { board } = made;
+  board.setDraft(move, deploy);
+  flush();
+  // Not arriving: a Unit in Reserves is no pick.
+  expect(board.draft()).toBeNull();
+  board.setArriving(arriving);
+  board.setDraft(move, deploy);
+  flush();
+  expect(board.draft()).toEqual(move);
+  expect(board.unitOf(7)).toBe(arriving);
+  expect(board.unitOf(1)).toBe(units[0]);
+  expect(board.preview().kind).toBe("ok");
+  expect(previewMove).toHaveBeenLastCalledWith(withReserve, move, [], deploy);
+  // The Leading Model at its end, the other where the engine would set it.
+  const preview = board.preview();
+  expect(ghostUnit(preview, board)[0]?.models.map((model) => model.position)).toEqual([
+    { x: 300, y: 100 },
+    { x: 380, y: 100 },
+  ]);
+  // The Leading Model's spots are drawn grown by the stand-in's Base.
+  board.setDeployReach({ unit: 7, via: deploy.via, leader: 0, facing: null });
+  flush();
+  expect(deployReach).toHaveBeenCalled();
+  expect(columnsOf(board.shading())).toBe(1);
+  expect(columnsOf(board.scene().shading)).toBeGreaterThan(1);
+  board.setDraft(null);
+  flush();
+  expect(board.deploying()).toBeNull();
+  made.dispose();
 });

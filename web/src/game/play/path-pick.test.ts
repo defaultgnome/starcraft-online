@@ -20,6 +20,7 @@ test("a drag stages the path, a follower is put by hand, and drop clears it", ()
     setPlaced: vi.fn(),
     setReach: vi.fn(),
     setFollowerAim: vi.fn(),
+    unitOf: () => unit,
   };
   const path = createRoot(() =>
     createPathPick({
@@ -71,6 +72,7 @@ test("a drag into terrain stays under the pointer, and snaps out on release (#89
     setPlaced: vi.fn(),
     setReach: vi.fn(),
     setFollowerAim: vi.fn(),
+    unitOf: () => unit,
   };
   const path = createRoot(() =>
     createPathPick({

@@ -39,6 +39,7 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
     showDraft: vi.fn(),
     setPlaced: vi.fn(),
     setFollowerAim: vi.fn(),
+    unitOf: (id: number) => first.units.find((unit) => unit.id === id),
     setDraft: vi.fn(),
     setDeployPick: vi.fn(),
     setMarked: vi.fn(),

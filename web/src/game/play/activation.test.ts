@@ -181,6 +181,7 @@ function setup(options: Setup = {}) {
       setDraft: vi.fn((move: Move | null) => void setDraft(move)),
       setPlaced: vi.fn((hands: HandPlaced[]) => void setPlaced(hands)),
       setFollowerAim: vi.fn(),
+      unitOf: (id: number) => view().units.find((unit) => unit.id === id),
       preview: () => {
         const move = draft();
         if (move === null) return { kind: "waiting" };
@@ -817,7 +818,7 @@ describe("turning (R-192)", () => {
       to: { x: 800, y: 800 },
       facing: 8,
     });
-    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 8 }));
+    expect(board.setDraft).toHaveBeenLastCalledWith(expect.objectContaining({ facing: 8 }), null);
     expect(board.setReach).toHaveBeenLastCalledWith({
       unit: 9,
       leader: 0,
