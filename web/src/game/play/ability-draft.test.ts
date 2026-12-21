@@ -8,6 +8,7 @@ import {
   edit,
   pathMover,
   stagedOf,
+  surprisedNova,
   targets_max,
 } from "./ability-draft";
 
@@ -213,5 +214,28 @@ describe("the Unit whose Move an ability path stages", () => {
     expect(mover).toMatchObject({ unit: 1 });
     expect(mover?.standIn?.id).toBe(1);
     expect(mover?.standIn?.models).toHaveLength(3);
+  });
+});
+
+describe("the Nova Surprise! sets", () => {
+  const nova = (id: number, models: number, extra = {}) => ({
+    id,
+    owner: 0,
+    profile: "nova_stealth",
+    models: Array.from({ length: models }),
+    ...extra,
+  });
+  const decoy = { id: 9, owner: 0, profile: "holo_decoy", models: [{}], summoned_by: 1 };
+  const viewOf = (...units: object[]) => ({ units }) as unknown as GameView;
+
+  it("is the Decoy's own Nova on the battlefield", () => {
+    const view = viewOf(nova(2, 1), nova(1, 1), decoy);
+    expect(surprisedNova(view, 9)?.id).toBe(1);
+  });
+
+  it("falls back to the first Nova on the battlefield where its own is gone", () => {
+    const view = viewOf(nova(1, 0), nova(3, 1, { owner: 1 }), nova(2, 1), nova(4, 1), decoy);
+    expect(surprisedNova(view, 9)?.id).toBe(2);
+    expect(surprisedNova(viewOf(decoy), 9)).toBeUndefined();
   });
 });

@@ -180,6 +180,18 @@ function indicatorMover(
 }
 
 /** The answers that set a Unit: a Decoy, Nova's Surprise!, a Deep Tunnel or a Shade. */
+/** The engine's `surprisedNova`: the Decoy's own Nova on the battlefield, else the first. */
+export function surprisedNova(view: GameView, hologram: number): Unit | undefined {
+  const decoy = byId(view.units, hologram);
+  const novas = view.units.filter(
+    (other) =>
+      other.owner === decoy?.owner &&
+      other.models.length > 0 &&
+      (other.profile === "nova_stealth" || other.profile === "nova_assault"),
+  );
+  return novas.find((other) => other.id === decoy?.summoned_by) ?? novas[0];
+}
+
 function answerMover(view: GameView, draft: Draft): PathMover | null {
   const { ability, unit } = draft;
   if (unit === null) return null;
@@ -194,9 +206,7 @@ function answerMover(view: GameView, draft: Draft): PathMover | null {
       : { unit: decoy.id, ability: null, deploy: null, standIn: null };
   }
   if (ability === "surprise") {
-    const decoy = byId(view.units, unit);
-    const nova = decoy?.summoned_by == null ? undefined : byId(view.units, decoy.summoned_by);
-    // ponytail: the parent Nova; the engine falls back to any Nova on the battlefield.
+    const nova = surprisedNova(view, unit);
     const standIn = nova === undefined ? null : { ...nova, id: unit };
     return { unit, ability, deploy: null, standIn };
   }
