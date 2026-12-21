@@ -115,7 +115,9 @@ function LiveScreen(props: LiveScreenProps) {
     onTap: (unit, world) => play.tap(unit, world),
     onLeadingModelDrag: (drag) => play.drag(drag),
     draggable: (unit) => play.draggable(unit),
-    onSpaceTap: () => play.fire({ kind: "pass" }),
+    onSpaceTap: () => {
+      if (feedback.ready()) play.fire({ kind: "pass" });
+    },
     glide: () => feedback.glide(),
     marks: () => feedback.marks(),
     shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
@@ -182,7 +184,7 @@ function Notices(
         room={props.held.room}
         seat={props.info.seat}
         left_ms={reviewLeftMs(props.held, props.now_ms)}
-        shown={props.told}
+        told={props.told}
         onOk={props.onReviewOk}
       />
     </>

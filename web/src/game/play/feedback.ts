@@ -144,8 +144,10 @@ function tellWhenUncovered(
   createEffect(
     () => [arrival(), options.held?.() === true] as const,
     ([next, held]) => {
+      // Decided first, and the gates set before any `tell`: a throw there must not leave them shut.
+      const now: Arrival[] = [];
       if (!held) {
-        for (const one of kept) tell(one);
+        now.push(...kept);
         kept = [];
       }
       if (next !== seen) {
@@ -156,12 +158,20 @@ function tellWhenUncovered(
           : kept.length > 0
             ? 0
             : next.events.findIndex((event) => "round_started" in event);
-        const now = at < 0 ? next : { ...next, events: next.events.slice(0, at) };
-        if (now.events.length > 0) tell(now);
+        now.push(at < 0 ? next : { ...next, events: next.events.slice(0, at) });
         if (at >= 0) kept.push({ ...next, events: next.events.slice(at) });
       }
       setKeeping(kept.length > 0);
       setTold(next);
+      // What the screen shows is only cosmetic: a throw must not stop the game going on.
+      for (const one of now) {
+        if (one.events.length === 0) continue;
+        try {
+          tell(one);
+        } catch (cause) {
+          console.error("Feedback could not tell what happened:", cause);
+        }
+      }
     },
   );
   return {
@@ -169,8 +179,11 @@ function tellWhenUncovered(
       kept = [];
       setKeeping(false);
     },
-    /** What arrived has been told; false in the flush a view lands in. */
-    told: () => told() === arrival(),
+    /**
+     * What arrived has been told; false in the flush a view lands in. A view with no events (a
+     * reconnect) has nothing to tell, so it never shuts the gates.
+     */
+    told: () => told() === arrival() || arrival().events.length === 0,
     keeping,
   };
 }

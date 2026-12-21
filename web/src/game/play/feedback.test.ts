@@ -45,7 +45,7 @@ function setup(settings: Settings = settings_default, seat: number | null = 0) {
 }
 
 /** As `setup`, with the score review open until `setHeld(false)`. */
-function setupHeld(held_at_first = true) {
+function setupHeld(held_at_first = true, throwing = false) {
   const made = createRoot((dispose) => {
     const [view, setView] = createSignal(viewOf());
     const [held, setHeld] = createSignal(held_at_first);
@@ -55,7 +55,10 @@ function setupHeld(held_at_first = true) {
       names: () => ["Mira", "Vex"],
       settings: () => settings_default,
       now_ms: () => 1000,
-      seat: () => 0,
+      seat: () => {
+        if (throwing) throw new Error("boom");
+        return 0;
+      },
       held,
     });
     return { feedback: { ...feedback, view }, setView, setHeld, dispose };
@@ -156,6 +159,24 @@ describe("createFeedback", () => {
     const { feedback, update, dispose } = setupHeld();
     update(events);
     expect(feedback.tray().queue).toHaveLength(1);
+    expect(feedback.ready()).toBe(true);
+    dispose();
+  });
+
+  it("opens the gates even if telling throws", () => {
+    const fail = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { feedback, update, dispose } = setupHeld(false, true);
+    update(events);
+    expect(fail).toHaveBeenCalled();
+    expect(feedback.ready()).toBe(true);
+    fail.mockRestore();
+    dispose();
+  });
+
+  it("keeps the gates open for a view that comes with no events", () => {
+    const { feedback, update, dispose } = setupHeld(false);
+    update([]);
+    expect(feedback.settled()).toBe(true);
     expect(feedback.ready()).toBe(true);
     dispose();
   });
