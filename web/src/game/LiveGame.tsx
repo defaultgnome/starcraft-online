@@ -161,6 +161,7 @@ function LiveScreen(props: LiveScreenProps) {
             view={props.held.view}
             content={props.content}
             names={names()}
+            you={props.info.seat}
           />
         </Show>
       }

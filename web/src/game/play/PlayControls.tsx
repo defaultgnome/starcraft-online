@@ -7,7 +7,15 @@ import { Button } from "../../ui/Button";
 import { ChipButton } from "../../ui/ChipButton";
 import { AbilityPicker } from "./AbilityPicker";
 import { CoherencyWarning } from "./CoherencyWarning";
-import { asksAction, asksQuestion, decisionLine, passLabel, turnLine } from "./decision";
+import {
+  asksAction,
+  asksBesideColumns,
+  asksQuestion,
+  decisionLine,
+  passLabel,
+  turnLine,
+} from "./decision";
+import { ColumnChoices } from "./ColumnChoices";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { FormationControls } from "./FormationControls";
 import { PickMenu } from "./PickMenu";
@@ -21,6 +29,8 @@ interface Strip {
   view: GameView;
   content: ContentData;
   names: [string, string];
+  /** The viewer's seat, as for the game screen: it says which column is whose. */
+  you?: number | null;
 }
 
 const pass = { kind: "pass" } as const;
@@ -47,6 +57,9 @@ export function PlayControls(props: Strip) {
                 <Show when={props.play.yours() && showsCard(props, decision())}>
                   <Card {...props} view={view} decision={decision()} />
                 </Show>
+                <Show when={props.play.yours() && asksBesideColumns(decision())}>
+                  <ColumnChoices {...props} view={view} decision={decision()} />
+                </Show>
                 <Pill {...props} view={view} decision={decision()} />
               </div>
               {/* Outside the layer above: pointer-events inherit, and the dialog needs clicks. */}
@@ -61,7 +74,7 @@ export function PlayControls(props: Strip) {
 
 /** The Unit's Actions and picks are the ring's; the card keeps the questions. */
 function showsCard(props: Strip, decision: Decision): boolean {
-  if (asksAction(decision)) return false;
+  if (asksAction(decision) || asksBesideColumns(decision)) return false;
   return (
     asksQuestion(decision) ||
     props.play.menu() !== null ||

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ContentData } from "../../gen/data";
 import type { GameView } from "../../gen/engine";
 import {
+  asksBesideColumns,
   asksQuestion,
+  columnSide,
   decisionLine,
   deciderOf,
   passLabel,
@@ -61,5 +63,19 @@ describe("the turn pill", () => {
     expect(asksQuestion(reactionWindow())).toBe(true);
     expect(asksQuestion(activation())).toBe(false);
     expect(asksQuestion(unitTurn())).toBe(false);
+  });
+});
+
+describe("a choice beside the columns", () => {
+  it("is only who activates first", () => {
+    expect(asksBesideColumns(choice("first_activation"))).toBe(true);
+    expect(asksBesideColumns(choice("colour"))).toBe(false);
+    expect(asksBesideColumns(activation())).toBe(false);
+  });
+
+  it("puts each seat's option by its column: you on the right, a spectator in seat order", () => {
+    expect([columnSide(0, 0), columnSide(1, 0)]).toEqual(["right", "left"]);
+    expect([columnSide(0, 1), columnSide(1, 1)]).toEqual(["left", "right"]);
+    expect([columnSide(0, null), columnSide(1, null)]).toEqual(["left", "right"]);
   });
 });
