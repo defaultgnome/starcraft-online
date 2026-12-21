@@ -40,7 +40,7 @@ interface StagedAttack {
   target_model: number | null;
   /** Where the template was slid to on that Model's base; null: centred. */
   template_at: Point | null;
-  /** Flamer Template weapons: the Models that attack with the template (R-207). */
+  /** Flamer Template weapons: the Models that attack with the template (R-209). */
   flamers?: number[];
   /** The Close Ranks made first (rules 8.8.1); null attacks from where the Unit stands. */
   close_ranks: LeaderPath | null;

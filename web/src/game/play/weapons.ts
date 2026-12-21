@@ -8,7 +8,7 @@ export interface WeaponChoice {
   slot: number;
   id: WeaponId;
   name: string;
-  /** How many Models may attack with a Flamer Template (R-207). */
+  /** How many Models may attack with a Flamer Template (R-209). */
   flamer_models: number;
 }
 

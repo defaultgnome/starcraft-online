@@ -46,7 +46,7 @@ pub const CloseCombatResolution = struct {
     target: ids.UnitId,
     /// R-064: what a Model that could strike several Units strikes first.
     preferred: []const ids.UnitId,
-    /// The Models that strike with a Flamer Template where their weapon has one (R-207).
+    /// The Models that strike with a Flamer Template where their weapon has one (R-209).
     flamers: []const ids.ModelIndex = &.{},
     /// The Batches not yet declared; null until the attackers are.
     batches: ?[]const Batch = null,

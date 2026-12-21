@@ -585,25 +585,25 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   once (house rule; the rulebook lets the winner give it to either player). The holder then
   chooses who activates first (R-059). (since v2026_12)
 
-- R-202: How big is the Fire Wall token? → A 28mm round base; the card prints no size. (since
+- R-204: How big is the Fire Wall token? → A 28mm round base; the card prints no size. (since
   v2026_12)
 
-- R-203: Does a Fire Wall burn Flying Units? → Yes, any Unit: one that passes over it or ends a
+- R-205: Does a Fire Wall burn Flying Units? → Yes, any Unit: one that passes over it or ends a
   move, Deploy or set near it burns like any other. (since v2026_12)
 
-- R-204: Does a Fire Wall stop the IMPACT of a Terran Charge? → No. It only takes away the IMPACT
+- R-206: Does a Fire Wall stop the IMPACT of a Terran Charge? → No. It only takes away the IMPACT
   of the Unit that burns on it, so the Terran Charge IMPACT (1) 4+ a Biological Unit rolls after
   its successful Charge is still rolled by a Unit the wall burned: only the printed IMPACT is
   lost. (since v2026_12)
 
-- R-205: How is Surge worked out for an attack with a Flamer Template? → By the weapon's own
+- R-207: How is Surge worked out for an attack with a Flamer Template? → By the weapon's own
   Surge Die, as for any attack with it: one die, once per Batch. The template adds no Surge. (since
   v2026_12)
 
-- R-206: How big is the Flamer Template? → 8" long and straight-sided, 1" wide at the end on the
+- R-208: How big is the Flamer Template? → 8" long and straight-sided, 1" wide at the end on the
   attacking Model's base, 3" wide at the far end; the cards print no size. (since v2026_12)
 
-- R-207: How does a Model attack with a Flamer Template? → It names its Model in the command
+- R-209: How does a Model attack with a Flamer Template? → It names its Model in the command
   (`flamers`) and the template starts at that Model's base, pointing at the nearest Model of the
   Unit it strikes, which the template must reach. In place of its Rate of Attack it rolls one die
   for each Model the template lies over, those it can see: a Unit it strikes takes the dice for
@@ -615,7 +615,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   not flame twice. Wanting more than the card gives is refused; in Close Combat it is left out.
   (since v2026_12)
 
-- R-208: When do a Fire Wall's HITS land? → Right after the move that burned it, not before it.
+- R-210: When do a Fire Wall's HITS land? → Right after the move that burned it, not before it.
   The card says before; the engine checks the whole move first (path and end point), removes the
   token, and queues HITS 5 (1) on the burned Unit, which resolve once the move is placed. So
   Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them

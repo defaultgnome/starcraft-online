@@ -57,7 +57,7 @@ pub const Weapon = struct {
 /// The Blast Template (D2): 5 inch. Psionic Storm and Siege Tank blasts use it.
 pub const blast_template_inches: u8 = 5;
 
-/// The Flamer Template (R-206): a straight-sided trapezoid, 8 inch long, its narrow end at the
+/// The Flamer Template (R-208): a straight-sided trapezoid, 8 inch long, its narrow end at the
 /// attacker's base and its far end 3 inch wide. Firebat Flamer Templates use it.
 pub const flamer_template_length_inches: u8 = 8;
 pub const flamer_template_narrow_inches: u8 = 1;

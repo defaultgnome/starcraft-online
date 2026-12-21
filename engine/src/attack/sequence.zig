@@ -90,7 +90,7 @@ pub const AttackSpec = struct {
         /// Of `covered`, the dice a Flamer Template Model at Long Range rolls.
         covered_far: [pool_count_max]u8 = @splat(0),
         /// A Flamer Template: one bit per attacking Model whose dice are the Models its
-        /// template lies over, in place of its Rate of Attack (R-207).
+        /// template lies over, in place of its Rate of Attack (R-209).
         flamer_models: u32 = 0,
     };
 

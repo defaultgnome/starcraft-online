@@ -50,7 +50,7 @@ pub const UnitWeapon = struct {
     upgrade: ?data.UpgradeId,
     /// How many Models carry it: 0 for a weapon an Upgrade replaced.
     models: u8,
-    /// How many of those Models may attack with a Flamer Template (R-207).
+    /// How many of those Models may attack with a Flamer Template (R-209).
     flamer_models: u8 = 0,
     /// May be picked now: SIEGE MODE allows it and, for an Assault weapon, a Model has yet
     /// to fire it.

@@ -70,7 +70,7 @@ fn stimpackAnswer(_: *const Reader, holder: abilities.Holder, question: *Questio
     }
 }
 
-/// 1 Model flames, or 2 while the Unit's Current Supply Value is 2 (Flamer Template, R-207).
+/// 1 Model flames, or 2 while the Unit's Current Supply Value is 2 (Flamer Template, R-209).
 fn fireItUpAnswer(reader: *const Reader, holder: abilities.Holder, question: *Question) void {
     if (question.* != .weapon) return;
     const asked = &question.weapon;

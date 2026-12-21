@@ -574,7 +574,7 @@ pub fn blastSpec(
 
 /// `spec` with a Flamer Template for each of `flamers` (Models of the attacker): it starts at the
 /// Model's base and points at the nearest Model of the Unit its pool strikes, which it must
-/// reach (R-207). Dice are the Models under it: a Unit already a pool takes them, any other
+/// reach (R-209). Dice are the Models under it: a Unit already a pool takes them, any other
 /// Unit under it is Spillover, one pool each. A Batch past the pools the sequence holds drops
 /// the rest.
 pub fn flamerSpec(

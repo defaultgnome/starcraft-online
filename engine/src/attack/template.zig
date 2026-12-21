@@ -1,6 +1,6 @@
 //! What a Blast Template or a Flamer Template covers (rules 8.7.6, FAQ "Templates & Spillover").
 //! Runs in the browser too: no State, no dice. The Blast Template is a circle; its 5 inch is the
-//! diameter. The Flamer Template is a trapezoid from the attacker's base towards its aim (R-206).
+//! diameter. The Flamer Template is a trapezoid from the attacker's base towards its aim (R-208).
 
 const std = @import("std");
 const content = @import("../content.zig");
