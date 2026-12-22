@@ -6,7 +6,7 @@ import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/en
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
 import { toggleTool } from "../tools";
-import { cardQuiet } from "./PickMenu";
+import { cardQuiet, rowClassOf } from "./PickMenu";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
@@ -633,6 +633,9 @@ describe("arm then fire", () => {
     expect(fires(play)).toEqual([false, false]);
     // The charge's note ("Model 1 leads") is for the eye: the card stays.
     expect(cardQuiet(play)).toBe(false);
+    // Even in that visible card, the target chips hide until focused.
+    const [row] = play.menu()?.rows ?? [];
+    expect(rowClassOf(row ?? [])).toContain("sr-only");
     dispose();
   });
 
