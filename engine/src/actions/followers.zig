@@ -179,7 +179,6 @@ pub fn stageSetIn(
     const unit = view.findUnit(id).?.*;
     var staged = try stageIn(reader.arena, scratch, view, unit, leader, null, rules);
     staged.set_directly = true;
-    staged.obstacles.level = true;
     return staged;
 }
 
@@ -197,7 +196,6 @@ pub fn stageArrival(
     const reader = exec.reader();
     var staged = try stageOn(exec, view, unit, leader, entry, setRules(&reader, id));
     staged.set_directly = true;
-    staged.obstacles.level = true;
     return staged;
 }
 
@@ -248,7 +246,6 @@ pub fn stageNewIn(
     const rules = setRules(&seen, unit.id);
     var staged = try stageIn(reader.arena, scratch, view, unit, leader, entry, rules);
     staged.set_directly = true;
-    staged.obstacles.level = true;
     return staged;
 }
 
@@ -258,6 +255,7 @@ pub fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
     var rules = rulesOf(reader, id);
     rules.movement.gap_clearance = 0;
     rules.movement.ignores_access_points = true;
+    rules.movement.ends_level = true;
     rules.movement.removes_size_max = null;
     rules.movement.keeps_burrowed = true;
     return rules;

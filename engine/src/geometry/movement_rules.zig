@@ -39,9 +39,8 @@ pub const EndRule = union(enum) {
 pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
     if (!traverse.endpointFits(obstacles, end)) return false;
     const base = obstacles.mover.at(end);
-    if (obstacles.level and !standsWhollyOn(obstacles.board, base, obstacles.mover.flying)) {
-        return false;
-    }
+    const mover = obstacles.mover;
+    if (mover.ends_level and !standsWhollyOn(obstacles.board, base, mover.flying)) return false;
     const spared: []const UnitId = switch (rule) {
         .charge => |targets| targets,
         .move, .deploy => &.{},
