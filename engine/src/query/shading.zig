@@ -416,6 +416,7 @@ pub fn followerReach(
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     const charging = deploy == null and move.kind == .charge and move.charge_targets.len > 0;
     const tiers = try arena.alloc(u8, if (charging) grid.cells.len else 0);
+    @memset(tiers, 0);
     var top: u8 = 0;
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
@@ -597,4 +598,39 @@ fn axis(from: i32, to: i32, side: i32) Axis {
     const first = @divFloor(low + cell_step - 1, cell_step);
     const last = @divFloor(high, cell_step);
     return .{ .first = first * cell_step, .count = @intCast(@max(0, last - first + 1)) };
+}
+
+test "keepTop keeps only the shaded cells of the top tier" {
+    var cells = "###.#".*;
+    keepTop(&cells, &.{ 1, 3, 2, 0, 3 }, 3);
+    try std.testing.expectEqualStrings(".#..#", &cells);
+}
+
+test "chargeTier ranks contact above Engagement Range above the rest" {
+    const field: Battlefield = .{ .width = 2000, .height = 2000, .terrain = &.{} };
+    const target: geometry.Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 };
+    const bodies = [_]geometry.board.Body{.{
+        .unit = 2,
+        .owner = 1,
+        .model = 0,
+        .circle = target,
+        .size = 1,
+        .flying = false,
+    }};
+    const board: geometry.Board = .init(&field, 0, &bodies);
+    const mover: geometry.obstacles.Mover = .{
+        .unit = 1,
+        .owner = 0,
+        .radius = 63,
+        .size = 1,
+        .flying = false,
+    };
+    const targets = [_]ids.UnitId{2};
+    // Contact is 126 away; 40 more is within the 100 of Engagement Range; 300 more is not.
+    const at = [_]i32{ 126, 166, 426 };
+    const expected = [_]u8{ 3, 2, 1 };
+    for (at, expected) |distance, tier| {
+        const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
+        try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));
+    }
 }
