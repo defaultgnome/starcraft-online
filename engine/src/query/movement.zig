@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const Obstacles = geometry.obstacles.Obstacles;
 const abilities = @import("../abilities.zig");
 const close_combat = @import("../actions/close_combat.zig");
 const data = @import("data");
@@ -569,11 +570,21 @@ fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) 
     }
     if (move.kind == .close_ranks) return closeRanksEnding(reader, leader);
     if (move.kind != .charge) return .{ .rule = .move };
+    return chargeEnding(reader, leader, move.charge_targets);
+}
+
+/// The end rule of a Charge to `targets`: an unknown or friendly Unit is refused, one off the
+/// battlefield is dropped, and none left standing may Engage any enemy Unit (Confirm judges).
+pub fn chargeEnding(
+    reader: *const Reader,
+    leader: *const Leader,
+    targets: []const ids.UnitId,
+) Error!Ending {
     const board = leader.obstacles.board;
     const owner = leader.unit.owner;
-    try checkTargets(board, owner, move.charge_targets);
+    try checkTargets(board, owner, targets);
     var standing: std.ArrayList(ids.UnitId) = .empty;
-    for (move.charge_targets) |target| {
+    for (targets) |target| {
         if (onBoard(board, target)) try standing.append(reader.arena, target);
     }
     if (standing.items.len > 0) {
@@ -587,6 +598,23 @@ fn endingOf(reader: *const Reader, leader: *const Leader, move: Move, way: Way) 
         try enemies.append(reader.arena, body.unit);
     }
     return .{ .rule = .{ .charge = enemies.items } };
+}
+
+/// `obstacles` over a board with no Grass: more ends engage than the way to each, which removes
+/// some, will allow. The board lives as long as `arena`.
+pub fn withoutGrass(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+) Allocator.Error!*const Obstacles {
+    const bare = try arena.create(geometry.Board);
+    bare.* = obstacles.board.*;
+    for (obstacles.board.battlefield.terrain, 0..) |piece, id| {
+        if (piece.kind == .grass) bare.present &= ~geometry.board.terrainBit(@intCast(id));
+    }
+    const optimistic = try arena.create(Obstacles);
+    optimistic.* = obstacles.*;
+    optimistic.board = bare;
+    return optimistic;
 }
 
 fn judge(
@@ -762,13 +790,7 @@ fn nearestLegalEnd(
             error.TooComplex => return null,
         };
     const map = obstacles.board.battlefield;
-    // Without any Grass, more ends engage than the way to each, which removes some, will allow.
-    var bare = obstacles.board.*;
-    for (map.terrain, 0..) |piece, id| {
-        if (piece.kind == .grass) bare.present &= ~geometry.board.terrainBit(@intCast(id));
-    }
-    var optimistic = obstacles.*;
-    optimistic.board = &bare;
+    const optimistic = try withoutGrass(arena, obstacles);
     const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
@@ -786,7 +808,7 @@ fn nearestLegalEnd(
             if (!needs_way) {
                 best = end;
             } else if (ending.closing.len > 0 or
-                movement_rules.chargeEndpointLegal(&optimistic, &.{end}, ending.engaged))
+                movement_rules.chargeEndpointLegal(optimistic, &.{end}, ending.engaged))
             {
                 try engaging.append(arena, end);
             }

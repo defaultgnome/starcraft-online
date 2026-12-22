@@ -318,6 +318,8 @@ pub const queries = .{
     \\the Leading Model's centre may end; cell (column, row) is centred on
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
     \\`reach.leader` null marks where any Model of the Unit, leading, may end.
+    \\`reach.charge_targets` (a Charge's declared targets) shades only where the Leading Model
+    \\ends Engaged with each of them.
     \\`reach.ability` shades an ability's path (a move, a PLACE, a SUMMON, a MORPH or a card-set
     \\Unit, whose Base is `base`) by its own rule; for an answer's ability (Deep Tunnel, Psionic
     \\Transfer, Surprise!) `reach.unit` is the Unit that owns it, and the shading is where the
@@ -329,7 +331,9 @@ pub const queries = .{
     \\`FollowerReachInput` in, `WasmResult<Shading>` out. '#' where `model`'s centre may go,
     \\clear of the Leading Model's end and the other Models of `placed`, and joined to the
     \\Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
-    \\rest. `deploy` as for `previewMove`.
+    \\rest. After a Charge (`move.kind` charge, with `charge_targets`) only the best spots are
+    \\shaded: Base-to-Base with a target, else within Engagement Range of one, else any.
+    \\`deploy` as for `previewMove`.
     },
     .{ .name = "deployReach", .Input = DeployReachInput, .run = query.deployReach, .doc =
     \\Where a Unit in Reserves may Deploy its Leading Model: JSON `DeployReachInput` in,
