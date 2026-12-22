@@ -173,6 +173,8 @@ fn heldModels(
         if (!movement_rules.followerEndpointLegal(&own, legal.rule, hand.at)) continue;
         const circle = own.mover.at(hand.at);
         if (overlapsAny(circles.items, circle)) continue;
+        const board = obstacles.board;
+        if (!movement_rules.levelWithUnit(board, own.mover, circles.items, circle)) continue;
         try circles.append(arena, circle);
         const facing = own.mover.facing;
         try standing.append(arena, .{ .model = hand.model, .at = hand.at, .facing = facing });

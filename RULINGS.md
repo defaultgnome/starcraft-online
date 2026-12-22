@@ -644,6 +644,11 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
   end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
 
+- R-217: Where may a set-down Unit (PLACE, SUMMON, displacement) end? → Each Base wholly on
+  the ground, one platform or one ramp; the Models not on a ramp all at one elevation (Effective
+  Size), while Models on a ramp may stand beside either. Ordinary moves keep R-035. Confirmed by
+  the maintainer (#104). (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187

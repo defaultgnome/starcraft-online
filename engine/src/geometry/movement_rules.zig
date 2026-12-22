@@ -53,9 +53,29 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
     };
 }
 
-/// The Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands on, or
-/// on that piece with the others of its group at its elevation (a concave platform is several
-/// convex pieces).
+/// R-217: a Unit set down has its Models not on a ramp all at one Effective Size. `base` fits
+/// beside the Circles of `set` that are not on a ramp; a Model on a ramp (wholly, by
+/// `standsWhollyOn`) is exempt. Moves, Flyers and any other mover are not judged.
+pub fn levelWithUnit(board: *const Board, mover: Mover, set: []const Circle, base: Circle) bool {
+    if (!mover.ends_level or mover.flying) return true;
+    const mine = elevation.standing(board, base, false);
+    if (onRamp(board, mine)) return true;
+    for (set) |other| {
+        const theirs = elevation.standing(board, other, false);
+        if (onRamp(board, theirs)) continue;
+        if (theirs.effective_size != mine.effective_size) return false;
+    }
+    return true;
+}
+
+fn onRamp(board: *const Board, stand: elevation.Standing) bool {
+    const id = stand.piece orelse return false;
+    return board.battlefield.terrain[id].kind == .ramp;
+}
+
+/// R-217: the Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands
+/// on, or on that piece with the others of its group at its elevation (a concave platform is
+/// several convex pieces).
 fn standsWhollyOn(board: *const Board, base: Circle, flying: bool) bool {
     const stand = elevation.standing(board, base, flying);
     const id = stand.piece orelse return true;

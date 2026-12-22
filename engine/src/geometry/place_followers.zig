@@ -768,7 +768,17 @@ fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
     if (!onBattlefield(search, centre)) return false;
     if (!inRange(search, centre) or !isFree(search, set, centre)) return false;
     if (!mayEnd(search, centre)) return false;
+    if (!levelWith(search, set, centre)) return false;
     return isLinked(search, set, centre);
+}
+
+/// R-217: a Model at `centre` is at the elevation of those set and of the pinned ones.
+fn levelWith(search: *const Search, set: []const Circle, centre: Point) bool {
+    const base = shape(search, centre);
+    const mover = search.ends.mover;
+    const board = search.ends.board;
+    return movement_rules.levelWithUnit(board, mover, set, base) and
+        movement_rules.levelWithUnit(board, mover, search.pinned, base);
 }
 
 /// The Action lets a Model end here, and no pinned Model is in the way.
@@ -800,7 +810,9 @@ fn nearLeader(search: *Search, attempt: *const Attempt) Allocator.Error!?Point {
         const added = attempt.set[tried.*..attempt.set_count];
         const legal = ends.* orelse mayEnd(search, centre);
         ends.* = legal;
-        if (!legal or !isFree(search, added, centre)) {
+        // A Model off a ramp that is off the Unit's elevation stays so as the Unit grows.
+        const level = legal and levelWith(search, attempt.set[0..attempt.set_count], centre);
+        if (!level or !isFree(search, added, centre)) {
             tried.* = spot_dead;
             continue;
         }

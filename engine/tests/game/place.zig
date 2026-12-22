@@ -348,3 +348,89 @@ test "PLACE on a grouped platform may straddle the seam, not hang off its outer 
     try expectEqual(.end_illegal, hanging.?);
     try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
 }
+
+/// Ground to x 1800, a ramp 1800 to 2000 (Size 1), and a platform 2000 to 3000 (Size 3).
+const ramp_map: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 500), at(2000, 500), at(2000, 1500), at(1800, 1500) },
+            .access_points = &.{
+                .{ .a = at(1800, 900), .b = at(1800, 1100) },
+                .{ .a = at(2000, 900), .b = at(2000, 1100) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 500), at(3000, 500), at(3000, 1500), at(2000, 1500) },
+            .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+        },
+    },
+};
+
+test "R-217 PLACE puts a Base wholly on the ramp, not over its ground or platform edge" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    const over_ground = try run(&ctx, ctx.place(stalker, .{ .to = at(1805, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, over_ground.?);
+    const over_platform = try run(&ctx, ctx.place(stalker, .{ .to = at(1995, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, over_platform.?);
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(1900, 1000) }, 1800, .{})));
+}
+
+fn placeThree(s: *GameScenario, leader: Point, followers: []const Point) !?engine.Rejection {
+    const id = try zerglings(s, 3);
+    var ctx = s.ctx(0, .blink);
+    return run(&ctx, ctx.place(id, .{ .to = leader, .followers = followers }, 2400, .{}));
+}
+
+test "R-217 a PLACED Unit with its Leader on the platform may reach the ramp, not the ground" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const ground: []const Point = &.{ at(1900, 1000), at(1720, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(2080, 1000), ground)).?);
+    const ramp: []const Point = &.{ at(1900, 1000), at(2260, 1000) };
+    try expectEqual(null, try placeThree(&s, at(2080, 1000), ramp));
+}
+
+test "R-217 a PLACED Unit with its Leader on the ramp may not split ground and platform" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const split: []const Point = &.{ at(1720, 1000), at(2080, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(1900, 1000), split)).?);
+    const ground: []const Point = &.{ at(1720, 1000), at(1600, 1000) };
+    try expectEqual(null, try placeThree(&s, at(1900, 1000), ground));
+}
+
+test "R-217 auto placement keeps every Model on the platform or the ramp" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const id = try zerglings(&s, 12);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = at(2080, 1000) }, 2400, .{})));
+    for (s.unitOf(id).models) |model| try expect(model.position.x >= 1800 + 40);
+}
+
+test "R-217 a SUMMONed Unit's Models are not set on the ground beside a platform one" {
+    var big = ramp_map;
+    big.width = 5400;
+    big.height = 3600;
+    var s = GameScenario.init(big);
+    defer s.deinit();
+    try s.apply(.{ .deployment_set = .acropolis });
+    try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4300, 2800)} });
+    var ctx = s.ctx(0, .roachling_infestation);
+    const rule: engine.Ctx.SetRule = .{};
+    const split: []const Point = &.{ at(1900, 1000), at(1720, 1000) };
+    const path: engine.LeaderPath = .{ .to = at(2080, 1000), .followers = split };
+    const refused = try run(&ctx, ctx.setUnit(.roach, path, rule));
+    try expectEqual(.end_illegal, refused.?);
+}
