@@ -130,7 +130,7 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
-      turn: armed?.kind === "ability" && props.play.turnable() ? wide_step : undefined,
+      turn: props.play.turnable() ? wide_step : undefined,
       cancel: props.play.cancellable(),
       placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
