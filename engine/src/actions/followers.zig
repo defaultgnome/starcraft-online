@@ -575,7 +575,11 @@ pub const Standing = struct {
         if (!geometry.coherency.modelInCoherencyRange(circles[0], base, distance)) return false;
         if (!movement_rules.followerEndpointLegal(standing.ends, standing.rule, at)) return false;
         for (circles, 0..) |other, slot| {
-            if (slot != standing.slot and geometry.circlesOverlap(other, base)) return false;
+            if (slot == standing.slot) continue;
+            if (geometry.circlesOverlap(other, base)) return false;
+            // R-217, as `manualSpots` judges it (no change for a Charge, which is no set-down).
+            const level = movement_rules.levelWithUnit;
+            if (!level(standing.ends.board, standing.ends.mover, &.{other}, base)) return false;
         }
         circles[standing.slot] = base;
         const linked = geometry.coherency.modelsInCoherency(standing.links, circles, 0);
@@ -643,6 +647,8 @@ fn betterSpot(standing: *const Standing, here: u8) bool {
     const leader = standing.circles[0];
     const mover = standing.ends.mover;
     const span = mover.coherency_distance + mover.reach() + leader.reach();
+    // A better tier needs a target within Engagement Range of some cell of the box.
+    if (!targetNear(standing, leader.centre, span)) return false;
     var y = firstLattice(leader.centre.y - span);
     while (y <= leader.centre.y + span) : (y += lattice_step) {
         var x = firstLattice(leader.centre.x - span);
@@ -653,6 +659,19 @@ fn betterSpot(standing: *const Standing, here: u8) bool {
             if (standing.tierAt(at) <= here) continue;
             if (standing.isFree(at)) return true;
         }
+    }
+    return false;
+}
+
+/// Whether a Model of a target is near enough to the box of `span` round `centre` to Engage a
+/// Model standing in it.
+fn targetNear(standing: *const Standing, centre: Point, span: i32) bool {
+    const reach = span + standing.ends.mover.reach() + geometry.limits.engagement_range;
+    for (standing.links.board.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, standing.targets, body.unit) == null) continue;
+        const gap = reach + body.circle.reach();
+        if (@abs(body.circle.centre.x - centre.x) <= gap and
+            @abs(body.circle.centre.y - centre.y) <= gap) return true;
     }
     return false;
 }

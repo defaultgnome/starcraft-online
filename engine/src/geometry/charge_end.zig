@@ -143,6 +143,8 @@ fn appendContactCells(
     const mover = obstacles.mover;
     var bare_board: board_types.Board = undefined;
     const bare = withoutGrass(obstacles, &bare_board);
+    // Cells near two targets are met twice: each end once.
+    var seen: std.AutoHashMapUnmanaged(u64, void) = .empty;
     for (obstacles.board.bodies) |body| {
         if (std.mem.findScalar(ids.UnitId, targets, body.unit) == null) continue;
         const span = body.circle.reach() + mover.reach() + movement_rules.contact_tolerance;
@@ -153,6 +155,8 @@ fn appendContactCells(
                 const end: Point = .{ .x = x, .y = y };
                 if (!onBattlefield(obstacles, end)) continue;
                 if (movement_rules.chargeTier(bare.board, mover, end, targets) != 3) continue;
+                const key = @as(u64, @intCast(x)) << 32 | @as(u64, @intCast(y));
+                if ((try seen.getOrPut(arena, key)).found_existing) continue;
                 try candidates.append(arena, .{
                     .end = end,
                     .rank = rank_contact,

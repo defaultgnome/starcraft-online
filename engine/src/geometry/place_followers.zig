@@ -403,7 +403,17 @@ fn cellSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![
         }
     }
     std.mem.sort(Point, found.items, middle, nearerTo);
-    return found.items;
+    // Base contact within the tolerance of R-218 first: `firstContact` finds only exact contact,
+    // and Confirm judges these cells.
+    var touching: std.ArrayList(Point) = .empty;
+    var rest: std.ArrayList(Point) = .empty;
+    const mover = search.ends.mover;
+    for (found.items) |centre| {
+        const tier = movement_rules.chargeTier(&search.after, mover, centre, units);
+        try (if (tier == 3) touching else rest).append(search.arena, centre);
+    }
+    try touching.appendSlice(search.arena, rest.items);
+    return touching.items;
 }
 
 /// The first multiple of the search step at or after `low`, and not before the edge.

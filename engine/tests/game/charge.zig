@@ -261,6 +261,50 @@ test "R-218 a Follower may stand in Engagement Range once Base contact is full" 
     } })).accepted;
 }
 
+/// A Unit of `count` Roaches charges a Marauder `gap` away; the Followers the engine sets are
+/// then sent back as hand placement, as the web does once a hand is placed.
+fn automaticSpotsByHand(count: u8, gap: i32) !void {
+    var automatic = GameScenario.init(table);
+    defer automatic.deinit();
+    var again = GameScenario.init(table);
+    defer again.deinit();
+    var set: []const engine.Model = &.{};
+    for ([_]*GameScenario{ &automatic, &again }, 0..) |scenario, turn| {
+        try scenario.phase(1, .assault);
+        const roaches = try scenario.unit(0, .roach, count, &.{});
+        const marauders = try scenario.unit(1, .marauder, 1, &.{});
+        var row: [11]Point = undefined;
+        for (row[0..count], 0..) |*place, index| {
+            const column: i32 = @intCast(index / 2);
+            const row_offset: i32 = @intCast(index % 2);
+            place.* = .{ .x = start.x - 140 * column, .y = start.y + 140 * row_offset };
+        }
+        try scenario.place(roaches, row[0..count]);
+        try scenario.place(marauders, &.{.{ .x = start.x + 2 * radius + gap, .y = start.y }});
+        try scenario.decide(.{ .activation = .{ .player = 0 } });
+        try scenario.forceDice(&.{6});
+        _ = try declare(scenario, roaches, &.{marauders});
+        if (turn == 0) {
+            _ = (try scenario.command(0, .timeout)).accepted;
+            set = scenario.unitOf(roaches).models;
+            continue;
+        }
+        var spots: [10]Point = undefined;
+        for (spots[0 .. count - 1], set[1..count]) |*spot, model| spot.* = model.position;
+        const sent = try scenario.command(0, .{ .charge_move = .{
+            .to = set[0].position,
+            .followers = spots[0 .. count - 1],
+        } });
+        _ = sent.accepted;
+    }
+}
+
+test "R-218 the Followers the engine sets for a big Unit are ones it accepts by hand" {
+    for ([_]i32{ 750, 762, 780 }) |gap| {
+        for ([_]u8{ 4, 7, 11 }) |count| try automaticSpotsByHand(count, gap);
+    }
+}
+
 test "charge_move is refused beyond the rolled distance, short of a target or off the table" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();

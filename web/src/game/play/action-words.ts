@@ -23,7 +23,7 @@ export const problem_words: Record<MoveCheckProblem, string> = {
   blocked: "The way there is blocked.",
   too_far: "That is further than the Unit's Speed.",
   target_not_engaged: "That does not Engage every target.",
-  not_base_to_base: "The Leading Model must end in Base-to-Base contact: there is room.",
+  not_base_to_base: "The Leading Model must end Base-to-Base with a target: it can reach one.",
   disengage_fails: "Disengage fails: there is no way out.",
   in_reserves: "Checked when you Confirm.",
 };
