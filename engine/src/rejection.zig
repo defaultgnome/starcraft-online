@@ -19,6 +19,7 @@ pub const Rejection = enum {
     path_too_long,
     end_illegal,
     not_in_coherency,
+    charge_priority,
     deploy_refused,
     in_zone_of_influence,
     target_illegal,
@@ -65,6 +66,8 @@ const messages: std.enums.EnumArray(Rejection, []const u8) = .init(.{
     .path_too_long = "That path is longer than the Unit can move.",
     .end_illegal = "The move cannot end there.",
     .not_in_coherency = "The Unit would not be in Coherency.",
+    .charge_priority = "A Charge sets Models in Base-to-Base contact first, then within " ++
+        "Engagement Range: a Model could be closer.",
     .deploy_refused = "The Unit cannot Deploy there.",
     .in_zone_of_influence = "That is inside the enemy's Zone of Influence.",
     .target_illegal = "That cannot be targeted.",

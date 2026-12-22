@@ -223,6 +223,14 @@ pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection 
     if (!geometry.movement_rules.chargeEndpointLegal(obstacles, path, charge.targets)) {
         return .end_illegal;
     }
+    const stopped = try geometry.charge_end.stoppedShort(
+        exec.arena,
+        obstacles,
+        path,
+        charge.targets,
+        asked.distance,
+    );
+    if (stopped) return .charge_priority;
     const arrival: Arrival = .{
         .path = path,
         .manual = command.followers,

@@ -7,10 +7,12 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ids = @import("../ids.zig");
 const contact_spots = @import("contact_spots.zig");
+const board_types = @import("board.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
 const movement_rules = @import("movement_rules.zig");
 const obstacle_types = @import("obstacles.zig");
+const grid = @import("grid.zig");
 const paths = @import("paths.zig");
 const reach_types = @import("reach.zig");
 const shapes = @import("shapes.zig");
@@ -20,7 +22,7 @@ const Path = paths.Path;
 const PathError = paths.PathError;
 
 /// The spacing of the grid's ends, in 1/100 inch.
-const grid_step_hundredths = limits.grid_step_hundredths;
+const grid_step_hundredths = grid.step_hundredths;
 /// Soft limit: ends that count only if the path to them takes Grass away, each needing its path
 /// traced; beyond it they are passed over.
 const grass_path_count_max = 64;
@@ -63,21 +65,50 @@ pub fn findChargeEnd(
     assert(distance <= limits.distance_query_max);
     var candidates: std.ArrayList(Candidate) = .empty;
     try appendContacts(arena, &candidates, obstacles, start, targets, prefer);
+    try appendContactCells(arena, &candidates, obstacles, start, targets);
     try appendGrid(arena, &candidates, obstacles, start, distance, targets[0], prefer);
-    std.mem.sort(Candidate, candidates.items, {}, Candidate.before);
-    // Engagement can only gain from Grass the path takes away, so judge each end without any
-    // first: that rules out most of them before a path is sought.
-    var bare_board = obstacles.board.*;
-    for (bare_board.battlefield.terrain, 0..) |piece, index| {
-        if (piece.kind == .grass) bare_board.present &= ~(@as(u64, 1) << @intCast(index));
-    }
-    var bare = obstacles.*;
-    bare.board = &bare_board;
+    return firstLegal(arena, obstacles, start, distance, targets, candidates.items);
+}
+
+/// Whether some end within `distance` of `start`, engaged with every target, is in Base-to-Base
+/// contact with a Model of one (R-218): a Charge that stops short of it, when it could have
+/// reached it, is refused. Only the cells of the grid count (R-051). Too complex a board to search
+/// is lenient: no.
+pub fn contactReachable(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    start: Point,
+    distance: u32,
+    targets: []const ids.UnitId,
+) Allocator.Error!bool {
+    var candidates: std.ArrayList(Candidate) = .empty;
+    try appendContactCells(arena, &candidates, obstacles, start, targets);
+    const found = firstLegal(arena, obstacles, start, distance, targets, candidates.items);
+    return if (found) |path| path != null else |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.TooComplex => false,
+    };
+}
+
+/// The first of `candidates` (in their order) that is a legal Charge end within `distance`.
+fn firstLegal(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    start: Point,
+    distance: u32,
+    targets: []const ids.UnitId,
+    candidates: []Candidate,
+) PathError!?Path {
+    std.mem.sort(Candidate, candidates, {}, Candidate.before);
+    var bare_board: board_types.Board = undefined;
+    const bare = withoutGrass(obstacles, &bare_board);
     const reach = try reach_types.reachFrom(arena, obstacles, start, distance);
     var grass_path_count: u32 = 0;
-    for (candidates.items) |candidate| {
+    for (candidates) |candidate| {
         const end = candidate.end;
         if (int_math.lengthFloor(start, end) > distance) continue;
+        // Engagement can only gain from Grass the path takes away, so judge each end without any
+        // first: that rules out most of them before a path is sought.
         if (!movement_rules.chargeEndpointLegal(&bare, &.{end}, targets)) continue;
         // Legal with only the Grass under the end gone: any path will do.
         const sure = movement_rules.chargeEndpointLegal(obstacles, &.{end}, targets);
@@ -88,6 +119,86 @@ pub fn findChargeEnd(
         if (movement_rules.chargeEndpointLegal(obstacles, path.points, targets)) return path;
     }
     return null;
+}
+
+/// `obstacles` over `board`, a copy of theirs with no Grass.
+fn withoutGrass(obstacles: *const Obstacles, board: *board_types.Board) Obstacles {
+    board.* = obstacles.board.*;
+    for (board.battlefield.terrain, 0..) |piece, index| {
+        if (piece.kind == .grass) board.present &= ~(@as(u64, 1) << @intCast(index));
+    }
+    var bare = obstacles.*;
+    bare.board = board;
+    return bare;
+}
+
+/// R-218: a Charge whose Leading Model went along `path` ends within Engagement Range only,
+/// though some end within `distance` is in Base-to-Base contact with a Model of a target: the
+/// Charge is refused. The same judgement for the preview and for Confirm.
+pub fn stoppedShort(
+    arena: Allocator,
+    obstacles: *const Obstacles,
+    path: []const Point,
+    targets: []const ids.UnitId,
+    distance: u32,
+) Allocator.Error!bool {
+    const after = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
+    const end = path[path.len - 1];
+    if (movement_rules.chargeTier(&after, obstacles.mover, end, targets) == .contact) return false;
+    return contactReachable(arena, obstacles, path[0], distance, targets);
+}
+
+/// `ends` split, in their order, into those where a Model of `mover` is in Base-to-Base contact
+/// with a Model of a target on `board` and the rest (R-218).
+pub fn splitByContact(
+    arena: Allocator,
+    board: *const board_types.Board,
+    mover: obstacle_types.Mover,
+    ends: []const Point,
+    targets: []const ids.UnitId,
+) Allocator.Error!struct { touching: []const Point, rest: []const Point } {
+    var touching: std.ArrayList(Point) = .empty;
+    var rest: std.ArrayList(Point) = .empty;
+    for (ends) |end| {
+        const tier = movement_rules.chargeTier(board, mover, end, targets);
+        try (if (tier == .contact) touching else rest).append(arena, end);
+    }
+    return .{ .touching = touching.items, .rest = rest.items };
+}
+
+/// The cells of the grid within `contact_tolerance_hundredths` of touching a Model of a target: the
+/// contact the player's cells reach, which exact contact ends may be off by (R-218).
+fn appendContactCells(
+    arena: Allocator,
+    candidates: *std.ArrayList(Candidate),
+    obstacles: *const Obstacles,
+    start: Point,
+    targets: []const ids.UnitId,
+) Allocator.Error!void {
+    const mover = obstacles.mover;
+    var bare_board: board_types.Board = undefined;
+    const bare = withoutGrass(obstacles, &bare_board);
+    // Cells near two targets are met twice: each end once.
+    var seen: std.AutoHashMapUnmanaged(u64, void) = .empty;
+    for (obstacles.board.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, targets, body.unit) == null) continue;
+        const tolerance = movement_rules.contact_tolerance_hundredths;
+        const span = body.circle.reach() + mover.reach() + tolerance;
+        var cells: grid.Cells = .init(body.circle.centre, span);
+        while (cells.next()) |end| {
+            if (!onBattlefield(obstacles, end)) continue;
+            if (movement_rules.chargeTier(bare.board, mover, end, targets) != .contact) {
+                continue;
+            }
+            const key = @as(u64, @intCast(end.x)) << 32 | @as(u64, @intCast(end.y));
+            if ((try seen.getOrPut(arena, key)).found_existing) continue;
+            try candidates.append(arena, .{
+                .end = end,
+                .rank = rank_contact,
+                .distance_squared = int_math.distanceSquared(start, end),
+            });
+        }
+    }
 }
 
 /// The ends touching a Model of a target.

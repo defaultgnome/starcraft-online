@@ -16,6 +16,7 @@ const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
 const traverse = @import("traverse.zig");
+const Battlefield = @import("../battlefield.zig").Battlefield;
 const Board = board_types.Board;
 const TerrainMask = board_types.TerrainMask;
 const TokenMask = board_types.TokenMask;
@@ -53,9 +54,51 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
     };
 }
 
-/// The Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands on, or
-/// on that piece with the others of its group at its elevation (a concave platform is several
-/// convex pieces).
+/// R-217: the Effective Size every Model of a Unit set down but those on a ramp stands at, or
+/// null for a Model that is exempt from it: on a ramp (wholly, by `standsWhollyOn`), Flying, or
+/// of a mover that is not being set down.
+pub fn levelOf(board: *const Board, mover: Mover, base: Circle) ?u8 {
+    if (!mover.ends_level or mover.flying) return null;
+    const stand = elevation.standing(board, base, false);
+    if (onRamp(board, stand)) return null;
+    return stand.effective_size;
+}
+
+/// R-217: `base` is level with the Circles of `set`: those not on a ramp share one Effective Size.
+pub fn levelWithUnit(board: *const Board, mover: Mover, set: []const Circle, base: Circle) bool {
+    const mine = levelOf(board, mover, base) orelse return true;
+    for (set) |other| {
+        const theirs = levelOf(board, mover, other) orelse continue;
+        if (theirs != mine) return false;
+    }
+    return true;
+}
+
+/// Every Effective Size a Model not on a ramp may stand at: GROUND LEVEL and each platform's.
+pub fn levelsOnBoard(
+    arena: std.mem.Allocator,
+    board: *const Board,
+) std.mem.Allocator.Error![]const u8 {
+    var found: std.ArrayList(u8) = .empty;
+    try found.append(arena, 0);
+    const terrain = board.battlefield.terrain;
+    for (terrain, 0..) |piece, index| {
+        const id: ids.TerrainId = @intCast(index);
+        if (piece.kind != .platform or !board.isPresent(id)) continue;
+        const size = terrain_rules.effectiveSize(terrain, id);
+        if (std.mem.findScalar(u8, found.items, size) == null) try found.append(arena, size);
+    }
+    return found.items;
+}
+
+fn onRamp(board: *const Board, stand: elevation.Standing) bool {
+    const id = stand.piece orelse return false;
+    return board.battlefield.terrain[id].kind == .ramp;
+}
+
+/// R-217: the Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands
+/// on, or on that piece with the others of its group at its elevation (a concave platform is
+/// several convex pieces).
 fn standsWhollyOn(board: *const Board, base: Circle, flying: bool) bool {
     const stand = elevation.standing(board, base, flying);
     const id = stand.piece orelse return true;
@@ -269,7 +312,61 @@ fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) 
 
 /// The mover, at `end`, would be Engaged with a Model of `unit`.
 pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool {
-    const there: board_types.Body = .{
+    const there = bodyAt(mover, end);
+    for (board.bodies) |body| {
+        if (body.unit != unit) continue;
+        if (engagement.modelsEngaged(board, there, body)) return true;
+    }
+    return false;
+}
+
+/// How far from touching still counts as Base-to-Base contact, in 1/100 inch: half a cell of the
+/// grid the spots are judged on (R-218).
+pub const contact_tolerance_hundredths = limits.grid_step_hundredths / 2;
+
+/// Where a Model of a Charge stands against the targets, best last (R-218).
+pub const ChargeTier = enum(u8) {
+    /// A spot that was not judged, or that the Model may not take.
+    not_judged,
+    neither,
+    /// Engaged with a Model of a target.
+    engaged,
+    /// In Base-to-Base contact with a Model of a target.
+    contact,
+
+    /// `tier` is better than `other`.
+    pub fn above(tier: ChargeTier, other: ChargeTier) bool {
+        return @backingInt(tier) > @backingInt(other);
+    }
+
+    pub fn best(tier: ChargeTier, other: ChargeTier) ChargeTier {
+        return if (other.above(tier)) other else tier;
+    }
+};
+
+/// Where a Model at `at` stands against the targets (rules 8.7.7, 12.4). Contact is a ring
+/// thinner than a cell, so a Model within `contact_tolerance_hundredths` of touching counts
+/// (R-218).
+pub fn chargeTier(
+    board: *const Board,
+    mover: Mover,
+    at: Point,
+    targets: []const UnitId,
+) ChargeTier {
+    const there = bodyAt(mover, at);
+    var tier: ChargeTier = .neither;
+    for (board.bodies) |body| {
+        if (std.mem.findScalar(UnitId, targets, body.unit) == null) continue;
+        if (!engagement.modelsEngaged(board, there, body)) continue;
+        tier = .engaged;
+        const gap = shapes.edgeDistanceFloor(there.circle, body.circle);
+        if (gap <= contact_tolerance_hundredths) return .contact;
+    }
+    return tier;
+}
+
+fn bodyAt(mover: Mover, end: Point) board_types.Body {
+    return .{
         .unit = mover.unit,
         .owner = mover.owner,
         // Engagement does not ask which Model.
@@ -279,9 +376,28 @@ pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) 
         .flying = mover.flying,
         .decoy = mover.decoy,
     };
-    for (board.bodies) |body| {
-        if (body.unit != unit) continue;
-        if (engagement.modelsEngaged(board, there, body)) return true;
+}
+
+test "chargeTier ranks contact above Engagement Range above the rest" {
+    const field: Battlefield = .{ .width = 2000, .height = 2000, .terrain = &.{} };
+    const target: Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 };
+    const bodies = [_]board_types.Body{.{
+        .unit = 2,
+        .owner = 1,
+        .model = 0,
+        .circle = target,
+        .size = 1,
+        .flying = false,
+    }};
+    const board: Board = .init(&field, 0, &bodies);
+    const mover: Mover = .{ .unit = 1, .owner = 0, .radius = 63, .size = 1, .flying = false };
+    const targets = [_]UnitId{2};
+    // Contact is 126 away: 12 more still counts as touching, 13 more does not (R-218); 40 more is
+    // within the 100 of Engagement Range; 300 more is not.
+    const at = [_]i32{ 126, 138, 139, 166, 426 };
+    const expected = [_]ChargeTier{ .contact, .contact, .engaged, .engaged, .neither };
+    for (at, expected) |distance, tier| {
+        const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
+        try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));
     }
-    return false;
 }

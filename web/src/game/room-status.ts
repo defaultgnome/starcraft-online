@@ -97,6 +97,7 @@ const engine_rejections: Record<Rejection, string> = {
   path_too_long: "That path is longer than the Unit can move.",
   end_illegal: "A model cannot end there.",
   not_in_coherency: "The Unit would be out of Coherency.",
+  charge_priority: "A Charge sets Models in Base-to-Base contact first, then Engagement Range.",
   deploy_refused: "The Unit cannot be deployed there.",
   in_zone_of_influence: "That is inside an enemy Zone of Influence.",
   target_illegal: "That target is not allowed.",

@@ -7,6 +7,7 @@ import type { BoardScene } from "./board-state";
 import {
   drawCasualties,
   drawDeployPick,
+  drawLeaderRing,
   drawMarked,
   drawTemplate,
   drawPreview,
@@ -50,6 +51,7 @@ export function drawBoard(
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
   drawUnits(ctx, camera, palette, scene, now_ms);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
+  drawLeaderRing(ctx, camera, palette, scene.view.units, scene.leaderRing);
   if (scene.casualties !== null) {
     drawCasualties(ctx, camera, palette, scene.view.units, scene.casualties);
   }

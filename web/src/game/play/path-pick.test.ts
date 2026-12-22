@@ -107,3 +107,13 @@ test("a blind Charge is not ready while its end is held in terrain (#89)", () =>
   expect(previewOf(staged, answered(true), true).ready).toBe(false);
   expect(previewOf(staged, answered(false), true).ready).toBe(true);
 });
+
+test("a Charge whose hands leave a closer spot free cannot be sent (R-218)", () => {
+  const to = { x: 400, y: 400 };
+  const staged = { kind: "charge_move", unit: 5, leader: 0, to } as const;
+  const check = { problem: null, path: [], length: 0 };
+  const hand_problem = "charge_priority";
+  const value = { move: staged, check, held: false, lost: [], hand_problem, reach: null };
+  const board = { preview: () => ({ kind: "ok", value }) } as unknown as BoardModel;
+  expect(previewOf(staged, board, false)).toMatchObject({ ready: false, bad: true });
+});

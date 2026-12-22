@@ -114,7 +114,7 @@ test "placeFollowers sets the rest of the Unit, or refuses an illegal move" {
 test "checkFollowers judges hand-placed Followers before Confirm (R-081)" {
     const move = "\"move\":{\"unit\":1,\"leader\":0,\"to\":{\"x\":700,\"y\":1400}}";
     const legal = move ++ ",\"followers\":[{\"x\":560,\"y\":1400}]";
-    const kept = "{\"ok\":{\"problem\":null,\"out_of_coherency\":[]}}";
+    const kept = "{\"ok\":{\"problem\":null,\"out_of_coherency\":[],\"out_of_priority\":[]}}";
     try expectContains(abi.checkFollowersJson, view_json, legal, kept);
     // A facing for each Follower is judged with them (R-192); a round Base takes any.
     const turned = legal ++ ",\"follower_facings\":[8]";
@@ -305,11 +305,40 @@ const open_json =
     \\"decisions":[]}
 ;
 
-test "a Charge aimed well short of its target snaps into Engagement" {
+test "a Charge aimed well short of its target snaps into Base contact (R-218)" {
     const short = "\"move\":{\"kind\":\"charge\",\"unit\":1,\"leader\":0," ++
         "\"to\":{\"x\":900,\"y\":1000},\"distance\":1200,\"charge_targets\":[2]},\"placed\":[]";
     const call = abi.queryJson("previewMove");
-    try expectContains(call, open_json, short, "\"snapped\":{\"x\":1275,\"y\":1000}");
+    try expectContains(call, open_json, short, "\"snapped\":{\"x\":1375,\"y\":975}");
+}
+
+/// Two Marines and an enemy one 8 inches from the first, on an open board.
+const pair_json =
+    \\{"rules_version":"v2026_12","round":1,"phase":"assault",
+    \\"map":{"width":4400,"height":3000,"terrain":[]},
+    \\"units":[{"id":1,"owner":0,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":700,"y":1000},"base":{"circle":{"radius":63}},"damage":0},
+    \\{"position":{"x":560,"y":1000},"base":{"circle":{"radius":63}},"damage":0}]},
+    \\{"id":2,"owner":1,"profile":"marine","deployed":true,"models":[
+    \\{"position":{"x":1500,"y":1000}, "base":{"circle":{"radius":63}},"damage":0}]}],
+    \\"decisions":[]}
+;
+
+test "R-218 checkMove and checkFollowers judge a Charge's Base contact" {
+    const charge = "\"kind\":\"charge\",\"unit\":1,\"leader\":0,\"distance\":1200," ++
+        "\"charge_targets\":[2]";
+    // Engagement Range only, though contact (1374) is in reach.
+    const engaged = "\"move\":{" ++ charge ++ ",\"to\":{\"x\":1350,\"y\":1000}}";
+    try expectContains(abi.checkMoveJson, pair_json, engaged, "\"problem\":\"not_base_to_base\"");
+    const touching = "\"move\":{" ++ charge ++ ",\"to\":{\"x\":1375,\"y\":975}}";
+    try expectContains(abi.checkMoveJson, pair_json, touching, "\"problem\":null");
+    // The Follower could stand in Engagement Range, or touching the enemy.
+    const behind = touching ++ ",\"followers\":[{\"x\":1200,\"y\":975}]";
+    const farther =
+        "\"problem\":\"charge_priority\",\"out_of_coherency\":[],\"out_of_priority\":[1]";
+    try expectContains(abi.checkFollowersJson, pair_json, behind, farther);
+    const beside = touching ++ ",\"followers\":[{\"x\":1500,\"y\":1127}]";
+    try expectContains(abi.checkFollowersJson, pair_json, beside, "\"problem\":null");
 }
 
 test "a move is snapped no farther than 30 inches, however far it may go" {
@@ -746,7 +775,15 @@ test "deployReach and previewMove of a Deploy cross the JSON boundary" {
 }
 
 fn shadingOf(comptime name: []const u8, rest: []const u8) !std.json.Parsed(ShadingResult) {
-    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, ",", rest, "}" });
+    return shadingIn(view_json, name, rest);
+}
+
+fn shadingIn(
+    view: []const u8,
+    comptime name: []const u8,
+    rest: []const u8,
+) !std.json.Parsed(ShadingResult) {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view, ",", rest, "}" });
     defer gpa.free(input);
     const buffer = try abi.queryJson(name)(gpa, input);
     defer gpa.free(buffer);
@@ -759,13 +796,26 @@ test "moveReach for a Charge shades only the cells that Engage every declared ta
         \\"reach":{"unit":1,"leader":0,"distance":1200,"charge_targets":[2]}
     );
     defer charging.deinit();
-    try std.testing.expectEqual('#', cellAt(charging.value.ok, 1350, 1000));
+    // Base contact is within the 12 inches: the cells within Engagement Range only are not shaded.
+    try std.testing.expectEqual('#', cellAt(charging.value.ok, 1375, 975));
+    try std.testing.expectEqual('.', cellAt(charging.value.ok, 1350, 1000));
     try std.testing.expectEqual('.', cellAt(charging.value.ok, 700, 1400));
     const plain = try shadingOf("moveReach",
         \\"reach":{"unit":1,"leader":0,"distance":1200}
     );
     defer plain.deinit();
     try std.testing.expectEqual('#', cellAt(plain.value.ok, 700, 1400));
+}
+
+test "moveReach for a Charge shades Engagement Range cells when contact is out of reach (R-218)" {
+    // Contact is 674 away on the open board; the roll gives 650.
+    const short = try shadingIn(open_json, "moveReach",
+        \\"reach":{"unit":1,"leader":0,"distance":650,"charge_targets":[2]}
+    );
+    defer short.deinit();
+    try std.testing.expectEqual('#', cellAt(short.value.ok, 1350, 1000));
+    // Contact is past the end of the grid, which reaches no farther than the roll.
+    try std.testing.expectEqual(null, cellAt(short.value.ok, 1375, 975));
 }
 
 test "moveReach refuses a Charge target that is not an enemy Unit" {
@@ -782,7 +832,7 @@ test "moveReach refuses a Charge target that is not an enemy Unit" {
 
 test "followerReach for a Charge shades Base-to-Base spots while there are some" {
     const rest =
-        \\"move":{"kind":"charge","unit":1,"leader":0,"to":{"x":1350,"y":1000},
+        \\"move":{"kind":"charge","unit":1,"leader":0,"to":{"x":1375,"y":975},
         \\"distance":1200,"charge_targets":[2]},"placed":[],"model":1
     ;
     const found = try shadingOf("followerReach", rest);

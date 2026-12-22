@@ -31,10 +31,12 @@ const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const place_followers = geometry.place_followers;
 const movement_rules = geometry.movement_rules;
+const ChargeTier = movement_rules.ChargeTier;
 const Board = geometry.Board;
 const Circle = geometry.Circle;
 const Facing = geometry.Facing;
 const Obstacles = geometry.obstacles.Obstacles;
+const Mover = geometry.obstacles.Mover;
 const Point = geometry.Point;
 const Spot = place_followers.Spot;
 
@@ -446,7 +448,7 @@ fn placeAutomatically(exec: *Exec, staged: *const Staged, request: Request) Exec
 }
 
 fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!Checked {
-    return manualSpots(
+    const checked = try manualSpots(
         exec.arena,
         &staged.obstacles,
         staged.unit.models,
@@ -454,11 +456,29 @@ fn checkManual(exec: *Exec, staged: *const Staged, request: Request) Exec.Error!
         request,
         staged.follower_facings,
     );
+    const spots = switch (checked) {
+        .spots => |spots| spots,
+        .rejected => return checked,
+    };
+    const unplaced = try outOfPriority(exec.arena, &staged.obstacles, request, spots);
+    if (unplaced.len > 0) return .{ .rejected = .charge_priority };
+    return checked;
 }
 
 /// A facing for some Followers but not one each, or for Followers not placed by hand (R-192).
 pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
     return facings.len != 0 and facings.len != manual.len;
+}
+
+/// R-217: every Model of a Unit being set is level with the others.
+fn allLevel(board: *const Board, mover: Mover, set: []const Circle) bool {
+    var first: ?u8 = null;
+    for (set) |circle| {
+        const level = movement_rules.levelOf(board, mover, circle) orelse continue;
+        if (level != (first orelse level)) return false;
+        first = level;
+    }
+    return true;
 }
 
 /// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
@@ -511,6 +531,7 @@ pub fn manualSpots(
         };
         next += 1;
     }
+    if (!allLevel(obstacles.board, mover, circles)) return .{ .rejected = .end_illegal };
     const linked = try linkedModels(arena, obstacles, request, circles, leader);
     // The Models that are set: all of them, or only those In Coherency.
     var set: geometry.coherency.Models = .empty;
@@ -529,6 +550,126 @@ pub fn manualSpots(
         spot.in_coherency = false;
     }
     return .{ .spots = spots };
+}
+
+/// What judging one Follower's spot against the others (R-218) needs.
+pub const Standing = struct {
+    /// The Follower's own: for where it may end.
+    ends: *const Obstacles,
+    /// For Coherency Links, once the Leading Model has gone along its path.
+    links: *const Obstacles,
+    rule: movement_rules.EndRule,
+    targets: []const ids.UnitId,
+    /// The Bases of the Models set, the Leading Model first; slot `slot` is the Follower's, which
+    /// a spot being judged stands in for.
+    circles: []const Circle,
+    slot: usize,
+
+    /// The Follower may be set at `at` with every other Model where it is: a legal end, Wholly
+    /// Within the Coherency distance of the Leading Model, touching no other Model, and with the
+    /// whole Unit In Coherency.
+    fn isFree(standing: *const Standing, at: Point) bool {
+        const circles = standing.circles;
+        const base = standing.ends.mover.at(at);
+        const distance = standing.ends.mover.coherency_distance;
+        if (!geometry.coherency.modelInCoherencyRange(circles[0], base, distance)) return false;
+        if (!movement_rules.followerEndpointLegal(standing.ends, standing.rule, at)) return false;
+        for (circles, 0..) |other, slot| {
+            if (slot == standing.slot) continue;
+            if (geometry.circlesOverlap(other, base)) return false;
+            // R-217, as `manualSpots` judges it (no change for a Charge, which is no set-down).
+            const level = movement_rules.levelWithUnit;
+            if (!level(standing.ends.board, standing.ends.mover, &.{other}, base)) return false;
+        }
+        var with: [geometry.limits.unit_model_count_max + 1]Circle = undefined;
+        @memcpy(with[0..circles.len], circles);
+        with[standing.slot] = base;
+        const all = with[0..circles.len];
+        const linked = geometry.coherency.modelsInCoherency(standing.links, all, 0);
+        return linked.count() == circles.len;
+    }
+
+    fn tierAt(standing: *const Standing, at: Point) ChargeTier {
+        const board = standing.links.board;
+        return movement_rules.chargeTier(board, standing.ends.mover, at, standing.targets);
+    }
+};
+
+/// `.not_judged` where the Follower could not be set at `at`; else where it would stand against
+/// the targets.
+pub fn freeTier(standing: *const Standing, at: Point) ChargeTier {
+    if (!standing.isFree(at)) return .not_judged;
+    return standing.tierAt(at);
+}
+
+/// R-218: the Followers of a Charge that could stand in a higher tier (Base-to-Base contact, then
+/// Engagement Range, then Coherency), the others where `spots` put them. A Follower with no spot
+/// is not judged. Empty unless the goal is a Charge.
+pub fn outOfPriority(
+    arena: std.mem.Allocator,
+    obstacles: *const Obstacles,
+    request: Request,
+    spots: []const Spot,
+) std.mem.Allocator.Error![]const ids.ModelIndex {
+    const targets = switch (request.goal) {
+        .charge => |targets| targets,
+        .keep_shape, .close_ranks, .directly => return &.{},
+    };
+    const mover = obstacles.mover;
+    const links = try linkObstacles(arena, obstacles, request.rule, request.path);
+    var circles: std.ArrayList(Circle) = .empty;
+    var models: std.ArrayList(ids.ModelIndex) = .empty;
+    try circles.append(arena, mover.at(request.path[request.path.len - 1]));
+    for (spots) |spot| {
+        const at = spot.at orelse continue;
+        try circles.append(arena, obstacles.faced(spot.facing).mover.at(at));
+        try models.append(arena, spot.model);
+    }
+    var found: std.ArrayList(ids.ModelIndex) = .empty;
+    for (models.items, 1..) |model, slot| {
+        const own = obstacles.faced(circles.items[slot].facing);
+        const standing: Standing = .{
+            .ends = &own,
+            .links = &links,
+            .rule = request.rule,
+            .targets = targets,
+            .circles = circles.items,
+            .slot = slot,
+        };
+        const here = standing.tierAt(circles.items[slot].centre);
+        if (here != .contact and betterSpot(&standing, here)) try found.append(arena, model);
+    }
+    return found.items;
+}
+
+/// A cell of the grid within Coherency range of the Leading Model where the Follower would stand
+/// in a tier above `here`.
+fn betterSpot(standing: *const Standing, here: ChargeTier) bool {
+    const leader = standing.circles[0];
+    const span = geometry.grid.coherencySpan(standing.ends.mover, leader);
+    // A better tier needs a target within Engagement Range of some cell of the box.
+    if (!targetNear(standing, leader.centre, span)) return false;
+    var cells: geometry.grid.Cells = .init(leader.centre, span);
+    while (cells.next()) |at| {
+        if (!scene.onBattlefield(standing.ends.board.battlefield, at)) continue;
+        // The tier first: it costs least, and few cells beat the Follower's.
+        if (!standing.tierAt(at).above(here)) continue;
+        if (standing.isFree(at)) return true;
+    }
+    return false;
+}
+
+/// Whether a Model of a target is near enough to the box of `span` round `centre` to Engage a
+/// Model standing in it.
+fn targetNear(standing: *const Standing, centre: Point, span: i32) bool {
+    const reach = span + standing.ends.mover.reach() + geometry.limits.engagement_range;
+    for (standing.links.board.bodies) |body| {
+        if (std.mem.findScalar(ids.UnitId, standing.targets, body.unit) == null) continue;
+        const gap = reach + body.circle.reach();
+        if (@abs(body.circle.centre.x - centre.x) <= gap and
+            @abs(body.circle.centre.y - centre.y) <= gap) return true;
+    }
+    return false;
 }
 
 /// What a Coherency Link may not cross once the Leading Model has gone along `path`.

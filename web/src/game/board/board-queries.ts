@@ -39,6 +39,8 @@ export interface MovePreview {
   manual_facings: number[];
   /** Why the engine refused the hand placement; null when none was refused. */
   hand_problem: FollowersCheckProblem | null;
+  /** The Models a Charge's hand placement left short of a closer spot (R-218). */
+  out_of_priority: number[];
   /** What the player put down, legal or not. */
   placed: HandPlaced[];
   /** The most the move may go (1/100 inch); null where the engine does not say. */
@@ -169,6 +171,7 @@ export function previewOf(
     manual: [],
     manual_facings: [],
     hand_problem: null,
+    out_of_priority: [],
     placed,
     reach,
   };
@@ -181,6 +184,14 @@ export function previewOf(
   // spots; in every other move they stand until moved.
   if (move.kind !== "charge" && move.ability === null && deploy === null) {
     return { kind: "ok", value: standing(value, spots, followers_check) };
+  }
+  if (followers_check.problem === "charge_priority") {
+    // Legal places, in the wrong tier: the hands stay where put, and are drawn as refused.
+    const { out_of_priority } = followers_check;
+    return {
+      kind: "ok",
+      value: { ...handPlaced(automatic), hand_problem: "charge_priority", out_of_priority },
+    };
   }
   if (followers_check.problem !== null) {
     return { kind: "ok", value: { ...automatic, hand_problem: followers_check.problem } };

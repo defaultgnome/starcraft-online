@@ -120,7 +120,7 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   Speed as it is then (floored at 0) plus the D6. (since v2026_12)
 - R-050: When does a Charge fail? → When a search of ends 0.25" apart, closest to the first target's
   nominated Model first, finds no legal end within the distance. Otherwise the charger chooses any
-  legal end. (since v2026_12)
+  legal end allowed by R-218. (since v2026_12)
 - R-051: May the Charge search miss a legal end? → Yes, one narrower than its 0.25" grid. (since
   v2026_12)
 - R-052: How is a Move or Run of 0" resolved? → A Move or Run whose Leading Model ends where it
@@ -190,7 +190,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-080: Where does a Deploy path start when no waypoints are given? → The command names a point
   touching the Entry Edge from outside, and the shortest path from it is used. (since v2026_12)
 - R-081: May Followers be placed by hand? → Yes: each position must be a legal end, Wholly Within 3"
-  and linked; with none named they are placed automatically (R-001). (since v2026_12)
+  and linked; with none named they are placed automatically (R-001). For a Charge, R-218 too.
+  (since v2026_12)
 - R-082: May a Model fire several weapons in one Ranged Attack? → One that fired a weapon without
   SIDEARM fires no other such weapon in that Action. (since v2026_12)
 - R-083: Which dice are removed from a Batch? → Before rolling, Long Range dice first; after
@@ -643,6 +644,20 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 - R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
   end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
+
+- R-217: Where may a set-down Unit (PLACE, SUMMON, displacement) end? → Each Base wholly on
+  the ground, one platform or one ramp; the Models not on a ramp all at one elevation (Effective
+  Size), while Models on a ramp may stand beside either. Ordinary moves keep R-035. Confirmed by
+  the maintainer (#104) for a set-down only; whether it covers every move end, and a RESPAWN,
+  is pending on #104. (since v2026_12)
+- R-218: How strictly does a Charge follow "Base-to-Base, then Engagement Range, then Coherency"?
+  → For every Model, and Confirm refuses otherwise (#104). The Leading Model ends in Base-to-Base
+  contact with a Model of any one target if a legal end within the Charge Roll Distance does, else
+  within Engagement Range (else the Charge fails, R-050). Each Follower stands at the highest of
+  these it could take with the others where they are: a legal end, Wholly Within 3" of the Leading
+  Model, touching no other Model, with the whole Unit In Coherency. Within 0.12" of touching counts
+  as Base-to-Base; spots are judged at the centres of a 0.25" grid, so a narrower one may be missed
+  (as R-051). With several targets, any one counts; pending on #104. (since v2026_12)
 
 ## Numbers not in use
 

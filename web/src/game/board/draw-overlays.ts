@@ -7,6 +7,7 @@ import type { BoardPalette } from "./board-palette";
 import type {
   CasualtyMarks,
   DeployPick,
+  LeaderRing,
   MovePreview,
   Readout,
   RulerReading,
@@ -66,7 +67,9 @@ export function drawPreview(
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
     if (refused.some((hand) => hand.model === spot.model)) continue;
-    const tint = spot.in_coherency ? colour : palette.bad;
+    // A Charge's Model that could stand closer is red, as the ones out of Coherency (R-218).
+    const short = preview.out_of_priority.includes(spot.model);
+    const tint = spot.in_coherency && !short ? colour : palette.bad;
     ghost(ctx, camera, spot.at, model.base, spot.facing, tint);
   }
   for (const { model, at, facing } of refused) {
@@ -190,6 +193,23 @@ export function drawMarked(
     }
   }
   ctx.setLineDash([]);
+}
+
+/** A solid ring (hint colour, apart from the selection outline) on the Model leading a Charge. */
+export function drawLeaderRing(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  ring: LeaderRing | null,
+): void {
+  const unit = units.find((other) => other.id === ring?.unit);
+  const model = unit?.models[ring?.model ?? 0];
+  if (ring === null || model === undefined) return;
+  ctx.strokeStyle = palette.hint;
+  ctx.lineWidth = 3;
+  basePath(ctx, camera, model.position, model.base, model.facing, 4);
+  ctx.stroke();
 }
 
 /** Green rings on the Models that may be removed; the picked ones are crossed out in red. */

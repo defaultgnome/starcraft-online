@@ -21,6 +21,7 @@ const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
 const deploy_reach = @import("deploy_reach.zig");
 const followers_action = @import("../actions/followers.zig");
+const ChargeTier = geometry.movement_rules.ChargeTier;
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
@@ -344,12 +345,23 @@ fn movesShading(
             .index = @intCast(index_of_model),
             .model = model,
         };
+        const judged = if (judge.optimistic != null) grid.cells.len else 0;
+        const tiers = try arena.alloc(ChargeTier, judged);
+        @memset(tiers, .not_judged);
+        var top: ChargeTier = .not_judged;
         for (grid.cells, 0..) |*cell, index| {
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             // The reach first: its straight-line check turns a cell out of range down at once.
-            if (geometry.reach.reachable(&found, end) and judge.allows(end)) cell.* = '#';
+            if (!geometry.reach.reachable(&found, end) or !judge.allows(end)) continue;
+            cell.* = '#';
+            if (tiers.len == 0) continue;
+            tiers[index] = judge.tier(end);
+            top = top.best(tiers[index]);
         }
+        // R-218: where Base-to-Base contact can be had, the cells within Engagement Range only
+        // are not offered.
+        if (tiers.len > 0) keepTop(grid.cells, tiers, top);
     }
     return grid.shading();
 }
@@ -375,6 +387,13 @@ const Judge = struct {
         }
         const bare = judge.optimistic orelse return true;
         return geometry.movement_rules.chargeEndpointLegal(bare, &.{end}, ending.engaged);
+    }
+
+    /// Where a Charge ends against the targets.
+    fn tier(judge: Judge, end: Point) ChargeTier {
+        const bare = judge.optimistic.?;
+        const targets = judge.ending.?.engaged;
+        return geometry.movement_rules.chargeTier(bare.board, bare.mover, end, targets);
     }
 };
 
@@ -415,54 +434,45 @@ pub fn followerReach(
         try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     const charging = deploy == null and move.kind == .charge and move.charge_targets.len > 0;
-    const tiers = try arena.alloc(u8, if (charging) grid.cells.len else 0);
-    @memset(tiers, 0);
-    var top: u8 = 0;
+    const tiers = try arena.alloc(ChargeTier, if (charging) grid.cells.len else 0);
+    @memset(tiers, .not_judged);
+    var top: ChargeTier = .not_judged;
+    const standing: followers_action.Standing = .{
+        .ends = &own,
+        .links = &links,
+        .rule = legal.rule,
+        .targets = move.charge_targets,
+        .circles = others.linking,
+        .slot = asked,
+    };
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
         if (preview.overlapsAny(taken, base)) continue;
+        const level = geometry.movement_rules.levelWithUnit;
+        // `taken` starts with the Leading Model.
+        if (!level(obstacles.board, own.mover, taken, base)) continue;
         others.linking[asked] = base;
         const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
         if (!linked.isSet(asked)) continue;
         cell.* = '#';
         if (!charging) continue;
-        tiers[index] = chargeTier(links.board, own.mover, at, move.charge_targets);
-        top = @max(top, tiers[index]);
+        // A spot that strands another Follower is shaded but never beats one that does not
+        // (R-218), as Confirm judges the whole Unit.
+        tiers[index] = followers_action.freeTier(&standing, at).best(.neither);
+        top = top.best(tiers[index]);
     }
     if (charging) keepTop(grid.cells, tiers, top);
     return grid.shading();
 }
 
-/// 3 where a Model at `at` is in Base-to-Base contact with a target, 2 where it is within
-/// Engagement Range of one, else 1 (rules 12.4).
-fn chargeTier(
-    board: *const geometry.Board,
-    mover: geometry.obstacles.Mover,
-    at: Point,
-    targets: []const ids.UnitId,
-) u8 {
-    var tier: u8 = 1;
-    for (targets) |target| {
-        if (!geometry.movement_rules.engagesUnit(board, mover, at, target)) continue;
-        tier = @max(tier, 2);
-        for (board.bodies) |body| {
-            if (body.unit != target) continue;
-            // Contact is a ring thinner than a cell: a cell counts when contact rounds to it.
-            if (geometry.shapes.edgeDistanceFloor(mover.at(at), body.circle) <= cell_step / 2) {
-                return 3;
-            }
-        }
-    }
-    return tier;
-}
-
-/// Unshades the cells whose tier is below `top`.
-fn keepTop(cells: []u8, tiers: []const u8, top: u8) void {
+/// Unshades the cells whose tier is below `top`; `.not_judged` is a cell this shading did not
+/// judge.
+fn keepTop(cells: []u8, tiers: []const ChargeTier, top: ChargeTier) void {
     for (cells, tiers) |*cell, tier| {
-        if (tier < top) cell.* = '.';
+        if (tier != .not_judged and top.above(tier)) cell.* = '.';
     }
 }
 
@@ -602,35 +612,6 @@ fn axis(from: i32, to: i32, side: i32) Axis {
 
 test "keepTop keeps only the shaded cells of the top tier" {
     var cells = "###.#".*;
-    keepTop(&cells, &.{ 1, 3, 2, 0, 3 }, 3);
+    keepTop(&cells, &.{ .neither, .contact, .engaged, .not_judged, .contact }, .contact);
     try std.testing.expectEqualStrings(".#..#", &cells);
-}
-
-test "chargeTier ranks contact above Engagement Range above the rest" {
-    const field: Battlefield = .{ .width = 2000, .height = 2000, .terrain = &.{} };
-    const target: geometry.Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 };
-    const bodies = [_]geometry.board.Body{.{
-        .unit = 2,
-        .owner = 1,
-        .model = 0,
-        .circle = target,
-        .size = 1,
-        .flying = false,
-    }};
-    const board: geometry.Board = .init(&field, 0, &bodies);
-    const mover: geometry.obstacles.Mover = .{
-        .unit = 1,
-        .owner = 0,
-        .radius = 63,
-        .size = 1,
-        .flying = false,
-    };
-    const targets = [_]ids.UnitId{2};
-    // Contact is 126 away; 40 more is within the 100 of Engagement Range; 300 more is not.
-    const at = [_]i32{ 126, 166, 426 };
-    const expected = [_]u8{ 3, 2, 1 };
-    for (at, expected) |distance, tier| {
-        const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
-        try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));
-    }
 }

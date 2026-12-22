@@ -213,8 +213,8 @@ test "R-192 a Charge ends with the Base turned as the charger names" {
         .unit = charger,
         .targets = &.{marauder},
     } })).accepted;
-    // Side on, its Base is 80 from the Marauder's (63 wide): within 1 inch. Tip on, it overlaps.
-    const to = at(1600 - 63 - 50 - 80, 1000);
+    // Side on, its Base (50 wide) touches the Marauder's (63 wide). Tip on, it overlaps.
+    const to = at(1600 - 63 - 50, 1000);
     const lengthwise = try scenario.command(0, .{ .charge_move = .{ .to = to } });
     try expectEqual(Rejection.end_illegal, lengthwise.rejected);
     const sideways = try scenario.command(0, .{ .charge_move = .{ .to = to, .facing = south } });

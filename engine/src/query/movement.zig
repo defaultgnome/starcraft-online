@@ -91,6 +91,9 @@ pub const MoveCheck = struct {
         /// The waypoints' way is longer than the distance.
         too_far,
         target_not_engaged,
+        /// A Charge's Leading Model ends within Engagement Range only, though Base-to-Base contact
+        /// with a target is within the distance (R-218).
+        not_base_to_base,
         /// A Disengage with no legal end in reach stays and fails (R-063): its Leading Model is
         /// removed.
         disengage_fails,
@@ -178,7 +181,7 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
 pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
     if (move.waypoints != null) return null;
     switch (problem) {
-        .end_illegal, .no_way, .too_far, .target_not_engaged => {},
+        .end_illegal, .no_way, .too_far, .target_not_engaged, .not_base_to_base => {},
         .blocked, .disengage_fails, .in_reserves => return null,
     }
     const way = try wayOf(reader, move);
@@ -275,11 +278,15 @@ pub const FollowersCheck = struct {
     problem: ?Problem,
     /// The Followers out of Coherency: a move that goes ahead anyway removes them (R-201).
     out_of_coherency: []const ids.ModelIndex = &.{},
+    /// The Followers of a Charge that a better spot is free for (R-218).
+    out_of_priority: []const ids.ModelIndex = &.{},
 
     pub const Problem = enum {
         /// Not one position per Follower, off the battlefield, or not a legal end.
         end_illegal,
         not_in_coherency,
+        /// A Charge's Followers: some could stand nearer the target (R-218), `out_of_priority`.
+        charge_priority,
     };
 };
 
@@ -338,10 +345,14 @@ pub fn followersCheckOf(
     for (spots) |spot| {
         if (spot.at == null) try removed.append(arena, spot.model);
     }
-    return .{
-        .problem = if (removed.items.len > 0) .not_in_coherency else null,
-        .out_of_coherency = removed.items,
-    };
+    const farther = try followers_action.outOfPriority(arena, &leader.obstacles, request, spots);
+    const problem: ?FollowersCheck.Problem = if (removed.items.len > 0)
+        .not_in_coherency
+    else if (farther.len > 0)
+        .charge_priority
+    else
+        null;
+    return .{ .problem = problem, .out_of_coherency = removed.items, .out_of_priority = farther };
 }
 
 /// Moving by the Unit's movement rules, as the server's moves do.
@@ -662,6 +673,14 @@ fn judgeMove(
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
+        } else if (try geometry.charge_end.stoppedShort(
+            arena,
+            obstacles,
+            found.path,
+            ending.engaged,
+            distance,
+        )) {
+            found.problem = .not_base_to_base;
         }
     } else if (found.problem == null and ending.closing.len > 0) {
         const kept = try keepsEngagement(arena, obstacles, move.leader, ending, found.path);
@@ -671,8 +690,11 @@ fn judgeMove(
 }
 
 fn goalOf(ending: Ending) geometry.place_followers.Goal {
-    if (ending.closing.len == 0) return .keep_shape;
-    return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+    if (ending.closing.len > 0) {
+        return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+    }
+    if (ending.engaged.len > 0) return .{ .charge = ending.engaged };
+    return .keep_shape;
 }
 
 /// Rules 8.8.1: a Close Ranks may not Disengage, which only its Followers' spots can tell.
@@ -794,9 +816,9 @@ fn nearestLegalEnd(
     const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             // Ties keep the first: the smaller y, then x.
@@ -819,7 +841,17 @@ fn nearestLegalEnd(
     if (ending.closing.len > 0) {
         return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
     }
-    return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
+    // R-218: an end in Base-to-Base contact comes before any within Engagement Range only.
+    const split = try geometry.charge_end.splitByContact(
+        arena,
+        optimistic.board,
+        obstacles.mover,
+        engaging.items,
+        ending.engaged,
+    );
+    const contact = try firstCharging(arena, &found, obstacles, split.touching, ending.engaged);
+    if (contact) |end| return end;
+    return firstCharging(arena, &found, obstacles, split.rest, ending.engaged);
 }
 
 /// `snappedEnd` for a PLACE: the Model is set, not moved, so no way to it is asked for.
@@ -827,9 +859,9 @@ fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: 
     const span = std.math.clamp(way.place.distance, 0, snap_distance_max);
     const map = leader.obstacles.board.battlefield;
     var ends: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             const away = geometry.int_math.distanceSquared(leader.start, end);
@@ -886,11 +918,6 @@ fn firstKeeping(
         if (try keepsEngagement(arena, obstacles, index, ending, path.points)) return end;
     }
     return null;
-}
-
-/// The first multiple of the step at or after `low`, and on the battlefield.
-fn gridFirst(low: i32) i32 {
-    return @divFloor(@max(0, low) + snap_step - 1, snap_step) * snap_step;
 }
 
 fn nearer(to: Point, a: Point, b: Point) bool {

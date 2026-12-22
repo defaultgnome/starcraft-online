@@ -209,6 +209,16 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("puts the turn petals after an armed Move, for an oval Base", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    expect(petalsOf({ ...from, armed: move, turn: 8, cancel: true, info: false })).toEqual([
+      move,
+      { kind: "turn", step: -8 },
+      { kind: "turn", step: 8 },
+      { kind: "cancel" },
+    ]);
+  });
+
   it("adds Auto coherency and X with no Action armed, for an answer that sets Models", () => {
     const from = { ...base, actions: [], acting: false, picking: null, info: false };
     expect(petalsOf({ ...from, coherency: true, cancel: true })).toEqual([

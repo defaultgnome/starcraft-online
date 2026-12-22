@@ -122,7 +122,7 @@ export type Decision =
   | { ability_input: DecisionAbilityInput }
   | { displacement: DecisionDisplacement };
 
-export type Rejection = "no_decision_pending" | "not_your_decision" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "template_misplaced" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
+export type Rejection = "no_decision_pending" | "not_your_decision" | "command_retired" | "wrong_decision" | "unit_not_found" | "unit_not_yours" | "already_activated" | "not_eligible_now" | "unit_in_reserves" | "unit_engaged" | "unit_not_engaged" | "not_enough_supply" | "path_blocked" | "path_too_long" | "end_illegal" | "not_in_coherency" | "charge_priority" | "deploy_refused" | "in_zone_of_influence" | "target_illegal" | "target_out_of_range" | "target_not_visible" | "weapon_wrong_phase" | "weapon_already_fired" | "weapon_needs_siege_mode" | "template_not_supported" | "template_misplaced" | "charge_targets_illegal" | "ability_wrong_phase" | "ability_used_up" | "ability_not_implemented" | "cost_unpaid" | "payment_illegal" | "reaction_used" | "casualty_illegal" | "waypoints_too_many" | "pass_not_allowed" | "game_over" | "too_many_tokens" | "board_full";
 
 export type ActionKind = "deploy" | "move" | "disengage" | "hold" | "run" | "ranged_attack" | "charge" | "close_ranks" | "close_combat_attack" | "sabotage" | "gather" | "ability";
 
@@ -274,6 +274,7 @@ export interface FollowersInput {
 export interface FollowersCheck {
   problem: FollowersCheckProblem | null;
   out_of_coherency: number[];
+  out_of_priority: number[];
 }
 
 export interface MoveReachInput {
@@ -1034,7 +1035,7 @@ export interface Move {
   facing: number | null;
 }
 
-export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "disengage_fails" | "in_reserves";
+export type MoveCheckProblem = "end_illegal" | "no_way" | "blocked" | "too_far" | "target_not_engaged" | "not_base_to_base" | "disengage_fails" | "in_reserves";
 
 export interface Point {
   x: number;
@@ -1058,7 +1059,7 @@ export interface Segment {
   b: Point;
 }
 
-export type FollowersCheckProblem = "end_illegal" | "not_in_coherency";
+export type FollowersCheckProblem = "end_illegal" | "not_in_coherency" | "charge_priority";
 
 export interface Reach {
   unit: number;
@@ -1582,7 +1583,9 @@ export interface EngineExports {
   placeFollowers(ptr: number, len: number): number;
   /**
    * Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
-   * in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
+   * in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower. After a
+   * Charge, a Follower that a spot nearer a target is free for (Base-to-Base, then Engagement
+   * Range, R-218) is named in `out_of_priority`, with problem `charge_priority`.
    */
   checkFollowers(ptr: number, len: number): number;
   /**
@@ -1618,7 +1621,7 @@ export interface EngineExports {
    * `first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
    * `reach.leader` null marks where any Model of the Unit, leading, may end.
    * `reach.charge_targets` (a Charge's declared targets) shades only where the Leading Model
-   * ends Engaged with each of them.
+   * ends Engaged with each of them, and only where it touches one when a cell does (R-218).
    * `reach.ability` shades an ability's path (a move, a PLACE, a SUMMON, a MORPH or a card-set
    * Unit, whose Base is `base`) by its own rule; for an answer's ability (Deep Tunnel, Psionic
    * Transfer, Surprise!) `reach.unit` is the Unit that owns it, and the shading is where the
@@ -1632,7 +1635,8 @@ export interface EngineExports {
    * clear of the Leading Model's end and the other Models of `placed`, and joined to the
    * Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
    * rest. After a Charge (`move.kind` charge, with `charge_targets`) only the best spots are
-   * shaded: Base-to-Base with a target, else within Engagement Range of one, else any.
+   * shaded (R-218): Base-to-Base with a target, else within Engagement Range of one, else any,
+   * judging the whole Unit In Coherency.
    * `deploy` as for `previewMove`.
    */
   followerReach(ptr: number, len: number): number;

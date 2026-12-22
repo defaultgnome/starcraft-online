@@ -287,7 +287,9 @@ pub const queries = .{
     },
     .{ .name = "checkFollowers", .Input = FollowersInput, .run = query.checkFollowers, .doc =
     \\Are these hand-placed Followers legal after a legal move (R-081): JSON `FollowersInput`
-    \\in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower.
+    \\in, `WasmResult<FollowersCheck>` out. `followers` holds one point per Follower. After a
+    \\Charge, a Follower that a spot nearer a target is free for (Base-to-Base, then Engagement
+    \\Range, R-218) is named in `out_of_priority`, with problem `charge_priority`.
     },
     .{ .name = "previewMove", .Input = PreviewMoveInput, .run = preview.previewMove, .doc =
     \\`checkMove`, `placeFollowers` and `checkFollowers` in one call: JSON
@@ -320,7 +322,7 @@ pub const queries = .{
     \\`first + step * (column, row)`. `reach.distance` is at most 3000, null the card's Speed.
     \\`reach.leader` null marks where any Model of the Unit, leading, may end.
     \\`reach.charge_targets` (a Charge's declared targets) shades only where the Leading Model
-    \\ends Engaged with each of them.
+    \\ends Engaged with each of them, and only where it touches one when a cell does (R-218).
     \\`reach.ability` shades an ability's path (a move, a PLACE, a SUMMON, a MORPH or a card-set
     \\Unit, whose Base is `base`) by its own rule; for an answer's ability (Deep Tunnel, Psionic
     \\Transfer, Surprise!) `reach.unit` is the Unit that owns it, and the shading is where the
@@ -333,7 +335,8 @@ pub const queries = .{
     \\clear of the Leading Model's end and the other Models of `placed`, and joined to the
     \\Leading Model by Coherency Links, through `placed` and the spots the engine sets for the
     \\rest. After a Charge (`move.kind` charge, with `charge_targets`) only the best spots are
-    \\shaded: Base-to-Base with a target, else within Engagement Range of one, else any.
+    \\shaded (R-218): Base-to-Base with a target, else within Engagement Range of one, else any,
+    \\judging the whole Unit In Coherency.
     \\`deploy` as for `previewMove`.
     },
     .{ .name = "deployReach", .Input = DeployReachInput, .run = query.deployReach, .doc =
