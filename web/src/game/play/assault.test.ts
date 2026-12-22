@@ -138,6 +138,7 @@ function setup(actions: ActionKind[], first: Decision = activation(), broken: Br
       showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setLeaderRing: vi.fn(),
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
@@ -404,9 +405,32 @@ describe("a Charge", () => {
     const { play, tap, act, labels, dispose } = setup(["charge"], activation(), { needs: joint });
     tap(1);
     act(() => play.chooseAction("charge"));
-    expect(labels()).toEqual(["Charge Marauders: +2", "Charge Marauders: +3"]);
+    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 3+"]);
     tap(8);
-    expect(labels()).toEqual(["Charge Marauders: +2", "Charge Marauders: +5"]);
+    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 5+"]);
+    dispose();
+  });
+
+  it("rings the Leading Model on the board, and moves the ring to a Model tapped by hand", () => {
+    const { play, board, tap, act, dispose } = setup(["charge"], activation(), { needs: joint });
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith({ unit: 1, model: 0 });
+    tap(8);
+    tap(9);
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith({ unit: 1, model: 1 });
+    tap(1, 500, 500);
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith({ unit: 1, model: 0 });
+    dispose();
+  });
+
+  it("clears the Leading Model ring when another Action is chosen", () => {
+    const { play, board, tap, act, dispose } = setup(["charge", "hold"], activation());
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith({ unit: 1, model: 0 });
+    act(() => play.chooseAction("hold"));
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith(null);
     dispose();
   });
 
@@ -415,17 +439,17 @@ describe("a Charge", () => {
     tap(1);
     act(() => play.chooseAction("charge"));
     tap(8);
-    expect(play.badges()).toEqual([{ unit: 8, text: "+2" }]);
+    expect(play.badges()).toEqual([{ unit: 8, text: "2+" }]);
     tap(9);
     expect(play.staged()).toMatchObject({ leader: 1, targets: [8, 9] });
     expect(play.badges()).toEqual([
-      { unit: 8, text: "+5" },
-      { unit: 9, text: "+5" },
+      { unit: 8, text: "5+" },
+      { unit: 9, text: "5+" },
     ]);
     tap(1, 500, 500);
     expect(play.badges()).toEqual([
-      { unit: 8, text: "+6" },
-      { unit: 9, text: "+6" },
+      { unit: 8, text: "6+" },
+      { unit: 9, text: "6+" },
     ]);
     dispose();
   });
@@ -438,7 +462,7 @@ describe("a Charge", () => {
     tap(1, 500, 500);
     tap(8);
     expect(play.badges()).toEqual([{ unit: 8, text: "—" }]);
-    expect(labels()).toEqual(["Charge Marauders: —", "Charge Marauders: +4"]);
+    expect(labels()).toEqual(["Charge Marauders: —", "Charge Marauders: 4+"]);
     dispose();
   });
 
@@ -633,9 +657,8 @@ describe("arm then fire", () => {
     expect(cardQuiet(play)).toBe(true);
     act(() => play.chooseAction("charge"));
     expect(fires(play)).toEqual([false, false]);
-    // The charge's note ("Model 1 leads") is for the eye: the card stays.
-    expect(cardQuiet(play)).toBe(false);
-    // Even in that visible card, the target chips hide until focused.
+    // The Leading Model is ringed on the board, so no card says who leads.
+    expect(cardQuiet(play)).toBe(true);
     const [row] = play.menu()?.rows ?? [];
     expect(rowClassOf(row ?? [])).toContain("sr-only");
     dispose();

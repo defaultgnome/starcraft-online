@@ -3,6 +3,7 @@ import type { Engine } from "../../engine/engine";
 import type { ContentData } from "../../gen/data";
 import type { ChargeOption, GameView, Point } from "../../gen/engine";
 import { modelAt, tap_slop_world } from "../board/hit";
+import type { LeaderRing } from "../board/board-state";
 import { createHeld, type Menu } from "./menu";
 import { unitName } from "../unit-name";
 import type { Staged } from "./staged";
@@ -64,6 +65,11 @@ export function createChargePick(options: ChargePickOptions) {
       if (pick === null) return [];
       return pick.targets.map((unit) => ({ unit, text: needText(pick, unit) }));
     },
+    /** The Leading Model, ringed on the board. */
+    leaderRing(): LeaderRing | null {
+      const pick = held.read();
+      return pick === null ? null : { unit: pick.unit, model: pick.leader };
+    },
     menu(): Menu | null {
       const pick = held.read();
       if (pick === null) return null;
@@ -114,7 +120,7 @@ function leaderFor(pick: Pick, option: ChargeOption): number {
 function needText(pick: Pick, target: number): string {
   const option = pick.candidates.find((candidate) => candidate.unit === target);
   const need = option?.needs[leaderFor(pick, option)] ?? null;
-  return need === null ? "—" : `+${need}`;
+  return need === null ? "—" : `${need}+`;
 }
 
 function labelOf(options: ChargePickOptions, pick: Pick, target: number): string {
@@ -122,8 +128,8 @@ function labelOf(options: ChargePickOptions, pick: Pick, target: number): string
   return `Charge ${name}: ${needText(pick, target)}`;
 }
 
-function noteOf(pick: Pick): string {
+function noteOf(pick: Pick): string | null {
   if (pick.failure !== null) return pick.failure;
   if (pick.candidates.length === 0) return "No Unit can be charged.";
-  return `Model ${pick.leader + 1} leads. Tap one of your Models to change it.`;
+  return null;
 }

@@ -379,7 +379,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
                 .limits = .{ .scale = .skirmish },
                 .clock_minutes = null,
                 .ranked = false,
-                .map = .hollowmere_divide,
+                .map = .default_skirmish,
                 .private = false,
             },
             .status = .waiting,
@@ -398,7 +398,7 @@ test "a table with an empty seat encodes inside a lobby envelope" {
     ++
         \\"settings":{"limits":{"scale":"skirmish"},"clock_minutes":null,
     ++
-        \\"ranked":false,"map":"hollowmere_divide",
+        \\"ranked":false,"map":"default_skirmish",
     ++
         \\"private":false},
     ++

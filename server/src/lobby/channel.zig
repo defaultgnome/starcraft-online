@@ -349,7 +349,7 @@ const test_request: api.TableCreate = .{ .name = "Table", .settings = .{
     .clock_minutes = null,
     .private = false,
     .ranked = false,
-    .map = .hollowmere_divide,
+    .map = .default_skirmish,
 } };
 
 fn testUser(id: api.UserId) api.PublicUser {

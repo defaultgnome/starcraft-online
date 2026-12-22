@@ -201,6 +201,7 @@ function setup(options: Setup = {}) {
       showDraft: vi.fn(),
       setDeployPick: vi.fn(),
       setMarked: vi.fn(),
+      setLeaderRing: vi.fn(),
       setBlast: vi.fn(),
       setSpot: vi.fn(),
       setGhosts: vi.fn(),
