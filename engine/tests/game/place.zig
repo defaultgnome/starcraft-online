@@ -434,3 +434,98 @@ test "R-217 a SUMMONed Unit's Models are not set on the ground beside a platform
     const refused = try run(&ctx, ctx.setUnit(.roach, path, rule));
     try expectEqual(.end_illegal, refused.?);
 }
+
+test "R-217 a Confirm with hand-placed Followers split ground and platform is refused" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    // The Leader on the platform, one Follower wholly on the ground, the other on the ramp.
+    const ground: []const Point = &.{ at(1720, 1000), at(1900, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(2080, 1000), ground)).?);
+    try expectEqual(0, s.emitted().len);
+}
+
+test "R-217 a Unit set aside by DISPLACEMENT ends wholly on the ground, a ramp or a platform" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const glider = try s.put(1, .point_defense_drone, .{ .at = &.{at(1740, 1000)} });
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const move: engine.Command = .{ .move = .{ .unit = marine, .to = at(1700, 1000) } };
+    try expect((try s.command(0, move)) == .accepted);
+    while (s.view().decisionTop()) |top| {
+        if (top != .displacement) break;
+        try expect((try s.command(top.displacement.player, .timeout)) == .accepted);
+    }
+    const model = s.unitOf(glider).models[0];
+    const reach = model.base.circle.radius;
+    const x = model.position.x;
+    const on_ground = x + reach <= 1800;
+    const on_ramp = x - reach >= 1800 and x + reach <= 2000;
+    const wholly = on_ground or on_ramp or x - reach >= 2000;
+    try expect(wholly);
+}
+
+fn box(x0: i32, y0: i32, x1: i32, y1: i32) [4]Point {
+    return .{ at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1) };
+}
+
+const pocket_ground: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 900), at(2000, 900), at(2000, 1100), at(1800, 1100) },
+            .access_points = &.{
+                .{ .a = at(1800, 950), .b = at(1800, 1050) },
+                .{ .a = at(2000, 950), .b = at(2000, 1050) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 300), at(3600, 300), at(3600, 1700), at(2000, 1700) },
+            .access_points = &.{.{ .a = at(2000, 950), .b = at(2000, 1050) }},
+        },
+        // Walls leave the ground by the ramp room for one Model.
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 0, 2000, 925) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 1075, 2000, 3000) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1550, 925, 1600, 1075) },
+    },
+};
+
+const pocket_platform: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 900), at(2000, 900), at(2000, 1100), at(1800, 1100) },
+            .access_points = &.{
+                .{ .a = at(1800, 950), .b = at(1800, 1050) },
+                .{ .a = at(2000, 950), .b = at(2000, 1050) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 925), at(2150, 925), at(2150, 1075), at(2000, 1075) },
+            .access_points = &.{.{ .a = at(2000, 950), .b = at(2000, 1050) }},
+        },
+    },
+};
+
+test "R-217 a Leader on a ramp tries each side: a cramped near one does not leave Models unset" {
+    for ([_]engine.Battlefield{ pocket_ground, pocket_platform }) |map| {
+        var s = GameScenario.init(map);
+        defer s.deinit();
+        const id = try zerglings(&s, 6);
+        var ctx = s.ctx(0, .blink);
+        try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = at(1900, 1000) }, 2400, .{})));
+        try expectEqual(6, s.unitOf(id).models.len);
+        for (s.unitOf(id).models) |model| try expect(model.position.x > 0);
+    }
+}
