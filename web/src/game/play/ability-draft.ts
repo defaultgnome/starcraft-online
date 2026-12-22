@@ -65,6 +65,8 @@ export interface Draft extends Opening {
   targets: Target[];
   /** Which way each of `targets` is turned, beside it; only a token ability sends them. */
   facings: number[];
+  /** How many of `targets` are set, by a check: only the ones after are moved or turned. */
+  points_locked: number;
   payment: number[];
   discounts: Discount[];
   option: number;
@@ -76,6 +78,7 @@ export type Edit =
   /** `replaces`: in the last target's place, turned as it was. */
   | { target: Target; facing?: number; replaces?: boolean }
   | { facings: number[] }
+  | { lock: true }
   | { pay: number }
   | { discount: Discount }
   | { option: number }
@@ -89,8 +92,10 @@ export function restingAim({ target_kind, takes_path }: Opening, targets: Target
 }
 
 /** Everything it is aimed at is named: what it costs may now be paid. */
-export function aimed({ target_kind, takes_path, targets, path }: Draft): boolean {
+export function aimed({ ability, aim, target_kind, takes_path, targets, path }: Draft): boolean {
   if (takes_path && path === null) return false;
+  // A wall is paid for after the last one is set, not after the first tap.
+  if (ability in token_abilities && aim === "point") return false;
   return target_kind == null || targets.length > 0;
 }
 
@@ -100,6 +105,7 @@ export function draftOf(opening: Opening): Draft {
     aim: restingAim(opening),
     targets: [],
     facings: [],
+    points_locked: 0,
     payment: [],
     discounts: [],
     option: 0,
@@ -226,6 +232,7 @@ function discounted(draft: Draft, named: Discount): Draft {
 
 /** A target or card named twice is taken back. */
 export function edit(draft: Draft, change: Edit): Draft {
+  if ("lock" in change) return { ...draft, points_locked: draft.targets.length };
   if ("discount" in change) return discounted(draft, change.discount);
   if ("target" in change) {
     const named = draft.targets.map((target, at) => ({ target, facing: draft.facings[at] ?? 0 }));
@@ -240,10 +247,6 @@ export function edit(draft: Draft, change: Edit): Draft {
     }
     let kept = named.filter((other) => !same(other.target, change.target));
     if (kept.length < named.length) {
-      // A pushed wall's start facing is the wall's own, by its place in the list: only the last
-      // point may be taken back, or the facings would drift onto the wrong walls.
-      const last = same(named.at(-1)?.target, change.target);
-      if (draft.ability === "telekinetic_push" && !last) return draft;
       return split(kept);
     }
     // An ability that takes a table edge takes one, as a Deploy at an indicator takes one Unit.

@@ -339,6 +339,9 @@ function createPicks(options: ActivationOptions) {
       turnable: () => path.turnable() || entry.turnable() || ability.turnable(),
       /** Turns what is staged `step` (R-192); false where nothing is turnable. */
       turn: (step: number) => path.turn(step) || entry.turn(step) || ability.turn(step),
+      /** A check that sets a wall, not sends; true where it did. */
+      step: ability.step,
+      stepping: ability.stepping,
       openAbility: ability.open,
       /** The Unit whose path is open, as a signal. */
       pathUnit: path.open,

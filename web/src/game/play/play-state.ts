@@ -255,6 +255,8 @@ function createTurning({ decision, yours, staged, activation, sender }: Turning)
       decision();
       return yours() && activation.turnable();
     },
+    /** A check now sets a wall rather than sends. */
+    stepping: () => yours() && activation.stepping(),
     /** Turns it `step` of 64. */
     turn(step: number) {
       if (yours() && !sender.pending()) activation.turn(step);
@@ -735,6 +737,7 @@ function createConfirmation(options: PlayOptions, parts: Confirmation) {
   };
   return {
     confirm() {
+      if (activation.step()) return;
       const { lost, failed = false, mover } = preview();
       if (lost.length === 0 || !confirmable()) return send();
       const unit = mover ?? options.board.selected();
