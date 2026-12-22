@@ -673,7 +673,13 @@ fn judgeMove(
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
-        } else if (try couldTouch(arena, obstacles, found.path, ending.engaged, distance)) {
+        } else if (try geometry.charge_end.stoppedShort(
+            arena,
+            obstacles,
+            found.path,
+            ending.engaged,
+            distance,
+        )) {
             found.problem = .not_base_to_base;
         }
     } else if (found.problem == null and ending.closing.len > 0) {
@@ -681,21 +687,6 @@ fn judgeMove(
         if (!kept) found.problem = .end_illegal;
     }
     return found;
-}
-
-/// R-218: the Leading Model ends within Engagement Range only, though some end within `distance`
-/// is in Base-to-Base contact with a target.
-fn couldTouch(
-    arena: Allocator,
-    obstacles: *const geometry.obstacles.Obstacles,
-    path: []const Point,
-    targets: []const ids.UnitId,
-    distance: u32,
-) Allocator.Error!bool {
-    const after = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
-    const end = path[path.len - 1];
-    if (movement_rules.chargeTier(&after, obstacles.mover, end, targets) == 3) return false;
-    return geometry.charge_end.contactReachable(arena, obstacles, path[0], distance, targets);
 }
 
 fn goalOf(ending: Ending) geometry.place_followers.Goal {
@@ -825,9 +816,9 @@ fn nearestLegalEnd(
     const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             // Ties keep the first: the smaller y, then x.
@@ -851,16 +842,16 @@ fn nearestLegalEnd(
         return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
     }
     // R-218: an end in Base-to-Base contact comes before any within Engagement Range only.
-    var touching: std.ArrayList(Point) = .empty;
-    var near_only: std.ArrayList(Point) = .empty;
-    for (engaging.items) |end| {
-        const mover = obstacles.mover;
-        const tier = movement_rules.chargeTier(optimistic.board, mover, end, ending.engaged);
-        try (if (tier == 3) touching else near_only).append(arena, end);
-    }
-    const contact = try firstCharging(arena, &found, obstacles, touching.items, ending.engaged);
+    const split = try geometry.charge_end.splitByContact(
+        arena,
+        optimistic.board,
+        obstacles.mover,
+        engaging.items,
+        ending.engaged,
+    );
+    const contact = try firstCharging(arena, &found, obstacles, split.touching, ending.engaged);
     if (contact) |end| return end;
-    return firstCharging(arena, &found, obstacles, near_only.items, ending.engaged);
+    return firstCharging(arena, &found, obstacles, split.rest, ending.engaged);
 }
 
 /// `snappedEnd` for a PLACE: the Model is set, not moved, so no way to it is asked for.
@@ -868,9 +859,9 @@ fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: 
     const span = std.math.clamp(way.place.distance, 0, snap_distance_max);
     const map = leader.obstacles.board.battlefield;
     var ends: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             const away = geometry.int_math.distanceSquared(leader.start, end);
@@ -927,11 +918,6 @@ fn firstKeeping(
         if (try keepsEngagement(arena, obstacles, index, ending, path.points)) return end;
     }
     return null;
-}
-
-/// The first multiple of the step at or after `low`, and on the battlefield.
-fn gridFirst(low: i32) i32 {
-    return @divFloor(@max(0, low) + snap_step - 1, snap_step) * snap_step;
 }
 
 fn nearer(to: Point, a: Point, b: Point) bool {

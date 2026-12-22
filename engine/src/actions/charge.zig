@@ -223,38 +223,20 @@ pub fn move(exec: *Exec, charge_move: Command.ChargeMove) Exec.Error!?Rejection 
     if (!geometry.movement_rules.chargeEndpointLegal(obstacles, path, charge.targets)) {
         return .end_illegal;
     }
-    if (try leaderCouldTouch(exec, &staged, charge, path, asked.distance)) {
-        return .charge_priority;
-    }
+    const stopped = try geometry.charge_end.stoppedShort(
+        exec.arena,
+        obstacles,
+        path,
+        charge.targets,
+        asked.distance,
+    );
+    if (stopped) return .charge_priority;
     const arrival: Arrival = .{
         .path = path,
         .manual = command.followers,
         .allocation = charge_move.impact,
     };
     return arrive(exec, &staged, charge, arrival);
-}
-
-/// R-218: the Leading Model ends only within Engagement Range, though an end in Base-to-Base
-/// contact with a target is within the Charge Roll Distance.
-fn leaderCouldTouch(
-    exec: *Exec,
-    staged: *const followers.Staged,
-    charge: ChargeResolution,
-    path: []const Point,
-    distance: u32,
-) Exec.Error!bool {
-    const obstacles = &staged.obstacles;
-    const after = geometry.movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
-    const end = path[path.len - 1];
-    const tier = geometry.movement_rules.chargeTier(&after, obstacles.mover, end, charge.targets);
-    if (tier == 3) return false;
-    return geometry.charge_end.contactReachable(
-        exec.arena,
-        obstacles,
-        staged.start(),
-        distance,
-        charge.targets,
-    );
 }
 
 /// A timeout at `charge_move`: the engine's own end of the Charge.

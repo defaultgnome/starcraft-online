@@ -553,3 +553,62 @@ test "R-217 a Leader on a ramp beside a cramped platform pocket sets the Unit on
     const platform: Rect = .{ .x0 = 2000, .y0 = 950, .x1 = 2150, .y1 = 1050 };
     try expectLevelSet(pocket_platform, platform, at(1950, 1000));
 }
+
+fn rectangle(x0: i32, y0: i32, x1: i32, y1: i32) [4]Point {
+    return .{ at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1) };
+}
+
+const pocket_west = rectangle(1500, 0, 1560, 3000);
+const pocket_north = rectangle(1560, 0, 2000, 920);
+const pocket_south = rectangle(1560, 1080, 2000, 3000);
+const pocket_ramp = rectangle(1800, 920, 2000, 1080);
+const pocket_platform_shape = rectangle(2000, 500, 3000, 1500);
+
+/// A ramp between a walled ground pocket (too small for the whole Unit) and a roomy platform.
+const pocket_map: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{ .kind = .wall, .size = 1, .footprint = &pocket_west },
+        .{ .kind = .wall, .size = 1, .footprint = &pocket_north },
+        .{ .kind = .wall, .size = 1, .footprint = &pocket_south },
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &pocket_ramp,
+            .access_points = &.{
+                .{ .a = at(1800, 960), .b = at(1800, 1040) },
+                .{ .a = at(2000, 960), .b = at(2000, 1040) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &pocket_platform_shape,
+            .access_points = &.{.{ .a = at(2000, 960), .b = at(2000, 1040) }},
+        },
+    },
+};
+
+test "R-217 a ramp Leader's Unit goes to the platform when the ground side cannot hold it" {
+    var s = GameScenario.init(pocket_map);
+    defer s.deinit();
+    // Five zerglings in a row to the west of their Leader: the nearest spot of each is the pocket.
+    const id = try s.unit(0, .zergling, 5, &.{});
+    var row: [5]Point = undefined;
+    for (&row, 0..) |*position, index| {
+        position.* = at(1000 - @as(i32, @intCast(index)) * 120, 2000);
+    }
+    try s.place(id, &row);
+    var started = s.unitOf(id).*;
+    started.model_count_starting = 5;
+    try s.replaceUnit(started);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = at(1900, 1000) }, 2400, .{})));
+    var on_platform: u32 = 0;
+    for (s.unitOf(id).models) |model| {
+        try expect(model.position.x >= 1800);
+        if (model.position.x >= 2000) on_platform += 1;
+    }
+    try expect(on_platform >= 3);
+}

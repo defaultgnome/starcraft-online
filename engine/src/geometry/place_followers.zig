@@ -11,9 +11,11 @@ const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
+const charge_end = @import("charge_end.zig");
 const coherency = @import("coherency.zig");
 const contact_spots = @import("contact_spots.zig");
 const engagement = @import("engagement.zig");
+const grid = @import("grid.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
 const movement_rules = @import("movement_rules.zig");
@@ -390,36 +392,19 @@ fn contactSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
 fn cellSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![]Point {
     var found: std.ArrayList(Point) = .empty;
     const middle = search.leader.centre;
-    const span = search.ends.mover.coherency_distance + search.leader.reach() +
-        search.ends.mover.reach();
-    var y = firstCell(middle.y - span);
-    while (y <= middle.y + span) : (y += search_step_hundredths) {
-        var x = firstCell(middle.x - span);
-        while (x <= middle.x + span) : (x += search_step_hundredths) {
-            const centre: Point = .{ .x = x, .y = y };
-            if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
-            if (!engagesAny(search, centre, units) or !mayEnd(search, centre)) continue;
-            try found.append(search.arena, centre);
-        }
+    var cells: grid.Cells = .init(middle, grid.coherencySpan(search.ends.mover, search.leader));
+    while (cells.next()) |centre| {
+        if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
+        if (!engagesAny(search, centre, units) or !mayEnd(search, centre)) continue;
+        try found.append(search.arena, centre);
     }
     std.mem.sort(Point, found.items, middle, nearerTo);
     // Base contact within the tolerance of R-218 first: `firstContact` finds only exact contact,
     // and Confirm judges these cells.
-    var touching: std.ArrayList(Point) = .empty;
-    var rest: std.ArrayList(Point) = .empty;
     const mover = search.ends.mover;
-    for (found.items) |centre| {
-        const tier = movement_rules.chargeTier(&search.after, mover, centre, units);
-        try (if (tier == 3) touching else rest).append(search.arena, centre);
-    }
-    try touching.appendSlice(search.arena, rest.items);
-    return touching.items;
-}
-
-/// The first multiple of the search step at or after `low`, and not before the edge.
-fn firstCell(low: i32) i32 {
-    const step = search_step_hundredths;
-    return @divFloor(@max(0, low) + step - 1, step) * step;
+    const split =
+        try charge_end.splitByContact(search.arena, &search.after, mover, found.items, units);
+    return std.mem.concat(search.arena, Point, &.{ split.touching, split.rest });
 }
 
 /// The grid's spots In Coherency range where a Model may end, in grid order; with `engaged`,
