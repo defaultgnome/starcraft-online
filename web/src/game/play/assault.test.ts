@@ -402,9 +402,9 @@ describe("a Charge", () => {
     const { play, tap, act, labels, dispose } = setup(["charge"], activation(), { needs: joint });
     tap(1);
     act(() => play.chooseAction("charge"));
-    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 3+"]);
+    expect(labels()).toEqual(["Charge Marauders: +2", "Charge Marauders: +3"]);
     tap(8);
-    expect(labels()).toEqual(["Charge Marauders: 2+", "Charge Marauders: 5+"]);
+    expect(labels()).toEqual(["Charge Marauders: +2", "Charge Marauders: +5"]);
     dispose();
   });
 
@@ -413,17 +413,17 @@ describe("a Charge", () => {
     tap(1);
     act(() => play.chooseAction("charge"));
     tap(8);
-    expect(play.badges()).toEqual([{ unit: 8, text: "2+" }]);
+    expect(play.badges()).toEqual([{ unit: 8, text: "+2" }]);
     tap(9);
     expect(play.staged()).toMatchObject({ leader: 1, targets: [8, 9] });
     expect(play.badges()).toEqual([
-      { unit: 8, text: "5+" },
-      { unit: 9, text: "5+" },
+      { unit: 8, text: "+5" },
+      { unit: 9, text: "+5" },
     ]);
     tap(1, 500, 500);
     expect(play.badges()).toEqual([
-      { unit: 8, text: "6+" },
-      { unit: 9, text: "6+" },
+      { unit: 8, text: "+6" },
+      { unit: 9, text: "+6" },
     ]);
     dispose();
   });
@@ -436,7 +436,7 @@ describe("a Charge", () => {
     tap(1, 500, 500);
     tap(8);
     expect(play.badges()).toEqual([{ unit: 8, text: "—" }]);
-    expect(labels()).toEqual(["Charge Marauders: —", "Charge Marauders: 4+"]);
+    expect(labels()).toEqual(["Charge Marauders: —", "Charge Marauders: +4"]);
     dispose();
   });
 
@@ -624,6 +624,8 @@ describe("arm then fire", () => {
     const [weapons, targets] = play.menu()?.rows ?? [];
     expect(weapons).toEqual([]);
     expect(targets?.map((entry) => entry.fires)).toEqual([undefined]);
+    // Targets are picked on the board: the panel hides their chips.
+    expect(targets?.every((entry) => entry.onBoard)).toBe(true);
     act(() => play.chooseAction("charge"));
     expect(fires(play)).toEqual([false, false]);
     dispose();

@@ -7,6 +7,8 @@ export interface MenuEntry {
   choose: () => void;
   /** `false`: picks or edits a list, so clicking it again never sends. Default: it sends. */
   fires?: false;
+  /** Tapped on the board: the panel keeps it for keyboard and screen readers only. */
+  onBoard?: true;
 }
 
 export interface Menu {
