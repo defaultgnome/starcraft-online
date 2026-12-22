@@ -3,7 +3,6 @@
 import { For, Show } from "solid-js";
 import type { ContentData } from "../../gen/data";
 import type { Decision, GameView } from "../../gen/engine";
-import { Button } from "../../ui/Button";
 import { ChipButton } from "../../ui/ChipButton";
 import { AbilityPicker } from "./AbilityPicker";
 import { CoherencyWarning } from "./CoherencyWarning";
@@ -22,7 +21,6 @@ import { cardQuiet, PickMenu, quiet_class } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
 import type { Staged } from "./staged";
-import { wide_step } from "./turn";
 
 interface Strip {
   play: Play;
@@ -138,7 +136,6 @@ function Answers(props: Strip & { decision: Decision }) {
         "@max-[60rem]:[&_.chip]:!text-xs @max-[60rem]:[&_fieldset]:gap-1",
       ]}
     >
-      <TurnButtons play={props.play} />
       <Show when={label()}>
         {(text) => (
           <ChipButton
@@ -219,38 +216,5 @@ function Card(props: Strip & { decision: Decision }) {
         </For>
       </div>
     </div>
-  );
-}
-
-/** Turn left and right (R-192): shown while what is staged looks different turned. */
-function TurnButtons(props: { play: Play }) {
-  const turn = (label: string, glyph: string, key: string, code: string, step: number) => (
-    <Button
-      size="small"
-      color="secondary"
-      disabled={props.play.pending()}
-      aria-label={label}
-      aria-keyshortcuts={code}
-      title={`${label} 45° (key ${key} turns 5.6°; Shift+${key} turns 45°)`}
-      onClick={(event) => {
-        props.play.turn(step);
-        // After a pointer click the button must not keep focus: Enter then confirms instead of
-        // turning again. A key press (detail 0) keeps it, so the keyboard user keeps their place.
-        if (event.detail > 0 && event.currentTarget instanceof HTMLElement) {
-          event.currentTarget.blur();
-        }
-      }}
-    >
-      <span aria-hidden="true">{glyph}</span>
-    </Button>
-  );
-  return (
-    <Show when={props.play.turnable()}>
-      <fieldset class="flex gap-2">
-        <legend class="sr-only">Turn</legend>
-        {turn("Turn left", "↺", ",", "Comma", -wide_step)}
-        {turn("Turn right", "↻", ".", "Period", wide_step)}
-      </fieldset>
-    </Show>
   );
 }
