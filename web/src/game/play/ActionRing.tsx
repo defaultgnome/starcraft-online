@@ -33,6 +33,7 @@ import {
   shownAt,
 } from "./ring-layout";
 import { TargetBadges } from "./TargetBadges";
+import { wide_step } from "./turn";
 
 const ability_petals = {
   unit: { label: "Unit Ability", icon: "ability" },
@@ -129,6 +130,7 @@ function ringState(props: RingProps) {
       info: model() !== undefined,
       armed,
       coherency: canCohere(props.play),
+      turn: armed?.kind === "ability" && props.play.turnable() ? wide_step : undefined,
       cancel: props.play.cancellable(),
       placing: armed?.kind === "action" && armed.action === "deploy" && anchor() === null,
     });
@@ -160,6 +162,7 @@ function Ring(props: RingProps) {
     if (petal.kind === "info") return found && openUnitInfo(found, from);
     if (petal.kind === "coherency") return props.play.autoCoherency();
     if (petal.kind === "cancel") return props.play.cancelStaged();
+    if (petal.kind === "turn") return props.play.turn(petal.step);
     const target = targetOf(petal);
     if (target !== null) props.play.fire(target);
   };
@@ -230,11 +233,14 @@ function PetalButton(props: {
   const target = () => targetOf(props.petal);
   const info = () => props.petal.kind === "info";
   // Info, Auto coherency and X act at once: they arm nothing.
-  const plain = () => info() || props.petal.kind === "coherency" || props.petal.kind === "cancel";
+  const plain = () => info() || ["coherency", "cancel", "turn"].includes(props.petal.kind);
   const label = () => {
     const petal = props.petal;
     if (petal.kind === "action") return action_labels[petal.action];
-    if (petal.kind === "ability") return ability_petals[petal.source].label;
+    if (petal.kind === "ability") {
+      return props.play.stepping() ? "Set wall" : ability_petals[petal.source].label;
+    }
+    if (petal.kind === "turn") return petal.step < 0 ? "Turn left" : "Turn right";
     if (petal.kind === "pass") {
       const decision = props.play.decision();
       return (decision !== null && passLabel(decision)) || "End activation";
@@ -258,6 +264,7 @@ function PetalButton(props: {
     if (petal.kind === "ability") return ability_petals[petal.source].icon;
     if (petal.kind === "coherency") return "models";
     if (petal.kind === "cancel") return "close";
+    if (petal.kind === "turn") return petal.step < 0 ? "turn-left" : "turn-right";
     return petal.kind === "pass" ? "check" : "info";
   };
   return (

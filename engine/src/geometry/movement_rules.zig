@@ -5,6 +5,8 @@ const assert = std.debug.assert;
 const ids = @import("../ids.zig");
 const board_types = @import("board.zig");
 const terrainBit = board_types.terrainBit;
+const elevation = @import("elevation.zig");
+const directions = @import("directions.zig");
 const engagement = @import("engagement.zig");
 const int_math = @import("int_math.zig");
 const limits = @import("limits.zig");
@@ -38,6 +40,8 @@ pub const EndRule = union(enum) {
 pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point) bool {
     if (!traverse.endpointFits(obstacles, end)) return false;
     const base = obstacles.mover.at(end);
+    const mover = obstacles.mover;
+    if (mover.ends_level and !standsWhollyOn(obstacles.board, base, mover.flying)) return false;
     const spared: []const UnitId = switch (rule) {
         .charge => |targets| targets,
         .move, .deploy => &.{},
@@ -47,6 +51,56 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
         .deploy => |zones| !withinAnyZone(zones, base),
         .move, .charge => true,
     };
+}
+
+/// The Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands on, or
+/// on that piece with the others of its group at its elevation (a concave platform is several
+/// convex pieces).
+fn standsWhollyOn(board: *const Board, base: Circle, flying: bool) bool {
+    const stand = elevation.standing(board, base, flying);
+    const id = stand.piece orelse return true;
+    const terrain = board.battlefield.terrain;
+    if (polygon.holdsBase(terrain[id].footprint, base)) return true;
+    if (terrain[id].group == null) return false;
+    // ponytail: samples 16 points round each end of the spine, so a notch narrower than a 16th of
+    // the Base's rim could slip through; exact union containment if a map ever has one.
+    var spines: [2]shapes.Segment = undefined;
+    var round: [1]shapes.Segment = .{.{ .a = base.centre, .b = base.centre }};
+    const ends = if (base.half_spine == 0) round[0..] else shapes.spines(base, &spines);
+    for (ends) |end| {
+        for ([_]Point{ end.a, end.b }) |centre| {
+            if (!heldByGroup(board, id, stand, centre)) return false;
+            for (0..16) |step| {
+                const rim = rimPoint(centre, @intCast(step * 4), base.radius);
+                if (!heldByGroup(board, id, stand, rim)) return false;
+            }
+        }
+    }
+    return true;
+}
+
+fn rimPoint(centre: Point, facing: u32, radius: i32) Point {
+    const way = directions.direction(facing);
+    const dx = @divTrunc(@as(i64, radius) * way.x, directions.scale);
+    const dy = @divTrunc(@as(i64, radius) * way.y, directions.scale);
+    return .{ .x = centre.x + @as(i32, @intCast(dx)), .y = centre.y + @as(i32, @intCast(dy)) };
+}
+
+/// `point` is on a piece of the group of `id` at the same elevation as `stand`.
+fn heldByGroup(
+    board: *const Board,
+    id: ids.TerrainId,
+    stand: elevation.Standing,
+    point: Point,
+) bool {
+    const terrain = board.battlefield.terrain;
+    for (terrain, 0..) |piece, index| {
+        const other: ids.TerrainId = @intCast(index);
+        if (!board.isPresent(other) or !terrain_rules.sameGroup(terrain, id, other)) continue;
+        if (terrain_rules.effectiveSize(terrain, other) != stand.effective_size) continue;
+        if (polygon.containsPoint(piece.footprint, point)) return true;
+    }
+    return false;
 }
 
 /// A Model set around the Leading Model: as `modelEndpointLegal`, and on no token or Model with

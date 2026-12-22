@@ -313,6 +313,8 @@ pub const MovementRules = struct {
     /// IMPASSABLE terrain up to this Size is passed over.
     passes_size_max: ?u8 = null,
     ignores_access_points: bool = false,
+    /// Set down (PLACE): the Base ends wholly on one elevation, not hanging over a platform edge.
+    ends_level: bool = false,
     through_units: bool = false,
     /// Move and Run keep BURROWED.
     keeps_burrowed: bool = false,

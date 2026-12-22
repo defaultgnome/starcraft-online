@@ -427,6 +427,7 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
         .paid = 1,
         .option = aim.option,
         .facings = aim.facings,
+        .partial = true,
     };
     for (grid.cells, 0..) |*cell, index| {
         targets[aim.targets.len] = .{ .point = grid.centre(index) };

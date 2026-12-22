@@ -37,6 +37,8 @@ pub const Mover = struct {
     passes_size_max: ?u8 = null,
     /// Climbs onto and off any platform or ramp with a way in, away from its access points.
     ignores_access_points: bool = false,
+    /// Set down (PLACE): the Base ends wholly on one elevation, not hanging over a platform edge.
+    ends_level: bool = false,
     /// Moves through other Units' bases (Tunneling Claws).
     through_units: bool = false,
     /// Its Unit's Horizontal Coherency (Squadron).
