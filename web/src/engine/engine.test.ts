@@ -237,6 +237,7 @@ test("the board's queries send the view's handle with their argument", () => {
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   };
   const rest = { waypoints: null, charge_targets: [], ability: null };
   const move = { kind: "move" as const, ...reach, to: { x: 1, y: 2 }, ...rest };

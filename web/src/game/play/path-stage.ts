@@ -171,11 +171,14 @@ export function reachFor({
   facing,
   chosen,
   ability,
+  targets,
 }: PathPick): Reach {
   const shown = distance === null ? null : Math.min(distance, reach_distance_world_max);
   const any = chosen ? leader : null;
   const close_ranks = kind === "close_ranks";
-  return { unit, leader: any, distance: shown, facing, ability, close_ranks };
+  // A blind Charge (targets unknown here) shades as a Move; Confirm judges the targets.
+  const charge_targets = kind === "charge_move" ? (targets ?? []) : [];
+  return { unit, leader: any, distance: shown, facing, ability, close_ranks, charge_targets };
 }
 
 // The board is asked for a reach only when it changes: the engine shades it anew each time.

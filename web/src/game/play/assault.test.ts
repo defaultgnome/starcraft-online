@@ -457,6 +457,7 @@ describe("a Charge", () => {
       facing: null,
       ability: null,
       close_ranks: false,
+      charge_targets: [8],
     });
     expect(board.selected()).toBe(1);
     // Another Unit cannot be picked up while the move is owed.

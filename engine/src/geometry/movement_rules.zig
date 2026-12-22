@@ -268,7 +268,7 @@ fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) 
 }
 
 /// The mover, at `end`, would be Engaged with a Model of `unit`.
-fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool {
+pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool {
     const there: board_types.Body = .{
         .unit = mover.unit,
         .owner = mover.owner,
