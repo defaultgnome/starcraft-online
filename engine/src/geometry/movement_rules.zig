@@ -16,6 +16,7 @@ const polygon = @import("polygon.zig");
 const shapes = @import("shapes.zig");
 const terrain_rules = @import("terrain.zig");
 const traverse = @import("traverse.zig");
+const Battlefield = @import("../battlefield.zig").Battlefield;
 const Board = board_types.Board;
 const TerrainMask = board_types.TerrainMask;
 const TokenMask = board_types.TokenMask;
@@ -269,7 +270,35 @@ fn nearEnemy(obstacles: *const Obstacles, base: Circle, spared: []const UnitId) 
 
 /// The mover, at `end`, would be Engaged with a Model of `unit`.
 pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) bool {
-    const there: board_types.Body = .{
+    const there = bodyAt(mover, end);
+    for (board.bodies) |body| {
+        if (body.unit != unit) continue;
+        if (engagement.modelsEngaged(board, there, body)) return true;
+    }
+    return false;
+}
+
+/// How far from touching still counts as Base-to-Base contact, in 1/100 inch: half a cell of the
+/// grid the spots are judged on (R-218).
+pub const contact_tolerance = limits.grid_step_hundredths / 2;
+
+/// 3 where a Model at `at` is in Base-to-Base contact with a Model of a target, 2 where it is
+/// Engaged with one, else 1 (rules 8.7.7, 12.4). Contact is a ring thinner than a cell, so a
+/// Model within `contact_tolerance` of touching counts (R-218).
+pub fn chargeTier(board: *const Board, mover: Mover, at: Point, targets: []const UnitId) u8 {
+    const there = bodyAt(mover, at);
+    var tier: u8 = 1;
+    for (board.bodies) |body| {
+        if (std.mem.findScalar(UnitId, targets, body.unit) == null) continue;
+        if (!engagement.modelsEngaged(board, there, body)) continue;
+        tier = @max(tier, 2);
+        if (shapes.edgeDistanceFloor(there.circle, body.circle) <= contact_tolerance) return 3;
+    }
+    return tier;
+}
+
+fn bodyAt(mover: Mover, end: Point) board_types.Body {
+    return .{
         .unit = mover.unit,
         .owner = mover.owner,
         // Engagement does not ask which Model.
@@ -279,9 +308,28 @@ pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) 
         .flying = mover.flying,
         .decoy = mover.decoy,
     };
-    for (board.bodies) |body| {
-        if (body.unit != unit) continue;
-        if (engagement.modelsEngaged(board, there, body)) return true;
+}
+
+test "chargeTier ranks contact above Engagement Range above the rest" {
+    const field: Battlefield = .{ .width = 2000, .height = 2000, .terrain = &.{} };
+    const target: Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 };
+    const bodies = [_]board_types.Body{.{
+        .unit = 2,
+        .owner = 1,
+        .model = 0,
+        .circle = target,
+        .size = 1,
+        .flying = false,
+    }};
+    const board: Board = .init(&field, 0, &bodies);
+    const mover: Mover = .{ .unit = 1, .owner = 0, .radius = 63, .size = 1, .flying = false };
+    const targets = [_]UnitId{2};
+    // Contact is 126 away: 12 more still counts as touching, 13 more does not (R-218); 40 more is
+    // within the 100 of Engagement Range; 300 more is not.
+    const at = [_]i32{ 126, 138, 139, 166, 426 };
+    const expected = [_]u8{ 3, 3, 2, 2, 1 };
+    for (at, expected) |distance, tier| {
+        const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
+        try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));
     }
-    return false;
 }

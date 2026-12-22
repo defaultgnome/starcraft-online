@@ -137,7 +137,8 @@ pub fn autoCoherency(
         arena,
         &legal.leader.obstacles,
         legal.rule,
-        .keep_shape,
+        // A Charge fills by priority round the hands (R-218); Close Ranks pins its own.
+        if (legal.goal == .charge) legal.goal else .keep_shape,
         move.leader,
         path,
         held,

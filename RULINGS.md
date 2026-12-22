@@ -190,7 +190,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-080: Where does a Deploy path start when no waypoints are given? → The command names a point
   touching the Entry Edge from outside, and the shortest path from it is used. (since v2026_12)
 - R-081: May Followers be placed by hand? → Yes: each position must be a legal end, Wholly Within 3"
-  and linked; with none named they are placed automatically (R-001). (since v2026_12)
+  and linked; with none named they are placed automatically (R-001). For a Charge, R-218 too.
+  (since v2026_12)
 - R-082: May a Model fire several weapons in one Ranged Attack? → One that fired a weapon without
   SIDEARM fires no other such weapon in that Action. (since v2026_12)
 - R-083: Which dice are removed from a Batch? → Before rolling, Long Range dice first; after
@@ -643,6 +644,14 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 
 - R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
   end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
+- R-218: How strictly does a Charge follow "Base-to-Base, then Engagement Range, then Coherency"?
+  → For every Model, and Confirm refuses otherwise (#104). The Leading Model ends in Base-to-Base
+  contact with a Model of any one target if a legal end within the Charge Roll Distance does, else
+  within Engagement Range (else the Charge fails, R-050). Each Follower stands at the highest of
+  these it could take with the others where they are: a legal end, Wholly Within 3" of the Leading
+  Model, touching no other Model, with the whole Unit In Coherency. Within 0.12" of touching counts
+  as Base-to-Base; spots are judged at the centres of a 0.25" grid, so a narrower one may be missed
+  (as R-051). (since v2026_12)
 
 ## Numbers not in use
 

@@ -101,6 +101,10 @@ export function previewOf(staged: PathPreviewed, board: BoardModel, blind: boole
     };
   }
   if (staged.kind !== "charge_move") return followersPreview(lines, lost, hand_problem);
+  if (hand_problem === "charge_priority") {
+    // Confirm refuses it: the hands must move closer (R-218).
+    return { lines: [...lines, hand_words[hand_problem]], ready: false, lost: [], bad: true };
+  }
   if (hand_problem !== null) {
     // Still sendable: the player may accept the removal instead of placing again.
     return { lines: [...lines, hand_words[hand_problem]], ready: true, lost, bad: true };

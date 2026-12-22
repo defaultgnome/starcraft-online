@@ -998,8 +998,9 @@ fn chargesTwo(gone: bool) !?engine.UnitId {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const scarab = try summonedScarab(&s, .{ .at = &.{at(1000, 1000)} });
-    const first = try s.put(1, .marine, .{ .at = &.{at(1250, 839)} });
-    const second = try s.put(1, .marine, .{ .at = &.{at(1250, 1161)} });
+    const touching = radiusOf(.scarab) + radiusOf(.marine);
+    const first = try s.put(1, .marine, .{ .at = &.{at(1250, 1000 - touching)} });
+    const second = try s.put(1, .marine, .{ .at = &.{at(1250, 1000 + touching)} });
     try s.activation(.assault, 0);
     try s.forceDice(&.{6});
     const targets = try s.arena.allocator().dupe(engine.UnitId, &.{ first, second });
