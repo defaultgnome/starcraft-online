@@ -325,3 +325,26 @@ test "PLACE ends wholly on one elevation, not half over a platform's edge" {
     try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(1500, 1000) }, 1800, .{})));
     try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
 }
+
+test "PLACE on a grouped platform may straddle the seam, not hang off its outer edge" {
+    const left: []const Point = &.{ at(2000, 500), at(2500, 500), at(2500, 1500), at(2000, 1500) };
+    const right: []const Point = &.{ at(2500, 500), at(3000, 500), at(3000, 1500), at(2500, 1500) };
+    var map = open_ground;
+    map.terrain = &.{
+        .{
+            .kind = .platform,
+            .size = 3,
+            .group = 1,
+            .footprint = left,
+            .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+        },
+        .{ .kind = .platform, .size = 3, .group = 1, .footprint = right },
+    };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1500, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    const hanging = try run(&ctx, ctx.place(stalker, .{ .to = at(2995, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, hanging.?);
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
+}
