@@ -49,6 +49,18 @@ pub fn containsPoint(footprint: []const Point, p: Point) bool {
     return true;
 }
 
+/// The whole base is inside the footprint. Footprints are convex (`containsPoint` needs it), so a
+/// spine is inside when both its ends are.
+pub fn holdsBase(footprint: []const Point, c: Circle) bool {
+    if (c.half_spine == 0) return containsPointDeflated(footprint, c.centre, c.radius);
+    var spines: [2]Segment = undefined;
+    for (shapes.spines(c, &spines)) |spine| {
+        if (!containsPointDeflated(footprint, spine.a, c.radius)) return false;
+        if (!containsPointDeflated(footprint, spine.b, c.radius)) return false;
+    }
+    return true;
+}
+
 /// `p` is inside the footprint and at least `inset` from every edge.
 pub fn containsPointDeflated(footprint: []const Point, p: Point, inset: i32) bool {
     assertWinding(footprint);
@@ -499,4 +511,12 @@ test "an oval overlaps a footprint with its tip alone, and comes within by its s
     nearer = standing;
     nearer.centre.x = 178;
     try std.testing.expect(circleOverlaps(&square, nearer));
+}
+
+test "holdsBase needs both ends of a capsule's spine inside" {
+    const yard: [4]Point = .{ at(0, 0), at(1000, 0), at(1000, 1000), at(0, 1000) };
+    const inside: Circle = .{ .centre = at(500, 500), .radius = 100, .half_spine = 300 };
+    try std.testing.expect(holdsBase(&yard, inside));
+    const hanging: Circle = .{ .centre = at(200, 200), .radius = 100, .half_spine = 300 };
+    try std.testing.expect(!holdsBase(&yard, hanging));
 }
