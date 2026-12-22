@@ -477,22 +477,22 @@ const pocket_ground: engine.Battlefield = .{
         .{
             .kind = .ramp,
             .size = 1,
-            .footprint = &.{ at(1800, 900), at(2000, 900), at(2000, 1100), at(1800, 1100) },
+            .footprint = &.{ at(1800, 950), at(2000, 950), at(2000, 1050), at(1800, 1050) },
             .access_points = &.{
-                .{ .a = at(1800, 950), .b = at(1800, 1050) },
-                .{ .a = at(2000, 950), .b = at(2000, 1050) },
+                .{ .a = at(1800, 975), .b = at(1800, 1025) },
+                .{ .a = at(2000, 975), .b = at(2000, 1025) },
             },
         },
         .{
             .kind = .platform,
             .size = 3,
             .footprint = &.{ at(2000, 300), at(3600, 300), at(3600, 1700), at(2000, 1700) },
-            .access_points = &.{.{ .a = at(2000, 950), .b = at(2000, 1050) }},
+            .access_points = &.{.{ .a = at(2000, 975), .b = at(2000, 1025) }},
         },
         // Walls leave the ground by the ramp room for one Model.
-        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 0, 2000, 925) },
-        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 1075, 2000, 3000) },
-        .{ .kind = .wall, .size = 4, .footprint = &box(1550, 925, 1600, 1075) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 0, 2000, 950) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 1050, 2000, 3000) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1550, 950, 1600, 1050) },
     },
 };
 
@@ -503,29 +503,53 @@ const pocket_platform: engine.Battlefield = .{
         .{
             .kind = .ramp,
             .size = 1,
-            .footprint = &.{ at(1800, 900), at(2000, 900), at(2000, 1100), at(1800, 1100) },
+            .footprint = &.{ at(1800, 950), at(2000, 950), at(2000, 1050), at(1800, 1050) },
             .access_points = &.{
-                .{ .a = at(1800, 950), .b = at(1800, 1050) },
-                .{ .a = at(2000, 950), .b = at(2000, 1050) },
+                .{ .a = at(1800, 975), .b = at(1800, 1025) },
+                .{ .a = at(2000, 975), .b = at(2000, 1025) },
             },
         },
         .{
             .kind = .platform,
             .size = 3,
-            .footprint = &.{ at(2000, 925), at(2150, 925), at(2150, 1075), at(2000, 1075) },
-            .access_points = &.{.{ .a = at(2000, 950), .b = at(2000, 1050) }},
+            .footprint = &.{ at(2000, 950), at(2150, 950), at(2150, 1050), at(2000, 1050) },
+            .access_points = &.{.{ .a = at(2000, 975), .b = at(2000, 1025) }},
         },
     },
 };
 
-test "R-217 a Leader on a ramp tries each side: a cramped near one does not leave Models unset" {
-    for ([_]engine.Battlefield{ pocket_ground, pocket_platform }) |map| {
-        var s = GameScenario.init(map);
-        defer s.deinit();
-        const id = try zerglings(&s, 6);
-        var ctx = s.ctx(0, .blink);
-        try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = at(1900, 1000) }, 2400, .{})));
-        try expectEqual(6, s.unitOf(id).models.len);
-        for (s.unitOf(id).models) |model| try expect(model.position.x > 0);
+const Rect = struct { x0: i32, y0: i32, x1: i32, y1: i32 };
+
+fn inside(rect: Rect, point: Point) bool {
+    return point.x >= rect.x0 and point.x <= rect.x1 and point.y >= rect.y0 and point.y <= rect.y1;
+}
+
+/// A Leader on a ramp beside a pocket too small for the Unit: every Model is still set, and those
+/// off the ramp share one level (on `platform` or not).
+fn expectLevelSet(map: engine.Battlefield, platform: Rect, leader: Point) !void {
+    const ramp: Rect = .{ .x0 = 1800, .y0 = 950, .x1 = 2000, .y1 = 1050 };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const id = try zerglings(&s, 12);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = leader }, 2400, .{})));
+    const models = s.unitOf(id).models;
+    try expectEqual(12, models.len);
+    var up: ?bool = null;
+    for (models) |model| {
+        if (inside(ramp, model.position)) continue;
+        const here = inside(platform, model.position);
+        try expectEqual(up orelse here, here);
+        up = here;
     }
+}
+
+test "R-217 a Leader on a ramp beside a cramped ground pocket sets the Unit on the platform" {
+    const platform: Rect = .{ .x0 = 2000, .y0 = 300, .x1 = 3600, .y1 = 1700 };
+    try expectLevelSet(pocket_ground, platform, at(1850, 1000));
+}
+
+test "R-217 a Leader on a ramp beside a cramped platform pocket sets the Unit on the ground" {
+    const platform: Rect = .{ .x0 = 2000, .y0 = 950, .x1 = 2150, .y1 = 1050 };
+    try expectLevelSet(pocket_platform, platform, at(1950, 1000));
 }

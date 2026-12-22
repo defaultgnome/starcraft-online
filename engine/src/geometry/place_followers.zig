@@ -514,8 +514,12 @@ fn runAttempt(search: *Search, followers: []const Follower, order: Order) Alloca
     var attempt: Attempt = .{};
     attempt.set[0] = search.leader;
     attempt.set_count = 1;
-    attempt.level = search.forced_level orelse search.pinned_level orelse
-        movement_rules.levelOf(search.ends.board, search.ends.mover, search.leader);
+    const ends = search.ends;
+    const leader_level = movement_rules.levelOf(ends.board, ends.mover, search.leader);
+    // R-217: pinned Models at another level than the Leading Model leave no Unit to set.
+    if (leader_level != null and search.pinned_level != null and
+        leader_level != search.pinned_level) return attempt;
+    attempt.level = search.forced_level orelse leader_level orelse search.pinned_level;
     setPinned(search, &attempt, followers);
     holdEngagement(search, &attempt, followers);
     if (order.priority) setByPriority(search, &attempt, followers.len);
