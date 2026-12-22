@@ -16,6 +16,11 @@ export interface Menu {
   note: string | null;
 }
 
+/** Nothing of the menu is for the eye: its entries are tapped on the board and it has no note. */
+export function menuQuiet(menu: Menu): boolean {
+  return !menu.note && menu.rows.every((row) => row.every((entry) => entry.onBoard));
+}
+
 /** A pick's state: `now` for the events of one tick, `read` for what is shown. */
 export function createHeld<T>() {
   let value: T | null = null;

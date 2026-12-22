@@ -6,6 +6,7 @@ import type { ActionKind, Command, Decision, GameView, Move } from "../../gen/en
 import type { BoardModel } from "../board/board-state";
 import { unitAt } from "../board/test-units";
 import { toggleTool } from "../tools";
+import { cardQuiet } from "./PickMenu";
 import { createPlay } from "./play-state";
 import { activation } from "./test-decisions";
 
@@ -626,8 +627,12 @@ describe("arm then fire", () => {
     expect(targets?.map((entry) => entry.fires)).toEqual([undefined]);
     // Targets are picked on the board: the panel hides their chips.
     expect(targets?.every((entry) => entry.onBoard)).toBe(true);
+    // Nothing else to show: the card hides until a chip is focused.
+    expect(cardQuiet(play)).toBe(true);
     act(() => play.chooseAction("charge"));
     expect(fires(play)).toEqual([false, false]);
+    // The charge's note ("Model 1 leads") is for the eye: the card stays.
+    expect(cardQuiet(play)).toBe(false);
     dispose();
   });
 

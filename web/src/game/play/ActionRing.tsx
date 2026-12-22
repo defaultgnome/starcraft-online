@@ -14,7 +14,7 @@ import { AbilityPicker } from "./AbilityPicker";
 import { CasualtyCheck } from "./CasualtyCheck";
 import { asksAction, passLabel } from "./decision";
 import { FormationControls } from "./FormationControls";
-import { PickMenu } from "./PickMenu";
+import { cardQuiet, PickMenu, quiet_class } from "./PickMenu";
 import { usePetalKeys } from "./play-keys";
 import type { FireTarget, Play } from "./play-state";
 import {
@@ -308,7 +308,10 @@ function PetalButton(props: {
 function PickCard(props: { play: Play; spot: ReturnType<typeof cardSpot> }) {
   return (
     <div
-      class="panel pointer-events-auto absolute flex flex-col gap-2 overflow-y-auto p-3"
+      class={[
+        "panel pointer-events-auto absolute flex flex-col gap-2 overflow-y-auto p-3",
+        cardQuiet(props.play) && quiet_class,
+      ]}
       style={{
         width: `${card_w_px}px`,
         left: `${props.spot.x}px`,

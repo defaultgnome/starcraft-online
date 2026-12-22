@@ -1,7 +1,27 @@
 // A pick's entries as chips: weapons and targets, Markers, casualties. A second click fires.
 import { For, Show } from "solid-js";
 import { ChipButton } from "../../ui/ChipButton";
+import { menuQuiet } from "./menu";
 import type { Play } from "./play-state";
+
+const rowClass = "flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5";
+
+/**
+ * Whether the card holds nothing for the eye: targets are tapped on the board, so their chips only
+ * show, as the whole card, while one has the keyboard's focus.
+ */
+export function cardQuiet(play: Play): boolean {
+  const menu = play.menu();
+  return (
+    menu !== null &&
+    menuQuiet(menu) &&
+    play.ability() === null &&
+    !play.formationShown() &&
+    (play.readout() !== null || play.preview().lines.length === 0)
+  );
+}
+
+export const quiet_class = "[&:not(:focus-within)]:sr-only";
 
 export function PickMenu(props: { play: Play }) {
   return (
@@ -10,13 +30,7 @@ export function PickMenu(props: { play: Play }) {
         <div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
           <For each={menu().rows.filter((row) => row.length > 0)} keyed={false}>
             {(row) => (
-              <div
-                class={[
-                  "flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5",
-                  // Targets are tapped on the board; the chips stay for the keyboard and readers.
-                  row()[0]?.onBoard && "sr-only",
-                ]}
-              >
+              <div class={row()[0]?.onBoard ? "contents" : rowClass}>
                 <For each={row()} keyed={false}>
                   {(entry) => {
                     const target = () => ({ kind: "entry", entry: entry() }) as const;
