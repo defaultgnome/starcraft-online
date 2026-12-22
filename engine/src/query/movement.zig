@@ -816,9 +816,9 @@ fn nearestLegalEnd(
     const needs_way = ending.engaged.len > 0 or ending.closing.len > 0;
     var best: ?Point = null;
     var engaging: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             // Ties keep the first: the smaller y, then x.
@@ -859,9 +859,9 @@ fn nearestPlaced(reader: *const Reader, leader: *const Leader, move: Move, way: 
     const span = std.math.clamp(way.place.distance, 0, snap_distance_max);
     const map = leader.obstacles.board.battlefield;
     var ends: std.ArrayList(Point) = .empty;
-    var y = gridFirst(leader.start.y - span);
+    var y = geometry.grid.firstCell(leader.start.y - span);
     while (y <= @min(map.height, leader.start.y + span)) : (y += snap_step) {
-        var x = gridFirst(leader.start.x - span);
+        var x = geometry.grid.firstCell(leader.start.x - span);
         while (x <= @min(map.width, leader.start.x + span)) : (x += snap_step) {
             const end: Point = .{ .x = x, .y = y };
             const away = geometry.int_math.distanceSquared(leader.start, end);
@@ -918,11 +918,6 @@ fn firstKeeping(
         if (try keepsEngagement(arena, obstacles, index, ending, path.points)) return end;
     }
     return null;
-}
-
-/// The first multiple of the step at or after `low`, and on the battlefield.
-fn gridFirst(low: i32) i32 {
-    return @divFloor(@max(0, low) + snap_step - 1, snap_step) * snap_step;
 }
 
 fn nearer(to: Point, a: Point, b: Point) bool {
