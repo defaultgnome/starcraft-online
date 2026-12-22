@@ -49,7 +49,9 @@ pub fn moveDirectly(ctx: *Ctx, move: Move) Exec.Error!void {
     const distance_max = geometry.limits.distance_query_max;
     const distance: u32 = @intCast(std.math.clamp(move.distance, 0, distance_max));
     if (distance == 0) return;
-    const rules = followers.rulesWith(&reader, move.unit);
+    // A PLACE sets the Unit down (R-217).
+    var rules = followers.rulesWith(&reader, move.unit);
+    rules.movement.ends_level = true;
     // The Unit's own Models are not in its way, so any Leading Model sees the same obstacles.
     const probe = try followers.stageRuled(exec, move.unit, 0, null, rules);
     const leader = try leaderOf(exec, &probe.obstacles, unit, move.target) orelse return;

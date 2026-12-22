@@ -377,3 +377,54 @@ test "Roachling Infestation: the three Roachlings' Followers are previewed, shad
         .path = .{ .to = snapped, .followers = &followers },
     })) == .accepted);
 }
+
+test "R-217 Roachling Infestation shades no ground cell while the Leading Model is on a platform" {
+    var map = terran_support.table;
+    map.terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1620, 1000), at(1760, 1000), at(1760, 2000), at(1620, 2000) },
+            .access_points = &.{
+                .{ .a = at(1620, 1400), .b = at(1620, 1600) },
+                .{ .a = at(1760, 1400), .b = at(1760, 1600) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(1760, 1000), at(2600, 1000), at(2600, 2000), at(1760, 2000) },
+            .access_points = &.{.{ .a = at(1760, 1400), .b = at(1760, 1600) }},
+        },
+    };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    try zones(&s);
+    try s.deal(0, &.{
+        .{ .card = .{ .faction = .zerg_swarm } },
+        .{ .card = .{ .tactical = .lair } },
+    });
+    const corpser = try s.put(0, .corpser, .{ .at = &.{at(1960, 1500)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 2800)} });
+    try terran_support.beginHeroTurn(&s, corpser, .movement);
+    const arena = s.arena.allocator();
+    const move: engine.query.Move = .{
+        .unit = corpser,
+        .leader = 0,
+        .to = at(1830, 1500),
+        .ability = .roachling_infestation,
+    };
+    const found = try engine.query.previewMove(arena, s.view(), move, &.{}, null);
+    var there = move;
+    there.to = found.snapped orelse move.to;
+    const reach = try engine.query.followerReach(arena, s.view(), there, &.{}, 1, null);
+    var shaded: usize = 0;
+    for (reach.cells, 0..) |cell, index| {
+        if (cell != '#') continue;
+        shaded += 1;
+        const column: i32 = @intCast(index % reach.columns);
+        const x = reach.first.x + column * @as(i32, @intCast(reach.step));
+        try expect(x >= 1620);
+    }
+    try expect(shaded > 0);
+}

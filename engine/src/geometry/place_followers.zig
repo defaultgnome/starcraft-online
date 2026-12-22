@@ -137,6 +137,11 @@ const Search = struct {
     pinned: []const Circle = &.{},
     /// Which Models those are, in the same order.
     pinned_models: []const ids.ModelIndex = &.{},
+    /// The Effective Size the pinned Models stand at (R-217), if any is off a ramp.
+    pinned_level: ?u8 = null,
+    /// Where the Leading Model is on a ramp, the level a Model set beside it must take; each is
+    /// tried (null when it is not on a ramp).
+    forced_level: ?u8 = null,
     /// Spots in contact with an enemy the goal names, nearest the Leading Model first.
     contacts: []const Point = &.{},
     /// Spots within Engagement Range of an enemy the goal names, nearest the Leading Model first.
@@ -158,6 +163,8 @@ const Attempt = struct {
     set_count: usize = 0,
     /// By follower.
     spots: [follower_count_max]?Point = @splat(null),
+    /// The Effective Size of the Models set so far that are off a ramp, once one is (R-217).
+    level: ?u8 = null,
     /// By follower: pinned Models no link has reached yet.
     unlinked: [follower_count_max]bool = @splat(false),
     /// Enemy Units a Close Ranks could keep no Model Engaged with.
@@ -203,21 +210,42 @@ pub fn placeFollowersHolding(
     try prepareGoal(&search, followers[0..count]);
     var best: Attempt = .{};
     var best_cost: u32 = std.math.maxInt(u32);
-    if (goal != .keep_shape) {
-        best = try runAttempt(&search, followers[0..count], priority_order);
-        best_cost = attemptCost(&search, &best, count);
-    }
-    for (orders) |order| {
-        if (best_cost == 0) break;
-        const attempt = try runAttempt(&search, followers[0..count], order);
-        const cost = attemptCost(&search, &attempt, count);
-        if (cost < best_cost) {
-            best = attempt;
-            best_cost = cost;
+    // R-217: a Leading Model on a ramp leaves the Unit's level open, so each is tried.
+    const open = movement_rules.levelOf(obstacles.board, obstacles.mover, search.leader) == null and
+        search.pinned_level == null and obstacles.mover.ends_level and !obstacles.mover.flying;
+    const levels: []const u8 = if (open)
+        try movement_rules.levelsOnBoard(arena, obstacles.board)
+    else
+        &.{0};
+    for (levels) |level| {
+        search.forced_level = if (open) level else null;
+        const found = try bestAttempt(&search, followers[0..count], goal);
+        if (found.cost < best_cost) {
+            best = found.attempt;
+            best_cost = found.cost;
         }
+        if (best_cost == 0) break;
     }
     if (rule == .deploy and best_cost > 0) return error.DeployRefused;
     return placementOf(arena, &search, followers[0..count], &best);
+}
+
+const Best = struct { attempt: Attempt, cost: u32 };
+
+/// The cheapest attempt over the orders, under the search's forced level.
+fn bestAttempt(search: *Search, followers: []const Follower, goal: Goal) Allocator.Error!Best {
+    var best: Best = .{ .attempt = .{}, .cost = std.math.maxInt(u32) };
+    if (goal != .keep_shape) {
+        best.attempt = try runAttempt(search, followers, priority_order);
+        best.cost = attemptCost(search, &best.attempt, followers.len);
+    }
+    for (orders) |order| {
+        if (best.cost == 0) break;
+        const attempt = try runAttempt(search, followers, order);
+        const cost = attemptCost(search, &attempt, followers.len);
+        if (cost < best.cost) best = .{ .attempt = attempt, .cost = cost };
+    }
+    return best;
 }
 
 fn assertGoal(rule: movement_rules.EndRule, goal: Goal, leader: ids.ModelIndex) void {
@@ -302,6 +330,10 @@ fn pinModels(
     }
     search.pinned = bases.items;
     search.pinned_models = models.items;
+    for (bases.items) |base| {
+        search.pinned_level = movement_rules.levelOf(search.ends.board, search.ends.mover, base);
+        if (search.pinned_level != null) break;
+    }
 }
 
 fn pinnedBase(search: *const Search, model: ids.ModelIndex, held: []const Held) ?Circle {
@@ -511,6 +543,12 @@ fn runAttempt(search: *Search, followers: []const Follower, order: Order) Alloca
     var attempt: Attempt = .{};
     attempt.set[0] = search.leader;
     attempt.set_count = 1;
+    const ends = search.ends;
+    const leader_level = movement_rules.levelOf(ends.board, ends.mover, search.leader);
+    // R-217: pinned Models at another level than the Leading Model leave no Unit to set.
+    if (leader_level != null and search.pinned_level != null and
+        leader_level != search.pinned_level) return attempt;
+    attempt.level = search.forced_level orelse leader_level orelse search.pinned_level;
     setPinned(search, &attempt, followers);
     holdEngagement(search, &attempt, followers);
     if (order.priority) setByPriority(search, &attempt, followers.len);
@@ -726,7 +764,8 @@ fn setByPriority(search: *const Search, attempt: *Attempt, count: usize) void {
 fn firstFree(search: *const Search, attempt: *const Attempt, spots: []const Point) ?Point {
     const set = attempt.set[0..attempt.set_count];
     for (spots) |centre| {
-        if (isFree(search, set, centre) and isLinked(search, set, centre)) return centre;
+        if (!isFree(search, set, centre) or !levelWith(search, attempt, centre)) continue;
+        if (isLinked(search, set, centre)) return centre;
     }
     return null;
 }
@@ -787,6 +826,7 @@ fn setAt(
     attempt.spots[index] = centre;
     attempt.set[attempt.set_count] = shape(search, centre);
     attempt.set_count += 1;
+    if (attempt.level == null) attempt.level = levelAt(search, centre);
     linkPinned(search, attempt, count);
 }
 
@@ -797,7 +837,19 @@ fn takes(search: *const Search, attempt: *const Attempt, centre: Point) bool {
     if (!onBattlefield(search, centre)) return false;
     if (!inRange(search, centre) or !isFree(search, set, centre)) return false;
     if (!mayEnd(search, centre)) return false;
+    if (!levelWith(search, attempt, centre)) return false;
     return isLinked(search, set, centre);
+}
+
+/// R-217: the Effective Size a Model at `centre` stands at, null on a ramp.
+fn levelAt(search: *const Search, centre: Point) ?u8 {
+    return movement_rules.levelOf(search.ends.board, search.ends.mover, shape(search, centre));
+}
+
+/// R-217: a Model at `centre` is on a ramp, or at the level of the others of the Unit.
+fn levelWith(search: *const Search, attempt: *const Attempt, centre: Point) bool {
+    const mine = levelAt(search, centre) orelse return true;
+    return mine == (attempt.level orelse mine);
 }
 
 /// The Action lets a Model end here, and no pinned Model is in the way.
@@ -829,7 +881,9 @@ fn nearLeader(search: *Search, attempt: *const Attempt) Allocator.Error!?Point {
         const added = attempt.set[tried.*..attempt.set_count];
         const legal = ends.* orelse mayEnd(search, centre);
         ends.* = legal;
-        if (!legal or !isFree(search, added, centre)) {
+        // A Model off a ramp that is off the Unit's elevation stays so as the Unit grows.
+        const level = legal and levelWith(search, attempt, centre);
+        if (!level or !isFree(search, added, centre)) {
             tried.* = spot_dead;
             continue;
         }

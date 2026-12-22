@@ -35,6 +35,7 @@ const Board = geometry.Board;
 const Circle = geometry.Circle;
 const Facing = geometry.Facing;
 const Obstacles = geometry.obstacles.Obstacles;
+const Mover = geometry.obstacles.Mover;
 const Point = geometry.Point;
 const Spot = place_followers.Spot;
 
@@ -468,6 +469,15 @@ pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
     return facings.len != 0 and facings.len != manual.len;
 }
 
+/// R-217: every Model of a Unit being set is level with the others.
+fn allLevel(board: *const Board, mover: Mover, set: []const Circle) bool {
+    for (set) |circle| {
+        // A Model is level with itself, so the whole set may be compared.
+        if (!movement_rules.levelWithUnit(board, mover, set, circle)) return false;
+    }
+    return true;
+}
+
 /// R-081: each position is a legal end, and the Unit is In Coherency there. `models` are the
 /// Unit's Models as they stand before the move. The web asks this before Confirm. `facings` are
 /// the Followers' own end facings, by follower order, or none (R-192). With
@@ -518,6 +528,7 @@ pub fn manualSpots(
         };
         next += 1;
     }
+    if (!allLevel(obstacles.board, mover, circles)) return .{ .rejected = .end_illegal };
     const linked = try linkedModels(arena, obstacles, request, circles, leader);
     // The Models that are set: all of them, or only those In Coherency.
     var set: geometry.coherency.Models = .empty;
