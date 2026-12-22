@@ -673,7 +673,13 @@ fn judgeMove(
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
-        } else if (try couldTouch(arena, obstacles, found.path, ending.engaged, distance)) {
+        } else if (try geometry.charge_end.stoppedShort(
+            arena,
+            obstacles,
+            found.path,
+            ending.engaged,
+            distance,
+        )) {
             found.problem = .not_base_to_base;
         }
     } else if (found.problem == null and ending.closing.len > 0) {
@@ -681,21 +687,6 @@ fn judgeMove(
         if (!kept) found.problem = .end_illegal;
     }
     return found;
-}
-
-/// R-218: the Leading Model ends within Engagement Range only, though some end within `distance`
-/// is in Base-to-Base contact with a target.
-fn couldTouch(
-    arena: Allocator,
-    obstacles: *const geometry.obstacles.Obstacles,
-    path: []const Point,
-    targets: []const ids.UnitId,
-    distance: u32,
-) Allocator.Error!bool {
-    const after = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
-    const end = path[path.len - 1];
-    if (movement_rules.chargeTier(&after, obstacles.mover, end, targets) == 3) return false;
-    return geometry.charge_end.contactReachable(arena, obstacles, path[0], distance, targets);
 }
 
 fn goalOf(ending: Ending) geometry.place_followers.Goal {
@@ -851,16 +842,16 @@ fn nearestLegalEnd(
         return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
     }
     // R-218: an end in Base-to-Base contact comes before any within Engagement Range only.
-    var touching: std.ArrayList(Point) = .empty;
-    var near_only: std.ArrayList(Point) = .empty;
-    for (engaging.items) |end| {
-        const mover = obstacles.mover;
-        const tier = movement_rules.chargeTier(optimistic.board, mover, end, ending.engaged);
-        try (if (tier == 3) touching else near_only).append(arena, end);
-    }
-    const contact = try firstCharging(arena, &found, obstacles, touching.items, ending.engaged);
+    const split = try geometry.charge_end.splitByContact(
+        arena,
+        optimistic.board,
+        obstacles.mover,
+        engaging.items,
+        ending.engaged,
+    );
+    const contact = try firstCharging(arena, &found, obstacles, split.touching, ending.engaged);
     if (contact) |end| return end;
-    return firstCharging(arena, &found, obstacles, near_only.items, ending.engaged);
+    return firstCharging(arena, &found, obstacles, split.rest, ending.engaged);
 }
 
 /// `snappedEnd` for a PLACE: the Model is set, not moved, so no way to it is asked for.

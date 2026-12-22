@@ -322,19 +322,45 @@ pub fn engagesUnit(board: *const Board, mover: Mover, end: Point, unit: UnitId) 
 
 /// How far from touching still counts as Base-to-Base contact, in 1/100 inch: half a cell of the
 /// grid the spots are judged on (R-218).
-pub const contact_tolerance = limits.grid_step_hundredths / 2;
+pub const contact_tolerance_hundredths = limits.grid_step_hundredths / 2;
 
-/// 3 where a Model at `at` is in Base-to-Base contact with a Model of a target, 2 where it is
-/// Engaged with one, else 1 (rules 8.7.7, 12.4). Contact is a ring thinner than a cell, so a
-/// Model within `contact_tolerance` of touching counts (R-218).
-pub fn chargeTier(board: *const Board, mover: Mover, at: Point, targets: []const UnitId) u8 {
+/// Where a Model of a Charge stands against the targets, best last (R-218).
+pub const ChargeTier = enum(u8) {
+    /// A spot that was not judged, or that the Model may not take.
+    not_judged,
+    neither,
+    /// Engaged with a Model of a target.
+    engaged,
+    /// In Base-to-Base contact with a Model of a target.
+    contact,
+
+    /// `tier` is better than `other`.
+    pub fn above(tier: ChargeTier, other: ChargeTier) bool {
+        return @backingInt(tier) > @backingInt(other);
+    }
+
+    pub fn best(tier: ChargeTier, other: ChargeTier) ChargeTier {
+        return if (other.above(tier)) other else tier;
+    }
+};
+
+/// Where a Model at `at` stands against the targets (rules 8.7.7, 12.4). Contact is a ring
+/// thinner than a cell, so a Model within `contact_tolerance_hundredths` of touching counts
+/// (R-218).
+pub fn chargeTier(
+    board: *const Board,
+    mover: Mover,
+    at: Point,
+    targets: []const UnitId,
+) ChargeTier {
     const there = bodyAt(mover, at);
-    var tier: u8 = 1;
+    var tier: ChargeTier = .neither;
     for (board.bodies) |body| {
         if (std.mem.findScalar(UnitId, targets, body.unit) == null) continue;
         if (!engagement.modelsEngaged(board, there, body)) continue;
-        tier = @max(tier, 2);
-        if (shapes.edgeDistanceFloor(there.circle, body.circle) <= contact_tolerance) return 3;
+        tier = .engaged;
+        const gap = shapes.edgeDistanceFloor(there.circle, body.circle);
+        if (gap <= contact_tolerance_hundredths) return .contact;
     }
     return tier;
 }
@@ -369,7 +395,7 @@ test "chargeTier ranks contact above Engagement Range above the rest" {
     // Contact is 126 away: 12 more still counts as touching, 13 more does not (R-218); 40 more is
     // within the 100 of Engagement Range; 300 more is not.
     const at = [_]i32{ 126, 138, 139, 166, 426 };
-    const expected = [_]u8{ 3, 3, 2, 2, 1 };
+    const expected = [_]ChargeTier{ .contact, .contact, .engaged, .engaged, .neither };
     for (at, expected) |distance, tier| {
         const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
         try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));

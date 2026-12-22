@@ -21,6 +21,7 @@ const use_file = @import("../abilities/use.zig");
 const preview = @import("preview.zig");
 const deploy_reach = @import("deploy_reach.zig");
 const followers_action = @import("../actions/followers.zig");
+const ChargeTier = geometry.movement_rules.ChargeTier;
 const Obstacles = geometry.obstacles.Obstacles;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
@@ -344,9 +345,10 @@ fn movesShading(
             .index = @intCast(index_of_model),
             .model = model,
         };
-        const tiers = try arena.alloc(u8, if (judge.optimistic != null) grid.cells.len else 0);
-        @memset(tiers, 0);
-        var top: u8 = 0;
+        const judged = if (judge.optimistic != null) grid.cells.len else 0;
+        const tiers = try arena.alloc(ChargeTier, judged);
+        @memset(tiers, .not_judged);
+        var top: ChargeTier = .not_judged;
         for (grid.cells, 0..) |*cell, index| {
             if (cell.* == '#') continue;
             const end = grid.centre(index);
@@ -355,7 +357,7 @@ fn movesShading(
             cell.* = '#';
             if (tiers.len == 0) continue;
             tiers[index] = judge.tier(end);
-            top = @max(top, tiers[index]);
+            top = top.best(tiers[index]);
         }
         // R-218: where Base-to-Base contact can be had, the cells within Engagement Range only
         // are not offered.
@@ -387,8 +389,8 @@ const Judge = struct {
         return geometry.movement_rules.chargeEndpointLegal(bare, &.{end}, ending.engaged);
     }
 
-    /// 3 where a Charge ends in Base-to-Base contact with a target, else 2.
-    fn tier(judge: Judge, end: Point) u8 {
+    /// Where a Charge ends against the targets.
+    fn tier(judge: Judge, end: Point) ChargeTier {
         const bare = judge.optimistic.?;
         const targets = judge.ending.?.engaged;
         return geometry.movement_rules.chargeTier(bare.board, bare.mover, end, targets);
@@ -432,9 +434,9 @@ pub fn followerReach(
         try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
     const charging = deploy == null and move.kind == .charge and move.charge_targets.len > 0;
-    const tiers = try arena.alloc(u8, if (charging) grid.cells.len else 0);
-    @memset(tiers, 0);
-    var top: u8 = 0;
+    const tiers = try arena.alloc(ChargeTier, if (charging) grid.cells.len else 0);
+    @memset(tiers, .not_judged);
+    var top: ChargeTier = .not_judged;
     const standing: followers_action.Standing = .{
         .ends = &own,
         .links = &links,
@@ -450,8 +452,8 @@ pub fn followerReach(
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
         if (preview.overlapsAny(taken, base)) continue;
         const level = geometry.movement_rules.levelWithUnit;
+        // `taken` starts with the Leading Model.
         if (!level(obstacles.board, own.mover, taken, base)) continue;
-        if (!level(obstacles.board, own.mover, &.{leader}, base)) continue;
         others.linking[asked] = base;
         const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
         if (!linked.isSet(asked)) continue;
@@ -459,17 +461,18 @@ pub fn followerReach(
         if (!charging) continue;
         // A spot that strands another Follower is shaded but never beats one that does not
         // (R-218), as Confirm judges the whole Unit.
-        tiers[index] = @max(1, followers_action.freeTier(&standing, at));
-        top = @max(top, tiers[index]);
+        tiers[index] = followers_action.freeTier(&standing, at).best(.neither);
+        top = top.best(tiers[index]);
     }
     if (charging) keepTop(grid.cells, tiers, top);
     return grid.shading();
 }
 
-/// Unshades the cells whose tier is below `top`; a tier of 0 is a cell this shading did not judge.
-fn keepTop(cells: []u8, tiers: []const u8, top: u8) void {
+/// Unshades the cells whose tier is below `top`; `.not_judged` is a cell this shading did not
+/// judge.
+fn keepTop(cells: []u8, tiers: []const ChargeTier, top: ChargeTier) void {
     for (cells, tiers) |*cell, tier| {
-        if (tier != 0 and tier < top) cell.* = '.';
+        if (tier != .not_judged and top.above(tier)) cell.* = '.';
     }
 }
 
@@ -609,6 +612,6 @@ fn axis(from: i32, to: i32, side: i32) Axis {
 
 test "keepTop keeps only the shaded cells of the top tier" {
     var cells = "###.#".*;
-    keepTop(&cells, &.{ 1, 3, 2, 0, 3 }, 3);
+    keepTop(&cells, &.{ .neither, .contact, .engaged, .not_judged, .contact }, .contact);
     try std.testing.expectEqualStrings(".#..#", &cells);
 }

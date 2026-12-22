@@ -31,6 +31,7 @@ const Model = @import("../unit.zig").Model;
 const Unit = @import("../unit.zig").Unit;
 const place_followers = geometry.place_followers;
 const movement_rules = geometry.movement_rules;
+const ChargeTier = movement_rules.ChargeTier;
 const Board = geometry.Board;
 const Circle = geometry.Circle;
 const Facing = geometry.Facing;
@@ -471,9 +472,11 @@ pub fn facingsMismatch(manual: []const Point, facings: []const Facing) bool {
 
 /// R-217: every Model of a Unit being set is level with the others.
 fn allLevel(board: *const Board, mover: Mover, set: []const Circle) bool {
+    var first: ?u8 = null;
     for (set) |circle| {
-        // A Model is level with itself, so the whole set may be compared.
-        if (!movement_rules.levelWithUnit(board, mover, set, circle)) return false;
+        const level = movement_rules.levelOf(board, mover, circle) orelse continue;
+        if (level != (first orelse level)) return false;
+        first = level;
     }
     return true;
 }
@@ -549,9 +552,6 @@ pub fn manualSpots(
     return .{ .spots = spots };
 }
 
-/// The cells of the grid the Models are set on (R-218), in 1/100 inch.
-const lattice_step = geometry.limits.grid_step_hundredths;
-
 /// What judging one Follower's spot against the others (R-218) needs.
 pub const Standing = struct {
     /// The Follower's own: for where it may end.
@@ -560,9 +560,9 @@ pub const Standing = struct {
     links: *const Obstacles,
     rule: movement_rules.EndRule,
     targets: []const ids.UnitId,
-    /// The Bases of the Models set, the Leading Model first: slot `slot` is the Follower, and
-    /// judging a spot writes its Base there.
-    circles: []Circle,
+    /// The Bases of the Models set, the Leading Model first; slot `slot` is the Follower's, which
+    /// a spot being judged stands in for.
+    circles: []const Circle,
     slot: usize,
 
     /// The Follower may be set at `at` with every other Model where it is: a legal end, Wholly
@@ -581,21 +581,24 @@ pub const Standing = struct {
             const level = movement_rules.levelWithUnit;
             if (!level(standing.ends.board, standing.ends.mover, &.{other}, base)) return false;
         }
-        circles[standing.slot] = base;
-        const linked = geometry.coherency.modelsInCoherency(standing.links, circles, 0);
+        var with: [geometry.limits.unit_model_count_max + 1]Circle = undefined;
+        @memcpy(with[0..circles.len], circles);
+        with[standing.slot] = base;
+        const all = with[0..circles.len];
+        const linked = geometry.coherency.modelsInCoherency(standing.links, all, 0);
         return linked.count() == circles.len;
     }
 
-    fn tierAt(standing: *const Standing, at: Point) u8 {
+    fn tierAt(standing: *const Standing, at: Point) ChargeTier {
         const board = standing.links.board;
         return movement_rules.chargeTier(board, standing.ends.mover, at, standing.targets);
     }
 };
 
-/// 0 where the Follower could not be set at `at`; else 3 where it would be in Base-to-Base
-/// contact with a target, 2 within Engagement Range of one, 1 otherwise.
-pub fn freeTier(standing: *const Standing, at: Point) u8 {
-    if (!standing.isFree(at)) return 0;
+/// `.not_judged` where the Follower could not be set at `at`; else where it would stand against
+/// the targets.
+pub fn freeTier(standing: *const Standing, at: Point) ChargeTier {
+    if (!standing.isFree(at)) return .not_judged;
     return standing.tierAt(at);
 }
 
@@ -633,32 +636,25 @@ pub fn outOfPriority(
             .circles = circles.items,
             .slot = slot,
         };
-        const kept = circles.items[slot];
-        const here = standing.tierAt(kept.centre);
-        defer circles.items[slot] = kept;
-        if (here < 3 and betterSpot(&standing, here)) try found.append(arena, model);
+        const here = standing.tierAt(circles.items[slot].centre);
+        if (here != .contact and betterSpot(&standing, here)) try found.append(arena, model);
     }
     return found.items;
 }
 
 /// A cell of the grid within Coherency range of the Leading Model where the Follower would stand
 /// in a tier above `here`.
-fn betterSpot(standing: *const Standing, here: u8) bool {
+fn betterSpot(standing: *const Standing, here: ChargeTier) bool {
     const leader = standing.circles[0];
-    const mover = standing.ends.mover;
-    const span = mover.coherency_distance + mover.reach() + leader.reach();
+    const span = geometry.grid.coherencySpan(standing.ends.mover, leader);
     // A better tier needs a target within Engagement Range of some cell of the box.
     if (!targetNear(standing, leader.centre, span)) return false;
-    var y = firstLattice(leader.centre.y - span);
-    while (y <= leader.centre.y + span) : (y += lattice_step) {
-        var x = firstLattice(leader.centre.x - span);
-        while (x <= leader.centre.x + span) : (x += lattice_step) {
-            const at: Point = .{ .x = x, .y = y };
-            if (!scene.onBattlefield(standing.ends.board.battlefield, at)) continue;
-            // The tier first: it costs least, and few cells beat the Follower's.
-            if (standing.tierAt(at) <= here) continue;
-            if (standing.isFree(at)) return true;
-        }
+    var cells: geometry.grid.Cells = .init(leader.centre, span);
+    while (cells.next()) |at| {
+        if (!scene.onBattlefield(standing.ends.board.battlefield, at)) continue;
+        // The tier first: it costs least, and few cells beat the Follower's.
+        if (!standing.tierAt(at).above(here)) continue;
+        if (standing.isFree(at)) return true;
     }
     return false;
 }
@@ -674,11 +670,6 @@ fn targetNear(standing: *const Standing, centre: Point, span: i32) bool {
             @abs(body.circle.centre.y - centre.y) <= gap) return true;
     }
     return false;
-}
-
-/// The first multiple of the grid step at or after `low`, and not before the edge.
-fn firstLattice(low: i32) i32 {
-    return @divFloor(@max(0, low) + lattice_step - 1, lattice_step) * lattice_step;
 }
 
 /// What a Coherency Link may not cross once the Leading Model has gone along `path`.
