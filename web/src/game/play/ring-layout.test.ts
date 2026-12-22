@@ -198,6 +198,17 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("puts the turn petals before X while an ability is armed", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    const ability = { kind: "ability", source: "unit" } as const;
+    expect(petalsOf({ ...from, armed: ability, turn: 8, cancel: true, info: false })).toEqual([
+      ability,
+      { kind: "turn", step: -8 },
+      { kind: "turn", step: 8 },
+      { kind: "cancel" },
+    ]);
+  });
+
   it("adds Auto coherency and X with no Action armed, for an answer that sets Models", () => {
     const from = { ...base, actions: [], acting: false, picking: null, info: false };
     expect(petalsOf({ ...from, coherency: true, cancel: true })).toEqual([
