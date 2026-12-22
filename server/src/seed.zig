@@ -136,11 +136,12 @@ fn finishedGame(
     ids: [players.len]api.UserId,
     ended_at_s: u32,
 ) !games.FinishedGame {
+    const limits = army_lists[match.seats[0]].limits;
     const settings: api.TableSettings = .{
-        .limits = army_lists[match.seats[0]].limits,
+        .limits = limits,
         .clock_minutes = null,
         .ranked = true,
-        .map = .default_skirmish,
+        .map = if (limits.scale == .skirmish) .default_skirmish else .hollowmere_divide,
         .private = false,
     };
     var game: games.FinishedGame = .{
