@@ -70,7 +70,16 @@ type Held = { listed: Listed } | { draft: Draft };
 function pointAimOf(options: AbilityPickOptions, draft: Draft): PointAim | null {
   const { aim, mode, unit, owner, ability, option, targets, facings } = draft;
   if (aim !== "point" || mode !== "use" || unit === null) return null;
-  const turns = [...facings.slice(0, targets.length), startFacing(options, draft)];
+  if (ability in token_abilities) {
+    // Shade for the open wall, as turned: the set ones are named already.
+    const { points_locked: locked } = draft;
+    const turns = [
+      ...facings.slice(0, locked),
+      facings[locked] ?? startFacing(options, draft, locked),
+    ];
+    return { unit, owner, ability, option, targets: targets.slice(0, locked), facings: turns };
+  }
+  const turns = [...facings.slice(0, targets.length), startFacing(options, draft, targets.length)];
   const next = { unit, owner, ability, option, targets, facings: turns };
   if (targets.length === 0 || opens(options, next)) return next;
   // Full: the next tap moves the last point, so shade as if it were not named. An ability that
@@ -149,7 +158,8 @@ function createEditing(
     const now = draft();
     if (now === null) return;
     // A point a token ability sets starts as it lies already, or square.
-    const faced = "target" in part ? { ...part, facing: startFacing(options, now) } : part;
+    const faced =
+      "target" in part ? { ...part, facing: startFacing(options, now, now.targets.length) } : part;
     put(edit(now, faced));
     if (!("pay" in part || "discount" in part)) return;
     const next = draft();
@@ -196,6 +206,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
       showEdges(null);
     },
     ...turns(options, draft, path, change),
+    ...steps(options, draft, change),
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -367,6 +378,40 @@ function turns(
 }
 
 /**
+ * Checking a wall sets it and asks for the next; with none left the ability is aimed, and sends
+ * if nothing is owed.
+ */
+function steps(
+  options: AbilityPickOptions,
+  draft: () => Draft | null,
+  change: (part: Edit) => void,
+) {
+  const stepping = () => {
+    const now = draft();
+    return (
+      now?.aim === "point" &&
+      now.ability in token_abilities &&
+      now.targets.length > now.points_locked
+    );
+  };
+  return {
+    /** A check on the open wall would set it rather than send. */
+    stepping,
+    /** True where the check was spent setting a wall or showing what is owed. */
+    step(): boolean {
+      const now = draft();
+      if (now?.aim !== "point" || !(now.ability in token_abilities)) return false;
+      change({ lock: true });
+      const asked = askedOf(draft() ?? now);
+      if (asked !== null && opens(options, asked)) return true;
+      change({ aim: "none" });
+      const done = draft();
+      return done !== null && !settledOf(options, done);
+    },
+  };
+}
+
+/**
  * The wall tokens of the seat in the view's order, which is token id order as the engine's
  * `wallsOf` has it: the ones a Telekinetic Push pairs with its points.
  */
@@ -376,9 +421,9 @@ function wallsOf(options: AbilityPickOptions) {
 }
 
 /** What a point added to the draft is first turned to. */
-function startFacing(options: AbilityPickOptions, draft: Draft): number {
+function startFacing(options: AbilityPickOptions, draft: Draft, index: number): number {
   if (draft.ability !== "telekinetic_push") return 0;
-  return wallsOf(options)[draft.targets.length]?.circle.facing ?? 0;
+  return wallsOf(options)[index]?.circle.facing ?? 0;
 }
 
 // What a kind of token is set as does not change: asked once per engine.
@@ -397,13 +442,13 @@ const tokenBaseOf = (options: AbilityPickOptions, ability: AbilityId): Base | nu
   return found.ok;
 };
 
-/** The last token point and its way, if the token it sets is not round. */
+/** The open token point and its way, if the token it sets is not round. */
 function turning(options: AbilityPickOptions, draft: Draft | null) {
-  if (draft === null) return null;
+  if (draft === null || draft.aim !== "point") return null;
   const base = tokenBaseOf(options, draft.ability);
   if (base === null || !turnable(base)) return null;
   const index = draft.targets.map((target) => "point" in target).lastIndexOf(true);
-  if (index < 0) return null;
+  if (index < draft.points_locked) return null;
   return { index, facing: draft.facings[index] ?? 0 };
 }
 
@@ -442,11 +487,26 @@ function pointAt(options: AbilityPickOptions, draft: Draft, world: Point): Point
 function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
   const point = pointAt(options, draft, world);
   const target = { point };
+  if (draft.ability in token_abilities) return wallPointed(options, draft, world);
   if (namedNear(draft, onMap(options.view(), world)) !== undefined) return { target };
   const shaded = pointAimOf(options, draft)?.targets.length ?? draft.targets.length;
   if (shaded < draft.targets.length) return { target, replaces: true };
   const taken = pointsOf(draft).some((at) => at.x === point.x && at.y === point.y);
   return taken ? null : { target };
+}
+
+/**
+ * A wall point: a tap moves the open wall, even a nudge, and one set by a check stays. With none
+ * open, a tap adds one. X takes the whole ability back.
+ */
+function wallPointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
+  const to = onMap(options.view(), world);
+  const locked = pointsOf(draft).slice(0, draft.points_locked);
+  const set = locked.some((at) => Math.hypot(at.x - to.x, at.y - to.y) <= tap_slop_world);
+  if (set) return null;
+  const shading = options.board.shading();
+  const point = shading.kind === "ok" ? (nearestOpen(shading.value, to) ?? to) : to;
+  return { target: { point }, replaces: draft.targets.length > draft.points_locked };
 }
 
 /** What a tap names when a Unit under it makes no difference; null when the aim is on Units. */

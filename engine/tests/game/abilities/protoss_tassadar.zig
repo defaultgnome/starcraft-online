@@ -1,6 +1,7 @@
 //! Game tests: the abilities of `abilities/protoss/tassadar.zig`.
 
 const std = @import("std");
+const data = @import("data");
 const engine = @import("engine");
 const at = GameScenario.at;
 const expect = std.testing.expect;
@@ -312,4 +313,56 @@ test "Khala's Gift: the friend's first Special Ability costs 1 PE less" {
     var feedback = GameScenario.Use{ .unit = templar, .ability = .feedback };
     feedback.targets = &.{.{ .unit = enemy }};
     try expectEqual(.cost_unpaid, (try s.use(feedback)).rejected);
+}
+
+fn cellNear(shading: engine.query.Shading, x: i32, y: i32) u8 {
+    const step: i32 = @intCast(shading.step);
+    const column: usize = @intCast(@divFloor(x - shading.first.x, step));
+    const row: usize = @intCast(@divFloor(y - shading.first.y, step));
+    return shading.cells[row * shading.columns + column];
+}
+
+fn shadedBy(
+    s: *GameScenario,
+    ability: data.AbilityId,
+    tassadar: engine.UnitId,
+    set: []const engine.Target,
+) !engine.query.Shading {
+    return engine.query.pointTargets(s.arena.allocator(), s.view(), .{
+        .unit = tassadar,
+        .owner = .{ .unit = tassadar },
+        .ability = ability,
+        .targets = set,
+    });
+}
+
+test "Force Wall: the ground it may go is shaded before the first wall is set" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    const none = try shadedBy(&s, .force_wall, tassadar, &.{});
+    try expectEqual('#', cellNear(none, 1000, 1500));
+    try expectEqual('.', cellNear(none, 1000, 3000));
+    // Two walls set: a third point is refused, so nothing is shaded.
+    const set: [2]engine.Target = .{ .{ .point = at(1000, 1500) }, .{ .point = at(1500, 1000) } };
+    const full = try shadedBy(&s, .force_wall, tassadar, &set);
+    try expectEqual('.', cellNear(full, 1000, 1700));
+    // One point alone is still no use.
+    const base = GameScenario.Use{ .unit = tassadar, .ability = .force_wall, .payment = &.{0} };
+    const one = try aimed(&s, base, &.{at(1000, 1500)});
+    try expectEqual(.target_illegal, (try s.use(one)).rejected);
+}
+
+test "Telekinetic Push: the ground a wall may go is shaded before the first is aimed" {
+    var s = GameScenario.init(open_ground);
+    defer s.deinit();
+    const tassadar = try s.put(0, .tassadar, .{ .at = &.{at(1000, 1000)} });
+    try wall(&s, 1, 0, at(1000, 1500));
+    try wall(&s, 2, 0, at(1500, 1000));
+    try s.deal(0, &.{templar_caste});
+    try s.activation(.movement, 0);
+    const none = try shadedBy(&s, .telekinetic_push, tassadar, &.{});
+    try expectEqual('#', cellNear(none, 1000, 1800));
 }
