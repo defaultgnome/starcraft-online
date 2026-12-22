@@ -158,6 +158,7 @@ function menuOf(
     label: targetLabel(options, pick, target),
     selected: pick.target === target.unit,
     choose: () => void aim(target.unit),
+    onBoard: true as const,
   }));
   return { rows: [weapons.length > 1 ? weapons : [], targets], note: noteOf(pick) };
 }

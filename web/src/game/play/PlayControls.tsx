@@ -18,7 +18,7 @@ import {
 import { ColumnChoices } from "./ColumnChoices";
 import { DecisionPrompt } from "./DecisionPrompt";
 import { FormationControls } from "./FormationControls";
-import { PickMenu } from "./PickMenu";
+import { cardQuiet, PickMenu, quiet_class } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
 import type { Staged } from "./staged";
@@ -198,7 +198,9 @@ function Card(props: Strip & { decision: Decision }) {
             ].join(" ")
           : "bottom-3 max-h-[45%] max-md:max-h-[35%] w-[min(42rem,calc(100%-2rem))] p-3",
         // Casualties are picked on the board; the list is there for keyboard users who tab to it.
-        "casualties" in props.decision && "[&:not(:focus-within)]:sr-only",
+        ("casualties" in props.decision ||
+          (!asksQuestion(props.decision) && cardQuiet(props.play))) &&
+          quiet_class,
       ]}
     >
       <Show when={asksQuestion(props.decision)}>
