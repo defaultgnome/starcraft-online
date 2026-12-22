@@ -91,6 +91,9 @@ pub const MoveCheck = struct {
         /// The waypoints' way is longer than the distance.
         too_far,
         target_not_engaged,
+        /// A Charge's Leading Model ends within Engagement Range only, though Base-to-Base contact
+        /// with a target is within the distance (R-218).
+        not_base_to_base,
         /// A Disengage with no legal end in reach stays and fails (R-063): its Leading Model is
         /// removed.
         disengage_fails,
@@ -178,7 +181,7 @@ pub fn judged(reader: *const Reader, move: Move) Error!Judged {
 pub fn snappedEnd(reader: *const Reader, move: Move, problem: MoveCheck.Problem) Error!?Point {
     if (move.waypoints != null) return null;
     switch (problem) {
-        .end_illegal, .no_way, .too_far, .target_not_engaged => {},
+        .end_illegal, .no_way, .too_far, .target_not_engaged, .not_base_to_base => {},
         .blocked, .disengage_fails, .in_reserves => return null,
     }
     const way = try wayOf(reader, move);
@@ -275,11 +278,15 @@ pub const FollowersCheck = struct {
     problem: ?Problem,
     /// The Followers out of Coherency: a move that goes ahead anyway removes them (R-201).
     out_of_coherency: []const ids.ModelIndex = &.{},
+    /// The Followers of a Charge that a better spot is free for (R-218).
+    out_of_priority: []const ids.ModelIndex = &.{},
 
     pub const Problem = enum {
         /// Not one position per Follower, off the battlefield, or not a legal end.
         end_illegal,
         not_in_coherency,
+        /// A Charge's Followers: some could stand nearer the target (R-218), `out_of_priority`.
+        charge_priority,
     };
 };
 
@@ -338,10 +345,14 @@ pub fn followersCheckOf(
     for (spots) |spot| {
         if (spot.at == null) try removed.append(arena, spot.model);
     }
-    return .{
-        .problem = if (removed.items.len > 0) .not_in_coherency else null,
-        .out_of_coherency = removed.items,
-    };
+    const farther = try followers_action.outOfPriority(arena, &leader.obstacles, request, spots);
+    const problem: ?FollowersCheck.Problem = if (removed.items.len > 0)
+        .not_in_coherency
+    else if (farther.len > 0)
+        .charge_priority
+    else
+        null;
+    return .{ .problem = problem, .out_of_coherency = removed.items, .out_of_priority = farther };
 }
 
 /// Moving by the Unit's movement rules, as the server's moves do.
@@ -662,6 +673,8 @@ fn judgeMove(
     } else if (found.problem == null and ending.engaged.len > 0) {
         if (!movement_rules.chargeEndpointLegal(obstacles, found.path, ending.engaged)) {
             found.problem = .target_not_engaged;
+        } else if (try couldTouch(arena, obstacles, found.path, ending.engaged, distance)) {
+            found.problem = .not_base_to_base;
         }
     } else if (found.problem == null and ending.closing.len > 0) {
         const kept = try keepsEngagement(arena, obstacles, move.leader, ending, found.path);
@@ -670,9 +683,27 @@ fn judgeMove(
     return found;
 }
 
+/// R-218: the Leading Model ends within Engagement Range only, though some end within `distance`
+/// is in Base-to-Base contact with a target.
+fn couldTouch(
+    arena: Allocator,
+    obstacles: *const geometry.obstacles.Obstacles,
+    path: []const Point,
+    targets: []const ids.UnitId,
+    distance: u32,
+) Allocator.Error!bool {
+    const after = movement_rules.boardAfterPath(obstacles.board, obstacles.mover, path);
+    const end = path[path.len - 1];
+    if (movement_rules.chargeTier(&after, obstacles.mover, end, targets) == 3) return false;
+    return geometry.charge_end.contactReachable(arena, obstacles, path[0], distance, targets);
+}
+
 fn goalOf(ending: Ending) geometry.place_followers.Goal {
-    if (ending.closing.len == 0) return .keep_shape;
-    return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+    if (ending.closing.len > 0) {
+        return .{ .close_ranks = .{ .engaged = ending.closing, .pinned = ending.pinned } };
+    }
+    if (ending.engaged.len > 0) return .{ .charge = ending.engaged };
+    return .keep_shape;
 }
 
 /// Rules 8.8.1: a Close Ranks may not Disengage, which only its Followers' spots can tell.
@@ -819,7 +850,17 @@ fn nearestLegalEnd(
     if (ending.closing.len > 0) {
         return firstKeeping(arena, &found, obstacles, index, ending, engaging.items);
     }
-    return firstCharging(arena, &found, obstacles, engaging.items, ending.engaged);
+    // R-218: an end in Base-to-Base contact comes before any within Engagement Range only.
+    var touching: std.ArrayList(Point) = .empty;
+    var near_only: std.ArrayList(Point) = .empty;
+    for (engaging.items) |end| {
+        const mover = obstacles.mover;
+        const tier = movement_rules.chargeTier(optimistic.board, mover, end, ending.engaged);
+        try (if (tier == 3) touching else near_only).append(arena, end);
+    }
+    const contact = try firstCharging(arena, &found, obstacles, touching.items, ending.engaged);
+    if (contact) |end| return end;
+    return firstCharging(arena, &found, obstacles, near_only.items, ending.engaged);
 }
 
 /// `snappedEnd` for a PLACE: the Model is set, not moved, so no way to it is asked for.

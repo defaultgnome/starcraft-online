@@ -232,7 +232,7 @@ test "DISPLACEMENT: a Charge ending on the token sets it beside the Leading Mode
     const marauders = try scenario.unit(1, .marauder, 1, &.{});
     try scenario.place(roaches, &.{at(1000, 1000)});
     try scenario.place(marauders, &.{at(1876, 1000)});
-    try displacementToken(&scenario, 1, at(1700, 1000));
+    try displacementToken(&scenario, 1, at(1750, 1000));
     try scenario.decide(.{ .activation = .{ .player = 0 } });
     try scenario.forceDice(&.{3});
     const declared: engine.Command = .{ .declare_charge = .{
@@ -240,7 +240,7 @@ test "DISPLACEMENT: a Charge ending on the token sets it beside the Leading Mode
         .targets = &.{marauders},
     } };
     _ = try scenario.command(0, declared);
-    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
+    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1750, 1000) } });
     try expect(result == .accepted);
     try settle(&scenario);
     try expectBeside(&scenario, scenario.unitOf(roaches).models[0]);
@@ -403,14 +403,14 @@ test "Gliding: a Charge ending on the drone sets it beside the Leading Model" {
     try scenario.phase(1, .assault);
     const roaches = try scenario.put(0, .roach, .{ .at = &.{at(1000, 1000)} });
     const marauders = try scenario.put(1, .marauder, .{ .at = &.{at(1876, 1000)} });
-    const glider = try drone(&scenario, 1, at(1700, 1000));
+    const glider = try drone(&scenario, 1, at(1750, 1000));
     try scenario.decide(.{ .activation = .{ .player = 0 } });
     try scenario.forceDice(&.{3});
     _ = try scenario.command(0, .{ .declare_charge = .{
         .unit = roaches,
         .targets = &.{marauders},
     } });
-    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1700, 1000) } });
+    const result = try scenario.command(0, .{ .charge_move = .{ .to = at(1750, 1000) } });
     try expect(result == .accepted);
     try settle(&scenario);
     try expectDroneBeside(&scenario, glider, scenario.unitOf(roaches).models[0]);

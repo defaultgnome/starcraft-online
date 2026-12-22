@@ -332,7 +332,8 @@ test "R-049 W1 slowed by Concussive Shells, a 6 makes the 7 inch Charge and a fi
     try worked.chargeIntoShells(6);
     // Speed 4, less 2, and the 6.
     try expectEqual(800, worked.s.view().decisionTop().?.charge_move.distance);
-    const to = at(Worked.start.x + 700, Worked.start.y);
+    // Base-to-Base contact is the full 8 inches (R-218): 7 would Engage but stop short of it.
+    const to = at(Worked.start.x + 800, Worked.start.y);
     try accept(&worked.s, 0, .{ .charge_move = .{ .to = to } });
     try expect(worked.s.reader().engaged(worked.roaches));
     try expectEqual(0, worked.s.resolvingCount());

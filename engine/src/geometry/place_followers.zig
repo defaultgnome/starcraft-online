@@ -301,7 +301,8 @@ fn prepareGoal(search: *Search, followers: []const Follower) Allocator.Error!voi
         .keep_shape => {},
         .charge => |targets| {
             search.contacts = try contactSpots(search, targets);
-            search.in_reach = try gridSpots(search, targets);
+            // The cells of the world grid, which the preview shades and Confirm judges (R-218).
+            search.in_reach = try cellSpots(search, targets);
         },
         .close_ranks => |close| {
             assert(search.pinned.len == close.pinned.len);
@@ -381,6 +382,44 @@ fn contactSpots(search: *const Search, units: []const ids.UnitId) Allocator.Erro
     }
     std.mem.sort(Point, found.items, search.leader.centre, nearerTo);
     return found.items;
+}
+
+/// The cells of the world grid (multiples of the search step) In Coherency range where a Model
+/// may end and Engaged with a Model of `units`, nearest the Leading Model first: the cells the
+/// preview shades and Confirm judges (R-218), which the grid round the Leading Model may miss.
+fn cellSpots(search: *const Search, units: []const ids.UnitId) Allocator.Error![]Point {
+    var found: std.ArrayList(Point) = .empty;
+    const middle = search.leader.centre;
+    const span = search.ends.mover.coherency_distance + search.leader.reach() +
+        search.ends.mover.reach();
+    var y = firstCell(middle.y - span);
+    while (y <= middle.y + span) : (y += search_step_hundredths) {
+        var x = firstCell(middle.x - span);
+        while (x <= middle.x + span) : (x += search_step_hundredths) {
+            const centre: Point = .{ .x = x, .y = y };
+            if (!onBattlefield(search, centre) or !inRange(search, centre)) continue;
+            if (!engagesAny(search, centre, units) or !mayEnd(search, centre)) continue;
+            try found.append(search.arena, centre);
+        }
+    }
+    std.mem.sort(Point, found.items, middle, nearerTo);
+    // Base contact within the tolerance of R-218 first: `firstContact` finds only exact contact,
+    // and Confirm judges these cells.
+    var touching: std.ArrayList(Point) = .empty;
+    var rest: std.ArrayList(Point) = .empty;
+    const mover = search.ends.mover;
+    for (found.items) |centre| {
+        const tier = movement_rules.chargeTier(&search.after, mover, centre, units);
+        try (if (tier == 3) touching else rest).append(search.arena, centre);
+    }
+    try touching.appendSlice(search.arena, rest.items);
+    return touching.items;
+}
+
+/// The first multiple of the search step at or after `low`, and not before the edge.
+fn firstCell(low: i32) i32 {
+    const step = search_step_hundredths;
+    return @divFloor(@max(0, low) + step - 1, step) * step;
 }
 
 /// The grid's spots In Coherency range where a Model may end, in grid order; with `engaged`,

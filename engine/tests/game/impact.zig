@@ -14,10 +14,10 @@ const table: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &
 
 /// Where the charging Leading Model stands.
 const start: Point = .{ .x = 1000, .y = 1000 };
-/// An end Engaged with both Marauders.
-const between: Point = .{ .x = 1500, .y = 1125 };
-/// The Follower in Base contact behind it: Supporting Rank against both.
-const behind: Point = .{ .x = 1374, .y = 1125 };
+/// An end in Base contact with both Marauders.
+const between: Point = .{ .x = 1610, .y = 1125 };
+/// A Follower in Base contact with the Leading Model and the first Marauder only.
+const behind: Point = .{ .x = 1509, .y = 1049 };
 
 const Fight = struct {
     roaches: engine.UnitId,
@@ -84,12 +84,13 @@ test "worked example p22: the charger splits IMPACT dice between the Units it En
     try declareBoth(&scenario, fight);
     // Every IMPACT die misses: no Armour Roll follows.
     try scenario.forceDice(&.{ 1, 1, 1, 1 });
-    const events = (try moveBetween(&scenario, &.{ 1, 3 })).accepted;
-    try expectImpactDice(events, &.{ 1, 3 }, 4);
+    // The Follower is in the ranks of the first Marauder only, so it takes at most 3 of the 4.
+    const events = (try moveBetween(&scenario, &.{ 3, 1 })).accepted;
+    try expectImpactDice(events, &.{ 3, 1 }, 4);
 }
 
 /// A Follower in Base contact with the Leading Model and the second Marauder only.
-const beside_second: Point = .{ .x = 1500, .y = 1251 };
+const beside_second: Point = .{ .x = 1509, .y = 1201 };
 
 test "a Model in the ranks of one target gives it all its dice; a split that cannot be is refused" {
     var scenario = GameScenario.init(table);
@@ -145,7 +146,7 @@ test "R-176 IMPACT reaches a Structure: only abilities cannot target it" {
     try scenario.place(pylon, &.{.{ .x = 1800, .y = 1000 }});
     try scenario.decide(.{ .activation = .{ .player = 0 } });
     const roach_radius = scenario.unitOf(roaches).models[0].base.circle.radius;
-    const lead_x = 1800 - scenario.unitOf(pylon).models[0].base.circle.radius - roach_radius - 20;
+    const lead_x = 1800 - scenario.unitOf(pylon).models[0].base.circle.radius - roach_radius;
     try scenario.forceDice(&.{6});
     const declared = try scenario.command(0, .{ .declare_charge = .{
         .unit = roaches,
@@ -153,9 +154,18 @@ test "R-176 IMPACT reaches a Structure: only abilities cannot target it" {
     } });
     _ = declared.accepted;
     try scenario.forceDice(&.{ 1, 1, 1, 1 });
+    // The Follower touches the Leading Model and the Pylon: the third corner of their triangle.
+    const pylon_radius = scenario.unitOf(pylon).models[0].base.circle.radius;
+    const apart: f64 = @floatFromInt(roach_radius + pylon_radius);
+    const side: f64 = @floatFromInt(2 * roach_radius);
+    const along = side * side / (2 * apart);
+    const corner: Point = .{
+        .x = lead_x + @as(i32, @intFromFloat(@ceil(along))) + 1,
+        .y = 1000 - @as(i32, @intFromFloat(@ceil(@sqrt(side * side - along * along)))) - 1,
+    };
     const moved = try scenario.command(0, .{ .charge_move = .{
         .to = .{ .x = lead_x, .y = 1000 },
-        .followers = &.{.{ .x = lead_x - 2 * roach_radius, .y = 1000 }},
+        .followers = &.{corner},
         .impact = &.{4},
     } });
     try expectImpactDice(moved.accepted, &.{4}, 4);
@@ -176,6 +186,9 @@ test "IMPACT on a HIDDEN target is refused; it receives none" {
     try expectImpactDice(events, &.{4}, 4);
 }
 
+/// The Leading Model in Base contact with the second Marauder alone.
+const alone_second: Point = .{ .x = 1500, .y = 1251 };
+
 test "a split names every declared target: one destroyed since takes 0, and the rest keep place" {
     var scenario = GameScenario.init(table);
     defer scenario.deinit();
@@ -183,10 +196,10 @@ test "a split names every declared target: one destroyed since takes 0, and the 
     try declareBoth(&scenario, fight);
     // As a Reaction might: the first Marauder is gone before the move.
     try scenario.apply(.{ .model_removed = .{ .unit = fight.first, .model = 0 } });
-    const supporting: Point = .{ .x = 1374, .y = 1251 };
+    const supporting: Point = .{ .x = 1562, .y = 1141 };
     for ([_][]const u16{ &.{ 4, 0 }, &.{4}, &.{ 2, 2 } }) |split| {
         const result = try scenario.command(0, .{ .charge_move = .{
-            .to = beside_second,
+            .to = alone_second,
             .followers = &.{supporting},
             .impact = split,
         } });
@@ -194,7 +207,7 @@ test "a split names every declared target: one destroyed since takes 0, and the 
     }
     try scenario.forceDice(&.{ 1, 1, 1, 1 });
     const events = (try scenario.command(0, .{ .charge_move = .{
-        .to = beside_second,
+        .to = alone_second,
         .followers = &.{supporting},
         .impact = &.{ 0, 4 },
     } })).accepted;

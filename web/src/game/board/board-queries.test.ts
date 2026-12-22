@@ -70,6 +70,19 @@ describe("hand-placed followers (R-001)", () => {
   const engineWith = (problem: "end_illegal" | null) =>
     previewing({ check: legal, spots, followers_check: { problem } });
 
+  test("a Charge's hands out of priority stay put and name who could stand closer (R-218)", () => {
+    const followers_check = {
+      problem: "charge_priority",
+      out_of_coherency: [],
+      out_of_priority: [2],
+    };
+    const { engine } = previewing({ check: legal, spots, followers_check });
+    expect(previewOf(engine, view, move, placed)).toMatchObject({
+      kind: "ok",
+      value: { lost: [], manual: everyone, hand_problem: "charge_priority", out_of_priority: [2] },
+    });
+  });
+
   test("a legal hand placement saves the lost Model and puts every follower", () => {
     const { engine, previewMove } = engineWith(null);
     const preview = previewOf(engine, view, move, placed);

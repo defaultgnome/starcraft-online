@@ -67,7 +67,9 @@ export function drawPreview(
     const model = unit.models[spot.model];
     if (spot.at === null || model === undefined) continue;
     if (refused.some((hand) => hand.model === spot.model)) continue;
-    const tint = spot.in_coherency ? colour : palette.bad;
+    // A Charge's Model that could stand closer is red, as the ones out of Coherency (R-218).
+    const short = preview.out_of_priority.includes(spot.model);
+    const tint = spot.in_coherency && !short ? colour : palette.bad;
     ghost(ctx, camera, spot.at, model.base, spot.facing, tint);
   }
   for (const { model, at, facing } of refused) {
