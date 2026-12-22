@@ -278,8 +278,11 @@ export function petalsOf(from: {
   /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
   placing?: boolean;
 }): Petal[] {
-  if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
-  if (from.placing) return [];
+  if (from.picking !== null) {
+    const entries: Petal[] = from.picking.map((entry) => ({ kind: "entry", entry }));
+    return from.cancel ? [...entries, { kind: "cancel" }] : entries;
+  }
+  if (from.placing) return from.cancel ? [{ kind: "cancel" }] : [];
   const petals: Petal[] = [];
   if (from.armed !== null) {
     petals.push(from.armed);
