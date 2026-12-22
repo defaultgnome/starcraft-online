@@ -33,12 +33,13 @@ pub fn printed(
     }
 }
 
-/// What a Faction, Tactical or Creep Card prints.
+/// What a Faction, Tactical, Creep or Virus Card prints.
 pub fn cardAbilities(version: RulesVersion, card: CardRef) []const data.AbilityText {
     return switch (card) {
         .faction => |id| content.factionCard(version, id).abilities,
         .tactical => |id| content.tacticalCard(version, id).abilities,
         .creep => |id| content.creepCard(version, id).abilities,
+        .virus => |id| content.virusCard(version, id).abilities,
     };
 }
 

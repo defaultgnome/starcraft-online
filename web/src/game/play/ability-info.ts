@@ -34,7 +34,8 @@ export function optionName(
 export function cardOf(content: ContentData, ref: CardRef) {
   if ("faction" in ref) return byId(content.faction_cards, ref.faction);
   if ("tactical" in ref) return byId(content.tactical_cards, ref.tactical);
-  return byId(content.creep_cards, ref.creep);
+  if ("creep" in ref) return byId(content.creep_cards, ref.creep);
+  return byId(content.virus_cards, ref.virus);
 }
 
 /** The printed ability: of the Unit's profile and upgrades, or of the player's card. */

@@ -36,6 +36,7 @@ const players: [PlayerInfo, PlayerInfo] = [
       faction_card: "raynors_raiders",
       tactical_cards: ["barracks", "academy"],
       creep_card: null,
+      virus_card: null,
     },
   },
   {
@@ -47,6 +48,7 @@ const players: [PlayerInfo, PlayerInfo] = [
       faction_card: "terran_armed_forces",
       tactical_cards: ["factory", "armory"],
       creep_card: null,
+      virus_card: null,
     },
   },
 ];

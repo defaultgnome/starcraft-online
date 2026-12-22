@@ -23,6 +23,9 @@ pub const TriggerKind = enum {
     action_resolved,
     activation_started,
     activation_ending,
+    /// After the Activation is over and the next one asked: a passive may start an attack here
+    /// (the `activation_ending` notify may not ask anything).
+    activation_ended,
     action_started,
     attack_resolved,
     ability_resolved,
@@ -54,6 +57,7 @@ pub const Trigger = union(TriggerKind) {
     action_resolved: Action,
     activation_started: Event.UnitRef,
     activation_ending: Event.UnitRef,
+    activation_ended: Event.UnitRef,
     action_started: Action,
     attack_resolved: AttackResolved,
     ability_resolved: Ability,
@@ -89,7 +93,9 @@ pub const Trigger = union(TriggerKind) {
             .armour_roll, .damage_total, .evade_roll => |damage| two(damage.unit, damage.attacker),
             .model_destroyed => |model| two(model.unit, null),
             .unit_destroyed, .unit_deployed, .hidden_lost => |ref| two(ref.unit, null),
-            .activation_started, .activation_ending, .place_resolved => |ref| two(ref.unit, null),
+            .activation_started, .activation_ending, .activation_ended, .place_resolved => |ref| {
+                return two(ref.unit, null);
+            },
             .action_resolved, .action_started, .move_ended => |action| two(action.unit, null),
             .ability_resolved, .ability_cost => |used| two(used.unit, null),
             .debuff_received => |debuff| two(debuff.unit, debuff.from_unit),
@@ -135,9 +141,16 @@ pub const Trigger = union(TriggerKind) {
         unit: ids.UnitId,
         owner: ids.PlayerId,
         amount: u8,
+        /// The Unit had INFESTATION before the removal (a Destroyed Unit's Statuses end first).
+        was_infested: bool = false,
         /// The Unit's Models as they stood before the removal: a Destroyed Unit has none left
         /// to measure to.
         stood: []const geometry.Circle,
+
+        /// A Destroyed infested 0-Supply token reduces nothing: only Stukov's listeners hear it.
+        pub fn lost(self: SupplyReduced) bool {
+            return self.amount > 0;
+        }
     };
 
     /// An ability, as it resolves or is priced.
@@ -170,6 +183,8 @@ pub const Trigger = union(TriggerKind) {
     pub const ModelDestroyed = struct {
         unit: ids.UnitId,
         position: geometry.Point,
+        /// How many of the Unit's Models one removal took (Detonation: "each Model").
+        together: u8 = 1,
     };
 
     /// `attack_declared` comes once per target of a Batch, the primary target's first.

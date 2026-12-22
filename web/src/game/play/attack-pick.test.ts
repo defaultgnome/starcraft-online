@@ -499,6 +499,7 @@ describe("createAttackPick for a Close Ranks", () => {
             followers: [],
             facing: null,
             follower_facings: [],
+            towards: null,
           },
         }),
       );
@@ -506,5 +507,59 @@ describe("createAttackPick for a Close Ranks", () => {
       expect(stage).toHaveBeenLastCalledWith(null);
       dispose();
     });
+  });
+});
+
+describe("createAttackPick with a Flamer Template", () => {
+  const flaming = {
+    units: [
+      {
+        id: "firebat",
+        name: "Firebat",
+        weapons: [{ id: "flamethrower", name: "Flamethrower", phase: "assault" }],
+        upgrades: [],
+      },
+    ],
+  } as unknown as ContentData;
+  const at = (x: number) => ({ position: { x, y: 0 } });
+  const board = {
+    units: [
+      { id: 1, owner: 0, profile: "firebat", models: [at(0), at(900), at(500)] },
+      { id: 8, owner: 1, profile: "marine", models: [at(1000)] },
+    ],
+  } as unknown as GameView;
+
+  // Only Models 0 and 2 act against the target: the first `count` Models would be wrong.
+  const flamersFor = (acting: number[], count: number) => {
+    const stage = vi.fn();
+    const engine = {
+      unitWeapons: () => ({
+        ok: [{ weapon: "flamethrower", upgrade: null, models: 3, usable: true, flamer_models: 2 }],
+      }),
+      validTargets: () => ({ ok: [{ unit: 8, dice: 4, spotter: null, uses: null, acting }] }),
+      eligibleReactions: () => ({ ok: [] }),
+    } as unknown as Engine;
+    createRoot((dispose) => {
+      const pick = createAttackPick({
+        view: () => board,
+        engine: () => engine,
+        content: () => flaming,
+        stage,
+      });
+      pick.start(1, "ranged_attack");
+      pick.tap(8);
+      flush();
+      pick.menu()?.rows[2]?.[count]?.choose();
+      dispose();
+    });
+    return stage.mock.lastCall?.[0]?.flamers;
+  };
+
+  it("names a Model that acts against the target, not Model 0", () => {
+    expect(flamersFor([1, 2], 1)).toEqual([1]);
+  });
+
+  it("takes the acting Models nearest the target first", () => {
+    expect(flamersFor([0, 1, 2], 2)).toEqual([1, 2]);
   });
 });

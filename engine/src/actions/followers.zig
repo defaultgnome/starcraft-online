@@ -7,6 +7,7 @@ const assert = std.debug.assert;
 const abilities = @import("../abilities.zig");
 const artefact_hunt = @import("../missions/artefact_hunt.zig");
 const displacement = @import("displacement.zig");
+const fire_wall = @import("../abilities/fire_wall.zig");
 const casualties = @import("../attack/casualties.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const content = @import("../content.zig");
@@ -705,6 +706,18 @@ fn removeCrushed(
     for (board.tokens, 0..) |token, index| {
         if (crossed & (@as(geometry.board.TokenMask, 1) << @intCast(index)) == 0) continue;
         try exec.emit(.{ .token_removed = .{ .id = token.id } });
+    }
+    try burnFireWalls(exec, staged, path);
+}
+
+/// A Fire Wall the Leading Model's path passes through burns the moving Unit, Flying or not.
+fn burnFireWalls(exec: *Exec, staged: *const Staged, path: []const Point) Exec.Error!void {
+    const mover = staged.obstacles.mover;
+    for (staged.obstacles.board.tokens) |body| {
+        const held = exec.view().findToken(body.id) orelse continue;
+        if (held.kind != .fire_wall) continue;
+        if (!movement_rules.sweepTouches(mover, path, body.circle)) continue;
+        try fire_wall.burn(exec, exec.state.resolving.len, staged.unit.id, held.*);
     }
 }
 

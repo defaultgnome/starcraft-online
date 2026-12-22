@@ -38,6 +38,7 @@ fn build(version: RulesVersion) [id_count]AbilityLimits {
     for (cards.faction_cards) |card| for (card.abilities) |ability| note(&limits, ability);
     for (cards.tactical_cards) |card| for (card.abilities) |ability| note(&limits, ability);
     for (cards.creep_cards) |card| for (card.abilities) |ability| note(&limits, ability);
+    for (cards.virus_cards) |card| for (card.abilities) |ability| note(&limits, ability);
     return limits;
 }
 

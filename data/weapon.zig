@@ -3,7 +3,16 @@
 const WeaponId = @import("weapon_id.zig").WeaponId;
 
 /// Rules 2.4.2 type tags.
-pub const CombatTag = enum { armoured, biological, light, mechanical, psionic, flying, ground };
+pub const CombatTag = enum {
+    armoured,
+    biological,
+    light,
+    mechanical,
+    psionic,
+    flying,
+    ground,
+    infested,
+};
 
 pub const Weapon = struct {
     id: WeaponId,
@@ -47,6 +56,12 @@ pub const Weapon = struct {
 
 /// The Blast Template (D2): 5 inch. Psionic Storm and Siege Tank blasts use it.
 pub const blast_template_inches: u8 = 5;
+
+/// The Flamer Template (R-208): a straight-sided trapezoid, 8 inch long, its narrow end at the
+/// attacker's base and its far end 3 inch wide. Firebat Flamer Templates use it.
+pub const flamer_template_length_inches: u8 = 8;
+pub const flamer_template_narrow_inches: u8 = 1;
+pub const flamer_template_wide_inches: u8 = 3;
 
 pub const WeaponKeyword = union(enum) {
     anti_evade: u8,

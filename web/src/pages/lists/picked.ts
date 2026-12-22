@@ -43,11 +43,11 @@ function draftCards(draft: ListInput, content: ContentData): Picked[] {
 
 function factionCards(draft: ListInput, content: ContentData): Picked[] {
   const picked: Picked[] = [];
-  const { faction_card, creep_card } = draft;
+  const { faction_card, creep_card, virus_card } = draft;
   if (faction_card) {
     const name = nameOf(content.faction_cards, faction_card);
-    // A Creep Card goes with the Faction Card that took it.
-    const without = { faction_card: null, creep_card: null };
+    // A Creep or Virus Card goes with the Faction Card that took it.
+    const without = { faction_card: null, creep_card: null, virus_card: null };
     picked.push({ id: faction_card, name: name ?? faction_card, line: "Faction", without });
   }
   if (creep_card) {
@@ -57,6 +57,15 @@ function factionCards(draft: ListInput, content: ContentData): Picked[] {
       name: name ?? creep_card,
       line: "Creep",
       without: { creep_card: null },
+    });
+  }
+  if (virus_card) {
+    const name = nameOf(content.virus_cards, virus_card);
+    picked.push({
+      id: virus_card,
+      name: name ?? virus_card,
+      line: "Virus",
+      without: { virus_card: null },
     });
   }
   return picked;

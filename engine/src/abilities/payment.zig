@@ -102,12 +102,12 @@ pub fn resourceAt(view: *const GameView, player: ids.PlayerId, index: CardIndex)
     return if (index < cards.len) resourceOf(view, cards[index].card) else 0;
 }
 
-/// Creep Cards print no resource.
+/// Creep and Virus Cards print no resource.
 fn resourceOf(view: *const GameView, card: player_file.CardRef) u32 {
     return switch (card) {
         .faction => |id| content.factionCard(view.rules_version, id).resource,
         .tactical => |id| content.tacticalCard(view.rules_version, id).resource,
-        .creep => 0,
+        .creep, .virus => 0,
     };
 }
 

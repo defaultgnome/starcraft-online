@@ -30,6 +30,8 @@ pub const Entry = struct {
     /// `count` Damage outside an attack, with no Armour Roll (R-108).
     direct: bool = false,
     armour_debuff: u8 = 0,
+    /// Lost by the target once the Damage has landed on it, if any did.
+    strips: ?@import("../effect.zig").StatusKind = null,
 };
 
 pub const HitsResolution = struct {
@@ -73,6 +75,7 @@ pub fn @"resume"(exec: *Exec, resolution: *HitsResolution) Exec.Error!void {
                 .ability = entry.ability,
                 .saves = !entry.direct,
                 .armour_debuff = entry.armour_debuff,
+                .strips = entry.strips,
             },
             .casualty_rule = .any,
         });

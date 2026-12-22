@@ -11,6 +11,7 @@ const map = @import("map.zig");
 const mission_card = @import("mission_card.zig");
 const tactical_card = @import("tactical_card.zig");
 const unit_profile = @import("unit_profile.zig");
+const virus_card = @import("virus_card.zig");
 
 pub const AbilityId = @import("ability_id.zig").AbilityId;
 pub const AbilityText = ability_text.AbilityText;
@@ -33,8 +34,13 @@ pub const TacticalCardId = tactical_card.TacticalCardId;
 pub const UnitProfile = unit_profile.UnitProfile;
 pub const UnitProfileId = unit_profile.UnitProfileId;
 pub const UpgradeId = @import("upgrade.zig").UpgradeId;
+pub const VirusCard = virus_card.VirusCard;
+pub const VirusCardId = virus_card.VirusCardId;
 pub const WeaponId = @import("weapon_id.zig").WeaponId;
 pub const blast_template_inches = @import("weapon.zig").blast_template_inches;
+pub const flamer_template_length_inches = @import("weapon.zig").flamer_template_length_inches;
+pub const flamer_template_narrow_inches = @import("weapon.zig").flamer_template_narrow_inches;
+pub const flamer_template_wide_inches = @import("weapon.zig").flamer_template_wide_inches;
 
 /// What the browser loads as `data-<rules_version>.json`.
 pub const ContentData = struct {
@@ -44,6 +50,7 @@ pub const ContentData = struct {
     faction_cards: []const FactionCard,
     tactical_cards: []const TacticalCard,
     creep_cards: []const CreepCard,
+    virus_cards: []const VirusCard,
     deployment_cards: []const DeploymentCard,
     mission_cards: []const MissionCard,
     maps: []const ContentMap,
@@ -107,6 +114,18 @@ pub const units = [_]UnitProfile{
     @import("units/zerg/omega_worm.zon"),
     @import("units/protoss/pylon.zon"),
     @import("units/terran/tauren_marine.zon"),
+    @import("units/terran/firebat.zon"),
+    @import("units/protoss/alarak.zon"),
+    @import("units/protoss/tal_darim_pylon.zon"),
+    @import("units/protoss/slayer.zon"),
+    @import("units/protoss/reaver.zon"),
+    @import("units/protoss/scarab.zon"),
+    @import("units/protoss/solarite_scarab.zon"),
+    @import("units/protoss/phasing_scarab.zon"),
+    @import("units/zerg/stukov.zon"),
+    @import("units/zerg/infested_marine.zon"),
+    @import("units/zerg/infested_trooper.zon"),
+    @import("units/zerg/infested_missile_turret.zon"),
 };
 
 pub const faction_cards = [_]FactionCard{
@@ -120,6 +139,8 @@ pub const faction_cards = [_]FactionCard{
     @import("cards/faction/protoss/daelaam.zon"),
     @import("cards/faction/protoss/nerazim.zon"),
     @import("cards/faction/protoss/templar_caste.zon"),
+    @import("cards/faction/protoss/tal_darim.zon"),
+    @import("cards/faction/zerg/stukovs_forces.zon"),
 };
 
 pub const tactical_cards = [_]TacticalCard{
@@ -159,12 +180,23 @@ pub const tactical_cards = [_]TacticalCard{
     @import("cards/tactical/protoss/robotics_facility.zon"),
     @import("cards/tactical/protoss/void_seeker.zon"),
     @import("cards/tactical/protoss/templar_archives.zon"),
+    @import("cards/tactical/terran/barracks_reactor.zon"),
+    @import("cards/tactical/protoss/robotics_support_bay.zon"),
+    @import("cards/tactical/zerg/infested_barracks.zon"),
+    @import("cards/tactical/zerg/infested_command_center.zon"),
+    @import("cards/tactical/zerg/hive.zon"),
 };
 
 pub const creep_cards = [_]CreepCard{
     @import("cards/creep/accelerating_creep.zon"),
     @import("cards/creep/malignant_creep.zon"),
     @import("cards/creep/reactive_creep.zon"),
+};
+
+pub const virus_cards = [_]VirusCard{
+    @import("cards/virus/healing_pathogen.zon"),
+    @import("cards/virus/weighted_pustule.zon"),
+    @import("cards/virus/hungering_infestation.zon"),
 };
 
 pub const deployment_cards = [_]DeploymentCard{
@@ -181,6 +213,8 @@ pub const deployment_cards = [_]DeploymentCard{
     @import("cards/deployment/dirt_side.zon"),
     @import("cards/deployment/frontier.zon"),
     @import("cards/deployment/power_lines.zon"),
+    @import("cards/deployment/blood_bath.zon"),
+    @import("cards/deployment/the_long_march_for_aiur.zon"),
 };
 
 pub const mission_cards = [_]MissionCard{
@@ -198,6 +232,8 @@ pub const mission_cards = [_]MissionCard{
     @import("cards/mission/frontlines_skirmish.zon"),
     @import("cards/mission/gather_the_resources_skirmish.zon"),
     @import("cards/mission/hold_position_skirmish.zon"),
+    @import("cards/mission/media_blitz.zon"),
+    @import("cards/mission/media_blitz_skirmish.zon"),
 };
 
 /// Battlefield maps (`maps/*.zon`), indexed by `MapId`. Each file is named by its tag, so the
@@ -226,6 +262,7 @@ comptime {
     checkIndexed(FactionCardId, &faction_cards);
     checkIndexed(TacticalCardId, &tactical_cards);
     checkIndexed(CreepCardId, &creep_cards);
+    checkIndexed(VirusCardId, &virus_cards);
     checkIndexed(DeploymentCardId, &deployment_cards);
     checkIndexed(MissionCardId, &mission_cards);
     for (deployment_cards) |card| checkDeployment(card);
@@ -306,6 +343,7 @@ fn checkAbilityKinds() void {
     for (faction_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
     for (tactical_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
     for (creep_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
+    for (virus_cards) |card| for (card.abilities) |ability| noteKind(&kinds, ability);
 }
 
 fn noteKind(comptime kinds: []?AbilityText.Kind, comptime ability: AbilityText) void {

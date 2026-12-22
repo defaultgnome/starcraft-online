@@ -46,6 +46,7 @@ const example: ListTotalsInput = {
     "engineering_bay",
   ],
   creep_card: null,
+  virus_card: null,
   units: [
     unit("marine", 9),
     unit("marine", 9),
@@ -99,6 +100,7 @@ const empty: List = {
   faction_card: "terran_armed_forces",
   tactical_cards: [],
   creep_card: null,
+  virus_card: null,
   units: [],
   mission_cards: [],
   deployment_cards: [],

@@ -1,0 +1,21 @@
+.{
+    .id = .healing_pathogen,
+    .name = "Healing Pathogen",
+    .cost_gas = 0,
+    .abilities = .{
+        .{
+            .id = .universal_carrier,
+            .name = "Universal Carrier",
+            .phase = .any,
+            .kind = .passive,
+            .text = "While an Enemy Unit has the INFESTATION Status, immediately after its supply is reduced or it is destroyed, target any Friendly Biological Unit Within 12\". This Friendly Unit resolves the HEAL (2) effect.",
+        },
+        .{
+            .id = .stukovs_creep,
+            .name = "Stukov's Creep",
+            .phase = .any,
+            .kind = .passive,
+            .text = "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield. Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+        },
+    },
+}

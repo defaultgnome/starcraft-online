@@ -28,6 +28,7 @@ const Board = geometry.Board;
 const Body = geometry.Body;
 const Circle = geometry.Circle;
 const Point = geometry.Point;
+const targeting = @import("../attack/targeting.zig");
 const TargetOption = @import("../attack/targeting.zig").TargetOption;
 const Split = sequence.AttackSpec.Split;
 
@@ -45,6 +46,8 @@ pub const CloseCombatResolution = struct {
     target: ids.UnitId,
     /// R-064: what a Model that could strike several Units strikes first.
     preferred: []const ids.UnitId,
+    /// The Models that strike with a Flamer Template where their weapon has one (R-209).
+    flamers: []const ids.ModelIndex = &.{},
     /// The Batches not yet declared; null until the attackers are.
     batches: ?[]const Batch = null,
 
@@ -79,6 +82,7 @@ pub fn attack(exec: *Exec, command: Command.Attack) Exec.Error!?Rejection {
         .weapon = idOf(&carried, command.weapon),
         .target = command.target,
         .preferred = try exec.arena.dupe(ids.UnitId, command.targets),
+        .flamers = try exec.arena.dupe(ids.ModelIndex, command.flamers),
     } });
     const path = command.close_ranks orelse return null;
     return closeRanks(exec, command.unit, path, engaged);
@@ -100,8 +104,29 @@ pub fn @"resume"(exec: *Exec, resolution: *CloseCombatResolution) Exec.Error!voi
         var rest = resolution.*;
         rest.batches = batches[next..];
         if (next < batches.len) try stack.wait(exec, .{ .close_combat = rest });
-        return declare(exec, resolution.unit, slot, pools);
+        return declare(exec, resolution.unit, slot, pools, resolution.flamers);
     }
+}
+
+/// A Close Combat Attack outside an Action (Proximity Detonation, Explosive Charge): every Model
+/// strikes `target`, in base contact or not. Casualties are the Engaged Models first where the
+/// two Units are Engaged, else any Model (R-214).
+pub fn strikeAt(exec: *Exec, unit: ids.UnitId, target: ids.UnitId) Exec.Error!?Rejection {
+    const reader = exec.reader();
+    if (!reader.onBattlefield(unit) or !reader.onBattlefield(target)) return .target_illegal;
+    const carried = reader.loadout(unit);
+    const slot = firstUsableWeapon(exec, unit);
+    if (weaponProblem(&carried, slot)) |why| return why;
+    const engaged = try engagedEnemies(exec, unit);
+    const actors = try exec.arena.alloc(Event.ModelRef, exec.view().findUnit(unit).?.models.len);
+    for (actors, 0..) |*actor, model| actor.* = .{ .unit = unit, .model = @intCast(model) };
+    const split: Split = .{
+        .target = target,
+        .acting_models = actors,
+        .casualty_rule = if (contains(engaged, target)) .engaged else .any,
+    };
+    try declare(exec, unit, slot, &.{split}, &.{});
+    return null;
 }
 
 /// A Combat weapon the Unit may use now (`Loadout.usableNow`).
@@ -130,7 +155,13 @@ fn idOf(carried: *const loadout.Loadout, slot: u8) ?data.WeaponId {
     return if (slot < carried.count) carried.weapons[slot].weapon.id else null;
 }
 
-fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec.Error!void {
+fn declare(
+    exec: *Exec,
+    unit: ids.UnitId,
+    weapon: u8,
+    pools: []const Split,
+    flamers: []const ids.ModelIndex,
+) Exec.Error!void {
     assert(pools.len > 0);
     assert(pools.len <= sequence.pool_count_max);
     const carried = exec.reader().loadout(unit);
@@ -141,7 +172,7 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
     const reader = exec.reader();
     const slot = &carried.weapons[weapon];
     const spent = try first_weapon.of(&reader, unit, slot, targets);
-    const spec: sequence.AttackSpec = .{
+    var spec: sequence.AttackSpec = .{
         .attacker = unit,
         .weapon = id,
         .target = pools[0].target,
@@ -149,10 +180,30 @@ fn declare(exec: *Exec, unit: ids.UnitId, weapon: u8, pools: []const Split) Exec
         .acting_models = pools[0].acting_models,
         .long_range_models = 0,
         .pools_for = pools[1..],
-        .casualty_rule = .engaged,
+        .casualty_rule = pools[0].casualty_rule,
         .keywords = spent.kept.keywords,
         .changes = spent.kept.changes,
     };
+    // A Flamer Template the weapon does not give, or that reaches nothing, is not used.
+    var flaming: std.ArrayList(ids.ModelIndex) = .empty;
+    for (flamers) |model| {
+        if (targeting.poolTargetOf(spec, model) != null) try flaming.append(exec.arena, model);
+    }
+    if (flaming.items.len > 0) {
+        const acting = pools[0].acting_models;
+        const items = flaming.items;
+        const flamed = try targeting.flamerSpec(
+            &reader,
+            spec,
+            items,
+            null,
+            0,
+            acting,
+            .engaged,
+            true,
+        );
+        if (flamed == .spec) spec = flamed.spec;
+    }
     try sequence.start(exec, spec);
     try exec.emit(.{ .attack_declared = .{
         .unit = unit,
@@ -374,7 +425,11 @@ pub fn strikeOptions(
             .keywords = spent.kept.keywords,
             .changes = spent.kept.changes,
         });
-        try found.append(reader.arena, .{ .unit = enemy, .dice = dice });
+        try found.append(reader.arena, .{
+            .unit = enemy,
+            .dice = dice,
+            .acting = try targeting.modelsOfRefs(reader.arena, actors.items),
+        });
     }
     std.mem.sort(TargetOption, found.items, {}, byUnit);
     return found.items;

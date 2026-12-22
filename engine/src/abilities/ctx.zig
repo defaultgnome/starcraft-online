@@ -12,9 +12,12 @@ const hits_queue = @import("hits.zig");
 const movement = @import("../actions/movement.zig");
 const activation = @import("../flow/activation.zig");
 const attack_hooks = @import("attack_hooks.zig");
+const eligibility = @import("../query/eligibility.zig");
 const cards_file = @import("cards.zig");
 const charge_file = @import("../actions/charge.zig");
+const close_combat = @import("../actions/close_combat.zig");
 const geometry = @import("../geometry.zig");
+const fire_wall = @import("fire_wall.zig");
 const impact_file = @import("impact.zig");
 const expiry = @import("expiry.zig");
 const input_file = @import("input.zig");
@@ -142,6 +145,22 @@ pub const Ctx = struct {
     /// Losing BURROWED also loses HIDDEN (Part 11).
     pub fn removeStatus(ctx: *Ctx, unit: ids.UnitId, status: effect.StatusKind) Exec.Error!void {
         try statuses.remove(ctx.exec, unit, status);
+    }
+
+    /// The Unit gains INFESTATION, "treated as a DEBUFF" for Special Abilities: a
+    /// `debuff_received` Trigger, which Restoration answers (`common.zig`).
+    pub fn infest(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        source: data.AbilityId,
+        from_unit: ?ids.UnitId,
+    ) Exec.Error!void {
+        try ctx.gainStatus(unit, .infestation);
+        try notify_file.fireFrom(ctx, .{ .debuff_received = .{
+            .unit = unit,
+            .source = source,
+            .from_unit = from_unit,
+        } });
     }
 
     /// Dice the using player rolls; the faces live in the Exec's arena.
@@ -318,6 +337,22 @@ pub const Ctx = struct {
         return activation.extraMove(ctx, unit, path, distance_max);
     }
 
+    /// "This Unit's Activation ends": its Action is spent, and the Activation ends once the
+    /// command's Resolution resumes.
+    pub fn endActivation(ctx: *Ctx, unit: ids.UnitId) Exec.Error!void {
+        if (!eligibility.actionTaken(ctx.exec.view(), unit)) {
+            try activation.consumeAction(ctx.exec, unit);
+        }
+        try activation.endAfterAction(ctx.exec, unit);
+    }
+
+    /// A Close Combat Attack outside the Unit's Action (Proximity Detonation): every Model
+    /// strikes `target`. A refused aim refuses the command.
+    pub fn closeCombatAttack(ctx: *Ctx, unit: ids.UnitId, target: ids.UnitId) Error!void {
+        const refused = try close_combat.strikeAt(ctx.exec, unit, target);
+        if (refused) |why| return ctx.refuse(why);
+    }
+
     /// A Ranged Attack outside the Unit's Activation (Overwatch): one Batch of loadout slot
     /// `weapon` at `target`, with no Unit Turn. A refused aim refuses the command.
     pub fn rangedAttack(ctx: *Ctx, unit: ids.UnitId, weapon: u8, target: ids.UnitId) Error!void {
@@ -346,6 +381,16 @@ pub const Ctx = struct {
         return attack_hooks.damage(ctx, unit, amount);
     }
 
+    /// Damage outside an attack, after which the Unit loses `strips` if any of it landed.
+    pub fn damageStripping(
+        ctx: *Ctx,
+        unit: ids.UnitId,
+        amount: u16,
+        strips: effect.StatusKind,
+    ) Exec.Error!void {
+        return attack_hooks.damageStripping(ctx, unit, amount, strips);
+    }
+
     /// NON-LETHAL DAMAGE the target may roll Evade against when `source` is an enemy.
     pub fn nonLethalDamageFrom(
         ctx: *Ctx,
@@ -359,6 +404,24 @@ pub const Ctx = struct {
     /// IMPACT on the Enemy Units the Unit is Engaged with, no Charge needed.
     pub fn impactEngaged(ctx: *Ctx, unit: ids.UnitId) Error!void {
         return impact_file.resolveOnEngaged(ctx, unit);
+    }
+
+    /// The IMPACT `fixed` gives, rolled for a Charge just made (Terran Charge).
+    pub fn impactAfterCharge(
+        ctx: *Ctx,
+        charged: Event.ChargeDeclared,
+        fixed: impact_file.Printed,
+    ) Error!void {
+        try impact_file.start(ctx.exec, .{
+            .unit = charged.unit,
+            .targets = charged.targets,
+            .printed = fixed,
+        }, &.{});
+    }
+
+    /// A Fire Wall token and the Unit that came near it: the token goes, the Unit takes HITS.
+    pub fn burnFireWall(ctx: *Ctx, unit: ids.UnitId, token: Token) Error!void {
+        try fire_wall.burn(ctx.exec, ctx.resolving_floor, unit, token);
     }
 
     pub fn declareCharge(ctx: *Ctx, charge: Charge) Error!void {

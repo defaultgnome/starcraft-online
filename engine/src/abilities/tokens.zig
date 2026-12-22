@@ -43,6 +43,8 @@ const bases: std.enums.EnumArray(Token.Kind, ?geometry.Base) = .initDefault(
         .dark_swarm = round(28),
         .psionic_storm = round(28),
         .bile_bomb = round(28),
+        // ponytail: the card prints no size; R-204 sets it at 28 mm.
+        .fire_wall = round(28),
     },
 );
 
@@ -119,7 +121,7 @@ pub fn underCardRules(view: *const GameView, token: Token) Token {
     if (token.kind != .creep_tumor) return ruled;
     for (view.players[token.owner].cards) |held| {
         for (owners.cardAbilities(view.rules_version, held.card)) |text| {
-            if (text.id != .living_glob_of_tissue) continue;
+            if (text.id != .living_glob_of_tissue and text.id != .stukovs_creep) continue;
             ruled.stay_in_play = true;
             ruled.displacement = true;
         }

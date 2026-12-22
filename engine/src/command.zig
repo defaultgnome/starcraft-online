@@ -85,6 +85,9 @@ pub const LeaderPath = struct {
     facing: ?geometry.Facing = null,
     /// By follower order, beside `followers`; empty: each takes the Leading Model's facing.
     follower_facings: []const geometry.Facing = &.{},
+    /// Bloodshard Blink: the Enemy Unit this PLACE goes Directly Towards; only `place.place`
+    /// reads it.
+    towards: ?ids.UnitId = null,
 };
 
 pub const Command = union(enum) {
@@ -173,6 +176,9 @@ pub const Command = union(enum) {
         /// Blast Template weapons: where the template was slid to, still covering as much of
         /// that Model's base as it can (R-178); null leaves it centred.
         template_at: ?geometry.Point = null,
+        /// Flamer Template weapons: the Models of `unit` that attack with the template, each
+        /// aimed at the nearest Model of the Unit it strikes (R-209).
+        flamers: []const ids.ModelIndex = &.{},
     };
 
     pub const Charge = struct {

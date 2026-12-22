@@ -16,6 +16,7 @@ const owners = @import("abilities/owner.zig");
 const payment = @import("abilities/payment.zig");
 const use_file = @import("abilities/use.zig");
 const listing = @import("query/abilities.zig");
+const notify = @import("abilities/notify.zig");
 const redaction = @import("view_redaction.zig");
 const stack = @import("decision_stack.zig");
 const Command = command.Command;
@@ -81,7 +82,7 @@ pub fn handleReact(
     }
     const waiting = resolving[resolving.len - 1].kind.reaction_offer;
     const trigger = waiting.triggers[waiting.trigger_index];
-    if (unitRefusal(view, player, react.unit)) |refused| return refused;
+    if (unitRefusal(view, player, react.unit, trigger)) |refused| return refused;
     if (view.players[player].reaction_used) return .reaction_used;
     const written = exec.state.lookup(react.ability);
     if (!written.implemented) return .ability_not_implemented;
@@ -96,6 +97,7 @@ pub fn handleReact(
     const acting = view.findUnit(react.unit).?;
     if (availability.usedUp(view, player, acting, owner, printed)) return .ability_used_up;
     if (use_file.targetsRefusal(view, player, react.targets)) |refused| return refused;
+    if (growingRefusal(&listing_reader, player, react)) |refused| return refused;
     const used_card = switch (owner) {
         .card => |index| index,
         .unit => null,
@@ -135,6 +137,19 @@ pub fn handleReact(
     return use_file.payAndResolve(exec, use, react.unit, react.payment, discounts);
 }
 
+/// Growing Infestation: the Unit using a Reaction, or a Unit it targets, is the player's own and
+/// infested. Restoration is spared.
+fn growingRefusal(reader: *const Reader, player: ids.PlayerId, react: Command.React) ?Rejection {
+    if (reader.growingBars(player, react.ability, react.unit, &.{})) return .not_eligible_now;
+    for (react.targets) |target| {
+        if (target != .unit) continue;
+        if (reader.growingBars(player, react.ability, null, &.{target.unit})) {
+            return .target_illegal;
+        }
+    }
+    return null;
+}
+
 pub fn handleDecline(exec: *Exec, player: ids.PlayerId) Exec.Error!?Rejection {
     const top = exec.view().decisionTop() orelse return .no_decision_pending;
     if (top != .reaction_window or top.reaction_window.player != player) return .wrong_decision;
@@ -153,6 +168,17 @@ pub fn @"resume"(
     var next = resolution.*;
     while (next.trigger_index < next.triggers.len) {
         const trigger = next.triggers[next.trigger_index];
+        // Passives hear `activation_ended` last, once every window before it is answered (R-213).
+        const later = next.triggers[next.trigger_index + 1 ..];
+        if (trigger == .activation_ended and endedBefore(later)) {
+            const moved = try exec.arena.alloc(Trigger, next.triggers.len);
+            const at = next.trigger_index;
+            @memcpy(moved[0..at], next.triggers[0..at]);
+            @memcpy(moved[at .. moved.len - 1], next.triggers[at + 1 ..]);
+            moved[moved.len - 1] = trigger;
+            next.triggers = moved;
+            continue;
+        }
         while (next.asked < ids.player_count) {
             const player: ids.PlayerId = @intCast((next.first + next.asked) % ids.player_count);
             next.asked += 1;
@@ -165,9 +191,19 @@ pub fn @"resume"(
                 .@"resume" = .{ .reaction_offer = next },
             });
         }
+        if (trigger == .activation_ended) try notify.notify(exec, trigger);
         next.trigger_index += 1;
         next.asked = 0;
     }
+}
+
+/// Whether something other than `activation_ended` still waits after it: moving it to the end
+/// only helps then, and two of them would swap forever.
+fn endedBefore(later: []const Trigger) bool {
+    for (later) |trigger| {
+        if (trigger != .activation_ended) return true;
+    }
+    return false;
 }
 
 /// The Trigger with its slices copied into `arena`, to be kept past the step.
@@ -190,6 +226,7 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
         // Nothing to copy. The slices here, attacks' weapon names, point into static content.
         .activation_started,
         .activation_ending,
+        .activation_ended,
         .action_started,
         .attack_resolved,
         .ability_resolved,
@@ -215,14 +252,19 @@ pub fn owned(arena: std.mem.Allocator, trigger: Trigger) Exec.Error!Trigger {
     return kept;
 }
 
-fn unitRefusal(view: *const GameView, player: ids.PlayerId, id: ids.UnitId) ?Rejection {
+fn unitRefusal(
+    view: *const GameView,
+    player: ids.PlayerId,
+    id: ids.UnitId,
+    trigger: Trigger,
+) ?Rejection {
     const unit = view.findUnit(id) orelse return .unit_not_found;
     if (unit.owner != player) {
         // Saying it is not theirs would confirm a hidden Unit exists (ADR-0012).
         const hidden = view.roster == .closed and redaction.isHidden(unit);
         return if (hidden) .unit_not_found else .unit_not_yours;
     }
-    if (!unit.onBattlefield()) return .unit_in_reserves;
+    if (!listing.standsFor(unit, trigger)) return .unit_in_reserves;
     return null;
 }
 

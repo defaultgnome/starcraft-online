@@ -14,11 +14,13 @@ const data = @import("data");
 const effect = @import("../../effect.zig");
 const geometry = @import("../../geometry.zig");
 const ids = @import("../../ids.zig");
+const impact = @import("../impact.zig");
 const tokens = @import("../tokens.zig");
 const Ability = @import("../../abilities.zig").Ability;
 const Ctx = @import("../ctx.zig").Ctx;
 const Question = @import("../../rules/question.zig").Question;
 const Reader = @import("../reader.zig").Reader;
+const Trigger = @import("../../trigger.zig").Trigger;
 const Rejection = @import("../../rejection.zig").Rejection;
 const Arrival = abilities.Arrival;
 const Permit = abilities.Permit;
@@ -145,6 +147,32 @@ pub const vehicle_weapons: Ability = .{
     .check = mechanical,
     .resolve = vehicleWeaponsResolve,
 };
+
+/// IMPACT (1) 4+, which the card gives a Unit whatever its own Devastating Charge says.
+const terran_charge_impact: impact.Printed = .{ .dice_per_model = 1, .target_number = 4 };
+
+pub const terran_charge: Ability = .{
+    .kind = .reaction,
+    .triggers = &.{.charge_succeeded},
+    .eligible = friendlyBiologicalCharger,
+    .for_unit = chargeSucceededUnit,
+    .resolve = terranChargeResolve,
+};
+
+fn chargeSucceededUnit(trigger: Trigger) ids.UnitId {
+    return trigger.charge_succeeded.unit;
+}
+
+fn friendlyBiologicalCharger(reader: *const Reader, occasion: abilities.Occasion) bool {
+    const charger = occasion.trigger.charge_succeeded.unit;
+    if (reader.owner(charger) != occasion.player) return false;
+    return reader.hasTag(charger, .biological);
+}
+
+/// It follows the Unit's own IMPACT, which `charge_succeeded` waits behind.
+fn terranChargeResolve(ctx: *Ctx, use: abilities.Use) Ctx.Error!void {
+    try ctx.impactAfterCharge(use.trigger.?.charge_succeeded, terran_charge_impact);
+}
 
 fn biological(reader: *const Reader, use: abilities.Use) ?Rejection {
     if (!reader.hasTag(use.acting_unit.?, .biological)) return .target_illegal;

@@ -239,6 +239,7 @@ describe("attacks", () => {
       // The tap names the Model of the target nearest it, for a Blast Template.
       target_model: 0,
       template_at: null,
+      flamers: [],
       close_ranks: null,
     });
     dispose();

@@ -80,6 +80,11 @@ _Avoid_: building card, tech card
 A Zerg card bought with Vespene Gas that sets the Creep rules for the game. Zig: `CreepCard`.
 _Avoid_: creep upgrade
 
+**Virus Card**:
+A Zerg card bought with Vespene Gas that Stukov's Forces adds to the list (its INFESTATION
+ability asks for exactly one), as Zerg Creep asks for a Creep Card. Zig: `VirusCard`, `virus_card`.
+_Avoid_: infestation card, disease card
+
 **Resource (CP / BM / PE)**:
 What a Faction pays ability costs with: Terran CP, Zerg BM, Protoss PE. Exhausting a Faction or
 Tactical Card gives it. Zig: `resource`, `AbilityText.Cost`.
@@ -90,9 +95,14 @@ The category a Unit fills in an army: core, elite, support, air, hero. Zig: `Arm
 _Avoid_: unit type, role
 
 **Combat Tag**:
-A type tag on a Unit (Armoured, Biological, Light, Mechanical, Psionic, Flying, Ground) that
+A type tag on a Unit (Armoured, Biological, Light, Mechanical, Psionic, Flying, Ground, Infested) that
 Surge and targeting rules read. Zig: `CombatTag`.
 _Avoid_: unit class, trait
+
+**Infested**:
+The Combat Tag of Stukov's Units; ASHES OF THE UED also gives it to the Terran Units that
+Stukov's Forces admits. Not the INFESTATION Status. Zig: `CombatTag.infested`.
+_Avoid_: infestation (that is the Status)
 
 **Speed**:
 Inches a Unit may move; a split value (4"/7") switches to the second once one Model remains.
@@ -206,6 +216,17 @@ _Avoid_: rotation, heading
 The 5" circle a Blast weapon or ability sets over a target Model's Base; every Model it touches
 is covered (R-178). Zig: `attack/template.zig`.
 _Avoid_: area, splash
+
+**Flamer Template**:
+The 8" trapezoid, 1" wide at the attacker's base and 3" wide at its far end, a Firebat's Model
+attacks with in place of its Rate of Attack: a die for each Model under it (R-208, R-209). Zig:
+`attack/template.zig`.
+_Avoid_: cone, flame
+
+**Fire Wall**:
+The 28mm token Incinerator Gauntlets set; a Unit that ends or crosses a move near it burns and the
+token is removed (R-204, R-205). Zig: `abilities/fire_wall.zig`.
+_Avoid_: flame wall
 
 **Leading Model**:
 The one Model that measures and moves; all others are set in Coherency.

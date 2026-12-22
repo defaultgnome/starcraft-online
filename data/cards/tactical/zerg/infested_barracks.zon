@@ -1,0 +1,18 @@
+.{
+    .id = .infested_barracks,
+    .name = "Infested Barracks",
+    .faction = .zerg,
+    .wave = 4,
+    .cost_gas = 30,
+    .slots = .{ .core = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .for_the_swarm,
+            .name = "For the Swarm!",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Biological Ground Unit performs a 2\" Move action. This does not count towards its action limit.",
+        },
+    },
+}

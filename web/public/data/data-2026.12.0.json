@@ -7879,6 +7879,1908 @@
         }
       ],
       "upgrades": []
+    },
+    {
+      "id": "firebat",
+      "name": "Firebat",
+      "faction": "terran",
+      "wave": 4,
+      "slot": "core",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 4,
+      "speed_alone_inches": 7,
+      "armour": 5,
+      "evade": 6,
+      "hit_points": 3,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 4,
+          "cost_minerals": 160
+        },
+        {
+          "models": 6,
+          "cost_minerals": 210
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        },
+        {
+          "models_min": 3,
+          "supply": 1
+        },
+        {
+          "models_min": 5,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "biological",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "perdition_flamethrower",
+          "name": "Perdition Flamethrower",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "anti_evade": 1
+            },
+            {
+              "instant": {}
+            }
+          ]
+        },
+        {
+          "id": "flame_strike",
+          "name": "Flame Strike",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "firebat_stimpack",
+          "name": "Stimpack",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3), its Perdition Flamethrower, and all Close Combat Weapons gain PRECISION (3).",
+          "options": []
+        },
+        {
+          "id": "fire_it_up",
+          "name": "Fire It Up",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit makes a Ranged Attack with its Perdition Flamethrower, you may choose 1 model in this Unit to attack using a Flamer Template (FT) instead of rolling its regular Rate of Attack (RoA). If this Unit's Current Supply Value is 2, you may choose up to 2 models to attack using Flamer Templates instead.",
+          "options": []
+        }
+      ],
+      "upgrades": [
+        {
+          "id": "incinerator_gauntlets",
+          "name": "Incinerator Gauntlets",
+          "cost_minerals": [
+            20,
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "incinerator_gauntlets",
+            "name": "Incinerator Gauntlets",
+            "phase": "movement",
+            "kind": "active",
+            "cost": {
+              "amount": 1
+            },
+            "impact": null,
+            "frequency": "standard",
+            "text": "Set a Fire Wall token Within 4\" in an unoccupied space. If a Unit's Leading Model's path of travel passes through this token, or if any model in a Unit ends either a Move, Deploy, Run, Charge, Disengage, or Close Ranks action, or is Set Within 1\" of this token, remove the Fire Wall token from the battlefield before executing that move. If you do, that Unit suffers HITS 5 (1). If that Unit performed a Charge action, it cannot resolve the IMPACT effect.",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "need_a_light",
+          "name": "Need a Light?",
+          "cost_minerals": [
+            20,
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "need_a_light",
+            "name": "Need a Light?",
+            "phase": "combat",
+            "kind": "passive",
+            "cost": null,
+            "impact": null,
+            "frequency": "standard",
+            "text": "When this Unit makes a Close Combat Attack with its Flame Strike, you may choose 1 model in this Unit to attack using a Flamer Template (FT) instead of rolling its regular Rate of Attack (RoA).",
+            "options": []
+          },
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "alarak",
+      "name": "Alarak",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": "hero",
+      "summoned": false,
+      "unique": true,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 4,
+      "evade": 5,
+      "hit_points": 6,
+      "shield": 3,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 260
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "psionic",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "bane_blades",
+          "name": "Bane Blades",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 6
+          },
+          "hit": 2,
+          "surge_tags": [
+            "light",
+            "armoured"
+          ],
+          "surge_dice": "d3_plus_1",
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "sacrifice",
+          "name": "Sacrifice",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit receives Damage, target another Friendly Biological Unit Within 8\". The targeted Unit suffers 2 Damage, and the Damage received by this Unit is reduced by 2 (when Empowered, reduced by 3).",
+          "options": []
+        },
+        {
+          "id": "commander",
+          "name": "Commander",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
+        },
+        {
+          "id": "highlord_of_the_tal_darim",
+          "name": "Highlord of the Tal'darim",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Calculate the total lost Supply of all Friendly Units (a Unit's lost Supply is its initial Supply Value minus its Current Supply Value). While this total is:\n2 or more: When this Unit resolves IMPACT, it generates 3 additional IMPACT dice.\n4 or more: This Unit's weapons gain INSTANT.\n6 or more: This Unit's abilities are Empowered.",
+          "options": []
+        },
+        {
+          "id": "destruction_wave",
+          "name": "Destruction Wave",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target another Friendly Biological Unit Within 8\". The targeted Unit suffers 2 Damage. Then target an Enemy Unit Within 8\" of this Unit. The targeted Enemy Unit suffers HITS 4 (1) (when Empowered, HITS 6 (1)).",
+          "options": []
+        },
+        {
+          "id": "wrath_of_the_highlord",
+          "name": "Wrath of the Highlord",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target another Friendly Biological Unit Within 8\". The targeted Unit suffers 2 Damage, and this Unit performs a 4\" Run Action (when Empowered, a 6\" Run Action).",
+          "options": []
+        },
+        {
+          "id": "empower_me",
+          "name": "Empower Me",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target another Friendly Biological Unit Within 8\". The targeted Unit suffers 2 Damage, and this Unit's Bane Blades get BUFF RoA (4) (when Empowered, BUFF RoA (6)).",
+          "options": []
+        },
+        {
+          "id": "devastating_charge",
+          "name": "Devastating Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 6,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 4+ effect.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "tal_darim_pylon",
+      "name": "Tal'darim Pylon",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": null,
+      "summoned": true,
+      "unique": true,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 6,
+      "shield": 2,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "overcharged_pylon",
+          "name": "Overcharged Pylon",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 3
+          },
+          "hit": 3,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": [
+            {
+              "pierce": {
+                "tag": "armoured",
+                "damage": 2
+              }
+            },
+            {
+              "pinpoint": {}
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "bloodshard_monument",
+          "name": "Bloodshard Monument",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When the Current Supply Value of a Unit Within 8\" is reduced. Return one non-Unique Exhausted Tactical Card to the Ready state.",
+          "options": []
+        },
+        {
+          "id": "pylon_warp_conduit",
+          "name": "Warp Conduit",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Once per Round, the controlling player may deploy a Ground Unit from Reserves using this Pylon base as the Entry Edge. This Unit's Activation ends.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        },
+        {
+          "id": "pylon_overwatch",
+          "name": "Overwatch",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Use when an Enemy Unit ends its Activation Within 8\" of this Unit. This Unit immediately performs a Ranged Attack against that Enemy Unit.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "slayer",
+      "name": "Slayer",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": "elite",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": "tal_darim",
+      "exclusive_with": null,
+      "speed_inches": 4,
+      "speed_alone_inches": 8,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 6,
+      "shield": 3,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 180
+        },
+        {
+          "models": 2,
+          "cost_minerals": 280
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        },
+        {
+          "models_min": 2,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "particle_disruptors",
+          "name": "Particle Disruptors",
+          "phase": "assault",
+          "range": {
+            "inches": 12
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 4
+          },
+          "hit": 3,
+          "surge_tags": [
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 2,
+          "keywords": []
+        },
+        {
+          "id": "stomp",
+          "name": "Stomp",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 5,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "squadron",
+          "name": "Squadron",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit's Horizontal Coherency is 4\".",
+          "options": []
+        },
+        {
+          "id": "seek_bloodshed",
+          "name": "Seek Bloodshed",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "When the Current Supply Value of another Friendly Unit Within 12\" of this Unit is reduced, this Unit, if Unengaged, may perform a Move action Directly Towards that Friendly Unit.",
+          "options": []
+        },
+        {
+          "id": "bloodshard_blink",
+          "name": "Bloodshard Blink",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately before this Unit resolves any PLACE effect, you may target one Enemy Unit. This Unit's weapons gain BUFF RoA (1) against the targeted Unit, but this Unit must perform PLACE Directly Towards the chosen Unit.",
+          "options": []
+        },
+        {
+          "id": "blink",
+          "name": "Blink",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Resolve the PLACE (6) effect. Models set by this effect cannot be set up Within the Engagement Range of any Enemy Unit.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "reaver",
+      "name": "Reaver",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": "elite",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 6,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 8,
+      "shield": 6,
+      "size": 4,
+      "base_diameter_mm": 150,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 200
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "mechanical",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "crawl_over",
+          "name": "Crawl Over",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 2,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "reaver_large",
+          "name": "Large",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit's Leading Model moves, it cannot pass through physical gaps smaller than 3\" wide, regardless of its size. If the Leading Model's path of travel passes through, or any model in this Unit ends its movement on a Size 0 or Size 1 Impassible Terrain piece (excluding Tokens) during any movement action, that terrain piece is immediately removed from the game.",
+          "options": []
+        },
+        {
+          "id": "limited_artificial_intelligence",
+          "name": "Limited Artificial Intelligence",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "If this Unit is a parent to any SUMMONED Unit, it cannot SUMMON another one.",
+          "options": []
+        },
+        {
+          "id": "microfactory",
+          "name": "Microfactory",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 2
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit's Scarab Special Ability can be used this Round even if it was already used.",
+          "options": []
+        },
+        {
+          "id": "scarab",
+          "name": "Scarab",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "once_per_game",
+          "text": "Once per Game. Resolve the SUMMON (Scarab) effect. Then, the Scarab may immediately perform a Move action.",
+          "options": []
+        },
+        {
+          "id": "siege_triangulation",
+          "name": "Siege Triangulation",
+          "phase": "assault",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Move a Scarab, Solarite Scarab or Phasing Scarab created by this Unit up to 5\".",
+          "options": []
+        },
+        {
+          "id": "indomitable",
+          "name": "Indomitable",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.",
+          "options": []
+        }
+      ],
+      "upgrades": [
+        {
+          "id": "solarite_scarab",
+          "name": "Solarite Scarab",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "solarite_scarab",
+            "name": "Solarite Scarab",
+            "phase": "movement",
+            "kind": "active",
+            "cost": {
+              "amount": 0
+            },
+            "impact": null,
+            "frequency": "once_per_game",
+            "text": "Once per Game. Resolve the SUMMON (Solarite Scarab) effect. Then, the Solarite Scarab may immediately perform a Move action.",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "phasing_scarab",
+          "name": "Phasing Scarab",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "phasing_scarab",
+            "name": "Phasing Scarab",
+            "phase": "movement",
+            "kind": "active",
+            "cost": {
+              "amount": 0
+            },
+            "impact": null,
+            "frequency": "once_per_game",
+            "text": "Once per Game. Resolve the SUMMON (Phasing Scarab) effect. Then, the Phasing Scarab may immediately perform a Move action.",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "shuttle",
+          "name": "Shuttle",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "shuttle",
+            "name": "Shuttle",
+            "phase": "movement",
+            "kind": "active",
+            "cost": {
+              "amount": 0
+            },
+            "impact": null,
+            "frequency": "once_per_game",
+            "text": "Once per Game. This ability can be used while this Unit is in Reserves. Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy this Unit base-to-base contact with this Faction Indicator. This Unit's Activation ends.",
+            "options": []
+          },
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "scarab",
+      "name": "Scarab",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 3,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 3,
+      "hit_points": 2,
+      "shield": 1,
+      "size": 1,
+      "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "psionic",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "scarab_detonation",
+          "name": "Scarab Detonation",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 12
+          },
+          "hit": 2,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": [
+            {
+              "critical_hit": 2
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round.",
+          "options": []
+        },
+        {
+          "id": "nimble",
+          "name": "Nimble",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This unit is always eligible to use Evade Rolls againts Attacks or Special Abilities.",
+          "options": []
+        },
+        {
+          "id": "proximity_detonation",
+          "name": "Proximity Detonation",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When an Enemy Ground Unit ends its Activation Within 2\" of this Unit. This Unit immediately performs a Close Combat Attack against that Enemy Unit. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        },
+        {
+          "id": "explosive_charge",
+          "name": "Explosive Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, it performs a Close Combat Attack against one of the targets of that Charge. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "solarite_scarab",
+      "name": "Solarite Scarab",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 5,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 3,
+      "hit_points": 2,
+      "shield": 1,
+      "size": 1,
+      "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "psionic",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "solarite_blast",
+          "name": "Solarite Blast",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 5
+          },
+          "hit": 2,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 2,
+          "keywords": [
+            {
+              "critical_hit": 2
+            },
+            {
+              "instant": {}
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round.",
+          "options": []
+        },
+        {
+          "id": "nimble",
+          "name": "Nimble",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This unit is always eligible to use Evade Rolls againts Attacks or Special Abilities.",
+          "options": []
+        },
+        {
+          "id": "proximity_detonation",
+          "name": "Proximity Detonation",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When an Enemy Ground Unit ends its Activation Within 2\" of this Unit. This Unit immediately performs a Close Combat Attack against that Enemy Unit. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        },
+        {
+          "id": "explosive_charge",
+          "name": "Explosive Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, it performs a Close Combat Attack against one of the targets of that Charge. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "phasing_scarab",
+      "name": "Phasing Scarab",
+      "faction": "protoss",
+      "wave": 4,
+      "slot": null,
+      "summoned": true,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 3,
+      "speed_alone_inches": null,
+      "armour": 6,
+      "evade": 3,
+      "hit_points": 2,
+      "shield": 1,
+      "size": 1,
+      "base_diameter_mm": 50,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "psionic",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "phase_blast",
+          "name": "Phase Blast",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 6
+          },
+          "hit": 2,
+          "surge_tags": [
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "critical_hit": 2
+            },
+            {
+              "pierce": {
+                "tag": "armoured",
+                "damage": 2
+              }
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "timed_life",
+          "name": "Timed Life",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Remove this Unit at the End of the Round.",
+          "options": []
+        },
+        {
+          "id": "nimble",
+          "name": "Nimble",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This unit is always eligible to use Evade Rolls againts Attacks or Special Abilities.",
+          "options": []
+        },
+        {
+          "id": "proximity_detonation",
+          "name": "Proximity Detonation",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When an Enemy Ground Unit ends its Activation Within 2\" of this Unit. This Unit immediately performs a Close Combat Attack against that Enemy Unit. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        },
+        {
+          "id": "explosive_charge",
+          "name": "Explosive Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, it performs a Close Combat Attack against one of the targets of that Charge. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "stukov",
+      "name": "Stukov",
+      "faction": "zerg",
+      "wave": 4,
+      "slot": "hero",
+      "summoned": false,
+      "unique": true,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 7,
+      "speed_alone_inches": null,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 10,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 240
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "infested",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "corrosive_blast",
+          "name": "Corrosive Blast",
+          "phase": "assault",
+          "range": {
+            "inches": 8
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 3
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light",
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": []
+        },
+        {
+          "id": "infested_arm",
+          "name": "Infested Arm",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 3
+          },
+          "hit": 3,
+          "surge_tags": [
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 2,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "commander",
+          "name": "Commander",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Treat this Unit's Supply characteristic as increased by 1 for Controlling and Contesting Mission Markers, completing objectives, and resolving Disengage checks.",
+          "options": []
+        },
+        {
+          "id": "spread_infestation",
+          "name": "Spread Infestation",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target an Enemy Unit Within 8\". The targeted Unit gains the INFESTATION Status. For the purposes of resolving Special Abilities, this effect is treated as a DEBUFF.",
+          "options": []
+        },
+        {
+          "id": "admiral_of_the_infested",
+          "name": "Admiral of the Infested",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target an Enemy Unit Within 8\" that has the INFESTATION Status. That Unit counts as Activated in this Phase (set an Activation Marker next to it) and remove the INFESTATION Status. You may target any Non-Unique Friendly Unit with the Infested Combat Tag that is Within 8\" of the previously targeted Enemy Unit. Remove the Activation Marker from that targeted Friendly Unit.",
+          "options": []
+        },
+        {
+          "id": "corrode_armor",
+          "name": "Corrode Armor",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after this Unit resolves a Ranged Attack against an Enemy Unit, the target Unit gains the DEBUFF Armour (1).",
+          "options": []
+        },
+        {
+          "id": "devastating_charge",
+          "name": "Devastating Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 6,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 4+ effect.",
+          "options": []
+        }
+      ],
+      "upgrades": [
+        {
+          "id": "plague_warden",
+          "name": "Plague Warden",
+          "cost_minerals": [
+            0
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "plague_warden",
+            "name": "Plague Warden",
+            "phase": "any",
+            "kind": "passive",
+            "cost": null,
+            "impact": null,
+            "frequency": "standard",
+            "text": "Treat the Supply characteristic of any Enemy Unit that has the INFESTATION Status and is Within 6\" as reduced by 1 (to a minimum of 0) for Controlling and Contesting Mission Markers, and completing objectives.",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "bio_kill_switch",
+          "name": "Bio-Kill Switch",
+          "cost_minerals": [
+            0
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "bio_kill_switch",
+            "name": "Bio-Kill Switch",
+            "phase": "assault",
+            "kind": "active",
+            "cost": {
+              "amount": 0
+            },
+            "impact": null,
+            "frequency": "standard",
+            "text": "Each Enemy Unit with the INFESTATION Status on the Battlefield suffers Damage (2). Immediately after this Special Ability is resolved, Remove the INFESTATION Status from Units that suffered Damage.",
+            "options": []
+          },
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": "infested_marine",
+      "name": "Infested Marine",
+      "faction": "zerg",
+      "wave": 4,
+      "slot": "core",
+      "summoned": false,
+      "unique": false,
+      "variant_of": null,
+      "faction_card_required": null,
+      "exclusive_with": null,
+      "speed_inches": 3,
+      "speed_alone_inches": 6,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 2,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 6,
+          "cost_minerals": 160
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 1
+        },
+        {
+          "models_min": 4,
+          "supply": 2
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "infested",
+        "light",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "infested_c_14_rifle",
+          "name": "Infested C-14 Rifle",
+          "phase": "assault",
+          "range": {
+            "inches": 12
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 4,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "burst_fire": {
+                "range_inches": 6,
+                "rate_of_attack": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "strike",
+          "name": "Strike",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 1
+          },
+          "hit": 4,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "live_for_the_swarm",
+          "name": "Live for the Swarm!",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit attacks an Enemy Unit with the INFESTATION Status or a Unit Within 6\" of any Source of Creep or Creep Tumor, its Infested C-14 Rifle and all Close Combat Attacks gain PRECISION (2).",
+          "options": []
+        },
+        {
+          "id": "detonation",
+          "name": "Detonation",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately before any models in this Unit are Destroyed, Enemy Units Within 2\" suffer HITS 1 (1) for each model in this Unit that will be Destroyed.",
+          "options": []
+        },
+        {
+          "id": "devastating_charge",
+          "name": "Devastating Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 2,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect.",
+          "options": []
+        }
+      ],
+      "upgrades": [
+        {
+          "id": "burrow_ambush",
+          "name": "Burrow Ambush",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "burrow_ambush",
+            "name": "Burrow Ambush",
+            "phase": "movement",
+            "kind": "passive",
+            "cost": null,
+            "impact": null,
+            "frequency": "standard",
+            "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "plagued_munitions",
+          "name": "Plagued Munitions",
+          "cost_minerals": [
+            10
+          ],
+          "specialist": false,
+          "ability": {
+            "id": "plagued_munitions",
+            "name": "Plagued Munitions",
+            "phase": "assault",
+            "kind": "passive",
+            "cost": null,
+            "impact": null,
+            "frequency": "standard",
+            "text": "Immediately after an attack with the Infested C-14 Rifle, if the attacked Unit suffered Damage, it also suffers NON-LETHAL Damage (1).",
+            "options": []
+          },
+          "effects": []
+        },
+        {
+          "id": "infested_missile_launcher_acid_blast",
+          "name": "Infested Missile Launcher - Acid Blast",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": true,
+          "ability": null,
+          "effects": [
+            {
+              "replace_weapon": {
+                "replaced": "infested_c_14_rifle",
+                "weapon": {
+                  "id": "infested_missile_launcher_acid_blast",
+                  "name": "Infested Missile Launcher - Acid Blast",
+                  "phase": "assault",
+                  "range": {
+                    "inches": 6
+                  },
+                  "target": "all",
+                  "rate_of_attack": {
+                    "dice": 3
+                  },
+                  "hit": 3,
+                  "surge_tags": [],
+                  "surge_dice": null,
+                  "damage": 1,
+                  "keywords": [
+                    {
+                      "critical_hit": 1
+                    },
+                    {
+                      "long_range_inches": 12
+                    },
+                    {
+                      "pierce": {
+                        "tag": "armoured",
+                        "damage": 2
+                      }
+                    },
+                    {
+                      "specialist": {}
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "infested_missile_launcher_scourgeshot",
+          "name": "Infested Missile Launcher - Scourgeshot",
+          "cost_minerals": [
+            20
+          ],
+          "specialist": true,
+          "ability": null,
+          "effects": [
+            {
+              "replace_weapon": {
+                "replaced": "infested_c_14_rifle",
+                "weapon": {
+                  "id": "infested_missile_launcher_scourgeshot",
+                  "name": "Infested Missile Launcher - Scourgeshot",
+                  "phase": "assault",
+                  "range": {
+                    "inches": 12
+                  },
+                  "target": "all",
+                  "rate_of_attack": {
+                    "dice": 3
+                  },
+                  "hit": 3,
+                  "surge_tags": [],
+                  "surge_dice": null,
+                  "damage": 1,
+                  "keywords": [
+                    {
+                      "burst_fire": {
+                        "range_inches": 6,
+                        "rate_of_attack": 2
+                      }
+                    },
+                    {
+                      "specialist": {}
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "wild_mutation",
+          "name": "Wild Mutation",
+          "cost_minerals": [
+            0
+          ],
+          "specialist": false,
+          "ability": null,
+          "effects": [
+            {
+              "replace_weapon": {
+                "replaced": "infested_c_14_rifle",
+                "weapon": {
+                  "id": "wild_mutation",
+                  "name": "Wild Mutation",
+                  "phase": "combat",
+                  "range": {
+                    "engagement": {}
+                  },
+                  "target": "ground",
+                  "rate_of_attack": {
+                    "dice": 2
+                  },
+                  "hit": 3,
+                  "surge_tags": [
+                    "armoured"
+                  ],
+                  "surge_dice": "d3_plus_1",
+                  "damage": 1,
+                  "keywords": []
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "infested_trooper",
+      "name": "Infested Trooper",
+      "faction": "zerg",
+      "wave": 4,
+      "slot": "elite",
+      "summoned": false,
+      "unique": false,
+      "variant_of": "infested_marine",
+      "faction_card_required": "stukovs_forces",
+      "exclusive_with": null,
+      "speed_inches": 3,
+      "speed_alone_inches": 6,
+      "armour": 4,
+      "evade": 6,
+      "hit_points": 4,
+      "shield": null,
+      "size": 2,
+      "base_diameter_mm": 40,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 3,
+          "cost_minerals": 210
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        },
+        {
+          "models_min": 2,
+          "supply": 1
+        }
+      ],
+      "combat_tags": [
+        "biological",
+        "infested",
+        "light",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "infested_c_14_rifle",
+          "name": "Infested C-14 Rifle",
+          "phase": "assault",
+          "range": {
+            "inches": 12
+          },
+          "target": "all",
+          "rate_of_attack": {
+            "dice": 3
+          },
+          "hit": 3,
+          "surge_tags": [
+            "light"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "burst_fire": {
+                "range_inches": 6,
+                "rate_of_attack": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "bayonet",
+          "name": "Bayonet",
+          "phase": "combat",
+          "range": {
+            "engagement": {}
+          },
+          "target": "ground",
+          "rate_of_attack": {
+            "dice": 2
+          },
+          "hit": 5,
+          "surge_tags": [],
+          "surge_dice": null,
+          "damage": 1,
+          "keywords": []
+        }
+      ],
+      "abilities": [
+        {
+          "id": "burrow_ambush",
+          "name": "Burrow Ambush",
+          "phase": "movement",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit is nominated to deploy from the Reserves, it may resolve the PLACE (18) effect from the controlling player's Entry Edge. No model may be set Within 10\" of any Enemy model. This Unit's Activation ends.",
+          "options": []
+        },
+        {
+          "id": "spread_infestation",
+          "name": "Spread Infestation",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Target an Enemy Unit Within 8\". The targeted Unit gains the INFESTATION Status. For the purposes of resolving Special Abilities, this effect is treated as a DEBUFF.",
+          "options": []
+        },
+        {
+          "id": "plagued_munitions",
+          "name": "Plagued Munitions",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after an attack with the Infested C-14 Rifle, if the attacked Unit suffered Damage, it also suffers NON-LETHAL Damage (1).",
+          "options": []
+        },
+        {
+          "id": "devastating_charge",
+          "name": "Devastating Charge",
+          "phase": "assault",
+          "kind": "passive",
+          "cost": null,
+          "impact": {
+            "dice_per_model": 2,
+            "target_number": 4
+          },
+          "frequency": "standard",
+          "text": "Immediately after this Unit completes a successful Charge, resolve the IMPACT (2) 4+ effect.",
+          "options": []
+        },
+        {
+          "id": "live_for_the_swarm",
+          "name": "Live for the Swarm!",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "When this Unit attacks an Enemy Unit with the INFESTATION Status or a Unit Within 6\" of any Source of Creep or Creep Tumor, its Infested C-14 Rifle and all Close Combat Attacks gain PRECISION (2).",
+          "options": []
+        },
+        {
+          "id": "trooper_detonation",
+          "name": "Detonation",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately before any models in this Unit are Destroyed, Enemy Units Within 2\" suffer HITS 1 (2) for each model in this Unit that will be Destroyed.",
+          "options": []
+        }
+      ],
+      "upgrades": []
+    },
+    {
+      "id": "infested_missile_turret",
+      "name": "Infested Missile Turret",
+      "faction": "zerg",
+      "wave": 4,
+      "slot": null,
+      "summoned": true,
+      "unique": true,
+      "variant_of": null,
+      "faction_card_required": "stukovs_forces",
+      "exclusive_with": null,
+      "speed_inches": null,
+      "speed_alone_inches": null,
+      "armour": 5,
+      "evade": null,
+      "hit_points": 8,
+      "shield": null,
+      "size": 3,
+      "base_diameter_mm": 80,
+      "base_shape": {
+        "round": {}
+      },
+      "composition": [
+        {
+          "models": 1,
+          "cost_minerals": 0
+        }
+      ],
+      "supply": [
+        {
+          "models_min": 1,
+          "supply": 0
+        }
+      ],
+      "combat_tags": [
+        "armoured",
+        "biological",
+        "infested",
+        "ground"
+      ],
+      "weapons": [
+        {
+          "id": "firefly_missiles",
+          "name": "Firefly Missiles",
+          "phase": "assault",
+          "range": {
+            "inches": 14
+          },
+          "target": "flying",
+          "rate_of_attack": {
+            "dice": 8
+          },
+          "hit": 4,
+          "surge_tags": [
+            "light",
+            "armoured"
+          ],
+          "surge_dice": "d3",
+          "damage": 1,
+          "keywords": [
+            {
+              "anti_evade": 1
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ocular_overwatch",
+          "name": "Ocular Overwatch",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "When an Enemy Flying Unit ends its Activation Within 14\". This Unit immediately performs a Ranged Attack against that Enemy Unit.",
+          "options": []
+        },
+        {
+          "id": "turret_detection",
+          "name": "Detection",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While Enemy Units are Within 8\" of this Unit, they lose the HIDDEN Status.",
+          "options": []
+        },
+        {
+          "id": "infestation_jump",
+          "name": "Infestation",
+          "phase": "any",
+          "kind": "reaction",
+          "cost": {
+            "amount": 0
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "When the Supply of an Enemy Unit with the INFESTATION Status is reduced to 0, or when that Unit is Destroyed, you can apply the INFESTATION Status to another Enemy Unit Within 8\" of that Unit. For the purposes of resolving Special Abilities, this effect is treated as a DEBUFF.",
+          "options": []
+        },
+        {
+          "id": "source_of_creep",
+          "name": "Source of Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "A Friendly or Enemy Ground Zerg Unit Within 6\" of this Unit counts as being ON CREEP.",
+          "options": []
+        },
+        {
+          "id": "structure",
+          "name": "Structure",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.",
+          "options": []
+        }
+      ],
+      "upgrades": []
     }
   ],
   "faction_cards": [
@@ -8291,6 +10193,95 @@
           "impact": null,
           "frequency": "standard",
           "text": "Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3).",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "tal_darim",
+      "name": "Tal'darim",
+      "faction": "protoss",
+      "wave": 4,
+      "slots": {
+        "core": 4,
+        "elite": 1,
+        "support": 0,
+        "hero": 1,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "chain_of_ascension",
+          "name": "Chain of Ascension",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Calculate the total lost Supply of all Friendly Units. While this total is:\n4 or more: All your Units' first used weapons gain PRECISION (1).\n6 or more: All your Units' first used weapons gain CRITICAL HIT (1).",
+          "options": []
+        },
+        {
+          "id": "proxy_pylon",
+          "name": "Proxy Pylon",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "If there is no Friendly Tal'darim Pylon on the battlefield, set a Friendly Tal'darim Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Tal'darim Pylon is not eligible to use its Special Abilities (excluding Structure).",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "stukovs_forces",
+      "name": "Stukov's Forces",
+      "faction": "zerg",
+      "wave": 4,
+      "slots": {
+        "core": 4,
+        "elite": 2,
+        "support": 0,
+        "hero": 1,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "ashes_of_the_ued",
+          "name": "Ashes of the UED",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "During Army Building, you may include Units with the Terran Faction Tag and both Ground and Mechanical Combat Tags in your army. Those Units gain the Infested Combat Tag. Treat any CP cost for those Units' Special Abilities as BM. These Units cannot gain the BURROWED Status.",
+          "options": []
+        },
+        {
+          "id": "infestation",
+          "name": "Infestation",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "During Army Building, select exactly one Virus Card and add it to their Army List, paying its listed cost (if any).",
+          "options": []
+        },
+        {
+          "id": "hostile_incubation",
+          "name": "Hostile Incubation",
+          "phase": "movement",
+          "kind": "active",
+          "cost": {
+            "amount": 1
+          },
+          "impact": null,
+          "frequency": "standard",
+          "text": "If there is no Friendly Infested Missile Turret on the battlefield, set a Friendly Infested Missile Turret Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Infested Missile Turret is not eligible to use its Special Abilities (excluding Structure).",
           "options": []
         }
       ]
@@ -9629,6 +11620,189 @@
           "options": []
         }
       ]
+    },
+    {
+      "id": "barracks_reactor",
+      "name": "Barracks (Reactor)",
+      "faction": "terran",
+      "wave": 4,
+      "cost_gas": 35,
+      "unique": true,
+      "faction_card_required": null,
+      "slots": {
+        "core": 3,
+        "elite": 0,
+        "support": 0,
+        "hero": 0,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "go_go_go",
+          "name": "Go! Go! Go!",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
+        },
+        {
+          "id": "terran_charge",
+          "name": "Terran Charge",
+          "phase": "assault",
+          "kind": "reaction",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after a Friendly Biological Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "robotics_support_bay",
+      "name": "Robotics Support Bay",
+      "faction": "protoss",
+      "wave": 4,
+      "cost_gas": 35,
+      "unique": true,
+      "faction_card_required": null,
+      "slots": {
+        "core": 0,
+        "elite": 2,
+        "support": 0,
+        "hero": 0,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "master_of_robotics",
+          "name": "Master of Robotics",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "The active Mechanical Unit resolves the HEAL (2) effect.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "infested_barracks",
+      "name": "Infested Barracks",
+      "faction": "zerg",
+      "wave": 4,
+      "cost_gas": 30,
+      "unique": false,
+      "faction_card_required": null,
+      "slots": {
+        "core": 1,
+        "elite": 0,
+        "support": 0,
+        "hero": 0,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "for_the_swarm",
+          "name": "For the Swarm!",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "The active Biological Ground Unit performs a 2\" Move action. This does not count towards its action limit.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "infested_command_center",
+      "name": "Infested Command Center",
+      "faction": "zerg",
+      "wave": 4,
+      "cost_gas": 30,
+      "unique": true,
+      "faction_card_required": "stukovs_forces",
+      "slots": {
+        "core": 0,
+        "elite": 1,
+        "support": 0,
+        "hero": 0,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "parasitic_bio_toxins",
+          "name": "Parasitic Bio-Toxins",
+          "phase": "movement",
+          "kind": "reaction",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after a Friendly Infested Unit ends their action Within 8\" of an Enemy Unit. That Enemy Unit gains the INFESTATION Status, this effect is treated as a DEBUFF.",
+          "options": []
+        },
+        {
+          "id": "scanner_sweep",
+          "name": "Scanner Sweep",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Set a Faction Indicator anywhere on the battlefield. While Enemy Units are Within 6\" of this Faction Indicator, they lose the HIDDEN Status.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "hive",
+      "name": "Hive",
+      "faction": "zerg",
+      "wave": 4,
+      "cost_gas": 35,
+      "unique": true,
+      "faction_card_required": null,
+      "slots": {
+        "core": 1,
+        "elite": 1,
+        "support": 0,
+        "hero": 0,
+        "rockstar": 0
+      },
+      "resource": 1,
+      "abilities": [
+        {
+          "id": "brutal_instinct",
+          "name": "Brutal Instinct",
+          "phase": "movement",
+          "kind": "reaction",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Immediately after an Enemy Unit ends its Activation Within 12\" of a Friendly Ground Unit. That Friendly Unit gains or loses the BURROWED Status.",
+          "options": []
+        },
+        {
+          "id": "creep_spread",
+          "name": "Creep Spread",
+          "phase": "movement",
+          "kind": "active",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+          "options": []
+        }
+      ]
     }
   ],
   "creep_cards": [
@@ -9754,6 +11928,95 @@
           "impact": null,
           "frequency": "standard",
           "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield.",
+          "options": []
+        }
+      ]
+    }
+  ],
+  "virus_cards": [
+    {
+      "id": "healing_pathogen",
+      "name": "Healing Pathogen",
+      "cost_gas": 0,
+      "abilities": [
+        {
+          "id": "universal_carrier",
+          "name": "Universal Carrier",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While an Enemy Unit has the INFESTATION Status, immediately after its supply is reduced or it is destroyed, target any Friendly Biological Unit Within 12\". This Friendly Unit resolves the HEAL (2) effect.",
+          "options": []
+        },
+        {
+          "id": "stukovs_creep",
+          "name": "Stukov's Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield. Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "weighted_pustule",
+      "name": "Weighted Pustule",
+      "cost_gas": 5,
+      "abilities": [
+        {
+          "id": "fetid_touch",
+          "name": "Fetid Touch",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While an Enemy Unit has the INFESTATION Status, it cannot resolve the PLACE and set effects and cannot be returned to Reserves.",
+          "options": []
+        },
+        {
+          "id": "stukovs_creep",
+          "name": "Stukov's Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield. Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
+          "options": []
+        }
+      ]
+    },
+    {
+      "id": "hungering_infestation",
+      "name": "Hungering Infestation",
+      "cost_gas": 10,
+      "abilities": [
+        {
+          "id": "growing_infestation",
+          "name": "Growing Infestation",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "While an Enemy Unit has the INFESTATION Status, it is not eligible to use or to be targeted by any Enemy Reaction Special Ability, except Restoration.",
+          "options": []
+        },
+        {
+          "id": "stukovs_creep",
+          "name": "Stukov's Creep",
+          "phase": "any",
+          "kind": "passive",
+          "cost": null,
+          "impact": null,
+          "frequency": "standard",
+          "text": "If an Enemy Unit ends a Move, Deploy, Run, Charge or Disengage action Within 1\" of a Friendly Creep Tumor token, remove that token from the battlefield. Creep Tumor tokens have STAY IN PLAY and DISPLACEMENT.",
           "options": []
         }
       ]
@@ -10433,6 +12696,136 @@
           "y_inches": 30
         }
       ]
+    },
+    {
+      "id": "blood_bath",
+      "name": "Blood Bath",
+      "engagement_scale": "skirmish",
+      "battlefield_width_inches": 36,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "red",
+          "side": "left",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "red",
+          "side": "bottom",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "red",
+          "side": "right",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "top",
+          "from_inches": 24,
+          "to_inches": 36
+        },
+        {
+          "colour": "blue",
+          "side": "right",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "blue",
+          "side": "bottom",
+          "from_inches": 0,
+          "to_inches": 12
+        },
+        {
+          "colour": "blue",
+          "side": "left",
+          "from_inches": 24,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 6,
+          "y_inches": 18
+        },
+        {
+          "x_inches": 30,
+          "y_inches": 18
+        },
+        null,
+        null,
+        {
+          "x_inches": 18,
+          "y_inches": 18
+        }
+      ]
+    },
+    {
+      "id": "the_long_march_for_aiur",
+      "name": "The Long March for Aiur",
+      "engagement_scale": "standard",
+      "battlefield_width_inches": 54,
+      "battlefield_height_inches": 36,
+      "zone_of_influence_depth_inches": 6,
+      "entry_edges": [
+        {
+          "colour": "red",
+          "side": "top",
+          "from_inches": 0,
+          "to_inches": 18
+        },
+        {
+          "colour": "red",
+          "side": "left",
+          "from_inches": 0,
+          "to_inches": 9
+        },
+        {
+          "colour": "blue",
+          "side": "bottom",
+          "from_inches": 0,
+          "to_inches": 18
+        },
+        {
+          "colour": "blue",
+          "side": "left",
+          "from_inches": 27,
+          "to_inches": 36
+        }
+      ],
+      "mission_markers": [
+        {
+          "x_inches": 24,
+          "y_inches": 6
+        },
+        {
+          "x_inches": 24,
+          "y_inches": 30
+        },
+        {
+          "x_inches": 42,
+          "y_inches": 12
+        },
+        {
+          "x_inches": 42,
+          "y_inches": 24
+        },
+        {
+          "x_inches": 12,
+          "y_inches": 18
+        }
+      ]
     }
   ],
   "mission_cards": [
@@ -10616,6 +13009,32 @@
       "instant_win_lead_vp": 8,
       "parameters_text": "All Mission Markers are Activated.",
       "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nFrom the Start of the Second Round:\nGain 1 VP for each Controlled Mission Marker that is Neutral or associated with your colour.\nGain 2 VPs for each Controlled Mission Marker associated with the Opponent colour.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
+    },
+    {
+      "id": "media_blitz",
+      "name": "Media Blitz",
+      "engagement_scale": "standard",
+      "game_length_rounds": 5,
+      "starting_supply": 6,
+      "supply_escalation": 2,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 10,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nEnd of Round 2 & 3:\nGain 1 VP for each Controlled Mission Marker that is associated with your colour.\nGain 2 VPs for each Controlled Mission Marker that is associated with Opponent colour.\nGain 3 VPs for each Controlled Mission Marker that is Neutral.\nEnd of Round 4 & 5:\nGain 1 VP for each Controlled Mission Marker that is associated with Opponent colour.\nGain 2 VPs for each Controlled Mission Marker that is Neutral.",
+      "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 10+ VPs."
+    },
+    {
+      "id": "media_blitz_skirmish",
+      "name": "Media Blitz",
+      "engagement_scale": "skirmish",
+      "game_length_rounds": 5,
+      "starting_supply": 3,
+      "supply_escalation": 1,
+      "mission_markers_start": "activated",
+      "instant_win_lead_vp": 8,
+      "parameters_text": "All Mission Markers are Activated.",
+      "scoring_text": "Score VPs equal to Enemy Supply destroyed this Round.\nEnd of Round 2 & 3:\nGain 1 VP for each Controlled Mission Marker that is associated with your colour.\nGain 2 VPs for each Controlled Mission Marker that is associated with Opponent colour.\nGain 3 VPs for each Controlled Mission Marker that is Neutral.\nEnd of Round 4 & 5:\nGain 1 VP for each Controlled Mission Marker that is associated with Opponent colour.\nGain 2 VPs for each Controlled Mission Marker that is Neutral.",
       "additional_text": "Special Winning Conditions: The game ends immediately if a Player leads by 8+ VPs."
     }
   ],

@@ -10,7 +10,7 @@ import { IconButton } from "../../ui/IconButton";
 import { longPress } from "../../ui/long-press";
 import { EmptyState } from "../../ui/states";
 import { CatalogPanel, SectionHead } from "./CatalogPanel";
-import { matches, offered, unitGroups } from "./catalog";
+import { infestedTerran, matches, offered, unitGroups } from "./catalog";
 import { counted } from "../../ui/values";
 
 interface Props {
@@ -28,7 +28,13 @@ export function UnitsStep(props: Props) {
     if (!report) return undefined;
     return `${report.slots_used[slot]} / ${report.slots_open[slot]} ${slot} slots`;
   };
-  const cards = () => offered(props.content.units, props.draft.faction, props.draft.faction_card);
+  const cards = () => {
+    const { units } = props.content;
+    const { faction, faction_card } = props.draft;
+    const card = props.content.faction_cards.find((each) => each.id === faction_card);
+    const guests = units.filter((profile) => infestedTerran(profile, card));
+    return [...offered(units, faction, faction_card), ...guests];
+  };
   return (
     <CatalogPanel title="Units">
       {(search) => (

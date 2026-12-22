@@ -21,10 +21,10 @@ const unit_upgrades_max = 16;
 pub const draft_cards_per_kind = 2;
 
 /// Hard limit: violations one report can hold. Per list: the Faction Card, the three sizes and
-/// `no_units`, three Creep Card rules, two Draft card counts, each Army Slot, Minerals and
-/// Vespene Gas. Per card: three rules. Per Draft card: two rules, for each of two kinds. Per
-/// unit: six rules, and three for each of its upgrades.
-const violations_count_max = 1 + 3 + 3 + 2 + std.enums.values(data.ArmySlot).len + 2 +
+/// `no_units`, three Creep Card rules, two Virus Card rules, two Draft card counts, each Army Slot,
+/// Minerals and Vespene Gas. Per card: three rules. Per Draft card: two rules, for each of two
+/// kinds. Per unit: six rules, and three for each of its upgrades.
+const violations_count_max = 1 + 3 + 3 + 2 + 2 + std.enums.values(data.ArmySlot).len + 2 +
     draft_cards_per_kind * 2 * 2 + list_tactical_cards_max * 3 +
     list_units_max * (6 + unit_upgrades_max * 3);
 
@@ -38,6 +38,8 @@ pub const List = struct {
     tactical_cards: []const data.TacticalCardId = &.{},
     /// Required for a Faction Card with the Zerg Creep ability; otherwise null.
     creep_card: ?data.CreepCardId = null,
+    /// Required for a Faction Card with the Infestation ability; otherwise null.
+    virus_card: ?data.VirusCardId = null,
     units: []const ListUnit = &.{},
     /// Rules 9.2, R-011: 2 different Mission Cards for the Draft. Empty in lists stored before.
     mission_cards: []const data.MissionCardId = &.{},
@@ -70,6 +72,8 @@ pub const ListReport = struct {
     slots_open: ArmySlotCounts,
     /// R-012: the Faction Card takes a Creep Card. False without a Faction Card.
     creep_card_wanted: bool,
+    /// INFESTATION: the Faction Card takes a Virus Card. False without a Faction Card.
+    virus_card_wanted: bool,
 };
 
 /// Mineral cost (option plus upgrades) and Supply Value, which is also the Army Slots the unit
@@ -81,6 +85,7 @@ pub const ListUnitLine = struct { minerals: u32, supply: u8 };
 pub const Selection = struct {
     tactical_cards: []const data.TacticalCardId = &.{},
     creep_card: ?data.CreepCardId = null,
+    virus_card: ?data.VirusCardId = null,
     units: []const ListUnit = &.{},
 };
 
@@ -121,6 +126,7 @@ pub const ListLocation = union(enum) {
     list,
     faction_card,
     creep_card,
+    virus_card,
     /// Index into `List.tactical_cards`.
     tactical_card: u16,
     /// Index into `List.units`.
@@ -148,6 +154,8 @@ pub const ListRule = enum {
     creep_card_missing,
     creep_card_not_allowed,
     creep_card_needs_faction_card,
+    virus_card_missing,
+    virus_card_not_allowed,
     mission_cards_count,
     deployment_cards_count,
     mission_card_repeated,
@@ -197,6 +205,8 @@ pub const ListRule = enum {
             .creep_card_missing => "This Faction Card needs a Creep Card.",
             .creep_card_not_allowed => "This Faction Card cannot take a Creep Card.",
             .creep_card_needs_faction_card => "This Creep Card needs a different Faction Card.",
+            .virus_card_missing => "This Faction Card needs a Virus Card.",
+            .virus_card_not_allowed => "This Faction Card cannot take a Virus Card.",
             .mission_cards_count => "An Army List needs 2 Mission Cards.",
             .deployment_cards_count => "An Army List needs 2 Deployment Cards.",
             .mission_card_repeated => "This Mission Card is already in the list.",
@@ -249,6 +259,7 @@ fn validateContent(
         .tables = tables,
         .faction_card = if (list.faction_card) |id| find(tables.faction_cards, id) else null,
         .creep_card = list.creep_card,
+        .virus_card = list.virus_card,
         .tactical_cards = list.tactical_cards[0..@min(
             list.tactical_cards.len,
             list_tactical_cards_max,
@@ -260,6 +271,7 @@ fn validateContent(
     const total = try totalsContent(arena, tables, .{
         .tactical_cards = list.tactical_cards,
         .creep_card = list.creep_card,
+        .virus_card = list.virus_card,
         .units = list.units,
     }, table_settings);
     const lines = total.units;
@@ -268,6 +280,7 @@ fn validateContent(
     check.size(list);
     check.tacticalCards();
     const creep_card_wanted = check.creepCard();
+    const virus_card_wanted = check.virusCard();
     check.draftCards(list);
     var slots_used: ArmySlotCounts = .{};
     for (check.units, lines[0..check.units.len], 0..) |unit, line, index| {
@@ -290,6 +303,7 @@ fn validateContent(
         .slots_used = slots_used,
         .slots_open = slots_open,
         .creep_card_wanted = creep_card_wanted,
+        .virus_card_wanted = virus_card_wanted,
     };
 }
 
@@ -328,7 +342,7 @@ fn totalsContent(
     return .{
         .minerals_spent = minerals_spent,
         .minerals_max = limits.minerals_max,
-        .gas_spent = gasSpent(tables, cards, selection.creep_card),
+        .gas_spent = gasSpent(tables, cards, selection),
         .gas_max = limits.gas_max,
         .supply = supply,
         .units = lines,
@@ -344,6 +358,7 @@ const Check = struct {
     tables: content.Tables,
     faction_card: ?*const data.FactionCard,
     creep_card: ?data.CreepCardId,
+    virus_card: ?data.VirusCardId,
     tactical_cards: []const data.TacticalCardId,
     units: []const ListUnit,
     table_settings: TableSettings,
@@ -472,11 +487,28 @@ const Check = struct {
         return wanted;
     }
 
+    /// Returns whether the Faction Card takes a Virus Card. INFESTATION asks for one, as Zerg
+    /// Creep asks for a Creep Card.
+    fn virusCard(check: *Check) bool {
+        const faction_card = check.faction_card orelse return false;
+        const wanted = for (faction_card.abilities) |ability| {
+            if (ability.id == .infestation) break true;
+        } else false;
+        if (wanted and check.virus_card == null) check.report(.virus_card_missing, .virus_card);
+        if (!wanted and check.virus_card != null) {
+            check.report(.virus_card_not_allowed, .virus_card);
+        }
+        return wanted;
+    }
+
     /// R-014: a unit failing these still counts toward Army Slots and Minerals.
     fn unit(check: *Check, profile: *const data.UnitProfile, index: u16) void {
         const at: ListLocation = .{ .unit = index };
         if (check.faction_card) |faction_card| {
-            if (profile.faction != faction_card.faction) check.report(.unit_wrong_faction, at);
+            const guest = infestedTerran(faction_card, profile);
+            if (profile.faction != faction_card.faction and !guest) {
+                check.report(.unit_wrong_faction, at);
+            }
             if (!allows(faction_card, profile.faction_card_required)) {
                 check.report(.unit_needs_faction_card, at);
             }
@@ -544,6 +576,25 @@ const Check = struct {
 fn allows(faction_card: *const data.FactionCard, required: ?data.FactionCardId) bool {
     const id = required orelse return true;
     return id == faction_card.id;
+}
+
+/// ASHES OF THE UED: the Faction Card lets in Terran Units that are both Ground and Mechanical.
+/// The server and the browser ask the same question.
+pub fn infestedTerran(
+    faction_card: *const data.FactionCard,
+    profile: *const data.UnitProfile,
+) bool {
+    const printed = for (faction_card.abilities) |ability| {
+        if (ability.id == .ashes_of_the_ued) break true;
+    } else false;
+    if (!printed or profile.faction != .terran) return false;
+    var ground = false;
+    var mechanical = false;
+    for (profile.combat_tags) |tag| {
+        if (tag == .ground) ground = true;
+        if (tag == .mechanical) mechanical = true;
+    }
+    return ground and mechanical;
 }
 
 /// R-010: a scale's Vespene Gas limit is a tenth of its Mineral limit; Custom sets each.
@@ -665,11 +716,12 @@ fn slotsOpen(
 fn gasSpent(
     tables: content.Tables,
     tactical_cards: []const data.TacticalCardId,
-    creep_card: ?data.CreepCardId,
+    selection: Selection,
 ) u32 {
     var gas: u32 = 0;
     for (tactical_cards) |id| gas += find(tables.tactical_cards, id).cost_gas;
-    if (creep_card) |id| gas += find(tables.creep_cards, id).cost_gas;
+    if (selection.creep_card) |id| gas += find(tables.creep_cards, id).cost_gas;
+    if (selection.virus_card) |id| gas += find(tables.virus_cards, id).cost_gas;
     return gas;
 }
 
@@ -685,6 +737,7 @@ fn testTotals(arena: Allocator, list: List) !Totals {
     return totals(arena, .current, .{
         .tactical_cards = list.tactical_cards,
         .creep_card = list.creep_card,
+        .virus_card = list.virus_card,
         .units = list.units,
     }, standard);
 }
@@ -926,6 +979,73 @@ test "R-012 Creep Card: required by Zerg Creep, priced in Vespene Gas" {
     try testing.expectEqual(0, report.violations.len);
     try testing.expect(report.creep_card_wanted);
     try testing.expectEqual(10, (try testTotals(arena.allocator(), list)).gas_spent);
+}
+
+fn atVirus(rule: ListRule) ListViolation {
+    return .{ .rule = rule, .at = .virus_card };
+}
+
+test "INFESTATION: Stukov's Forces needs exactly one Virus Card" {
+    const infested: []const ListUnit = &.{.{ .profile = .infested_marine, .models = 6 }};
+    try expectViolations(&.{atVirus(.virus_card_missing)}, .{
+        .faction_card = .stukovs_forces,
+        .units = infested,
+    }, standard);
+    try expectViolations(&.{atVirus(.virus_card_not_allowed)}, .{
+        .faction_card = .terran_armed_forces,
+        .virus_card = .healing_pathogen,
+        .units = marines,
+    }, standard);
+    try expectViolations(&.{atVirus(.virus_card_not_allowed)}, .{
+        .faction_card = .zerg_swarm,
+        .creep_card = .accelerating_creep,
+        .virus_card = .weighted_pustule,
+        .units = zerglings,
+    }, standard);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const list: List = .{
+        .faction_card = .stukovs_forces,
+        .virus_card = .hungering_infestation,
+        .units = infested,
+    };
+    const report = try testReport(arena.allocator(), list);
+    try testing.expectEqual(0, report.violations.len);
+    try testing.expect(report.virus_card_wanted);
+    try testing.expect(!report.creep_card_wanted);
+}
+
+test "a Virus Card's Vespene Gas counts" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const selection: Selection = .{ .virus_card = .healing_pathogen };
+    const spent = try totals(arena.allocator(), .current, selection, standard);
+    const card = content.virusCard(.current, .healing_pathogen);
+    try testing.expectEqual(card.cost_gas, spent.gas_spent);
+}
+
+test "ASHES OF THE UED: Ground Mechanical Terran Units join Stukov's Forces" {
+    try expectLegal(.{
+        .faction_card = .stukovs_forces,
+        .virus_card = .healing_pathogen,
+        .units = &.{
+            .{ .profile = .goliath, .models = 1 },
+            .{ .profile = .infested_marine, .models = 6 },
+        },
+    });
+    try expectViolations(&.{atUnit(.unit_wrong_faction, 0)}, .{
+        .faction_card = .stukovs_forces,
+        .virus_card = .healing_pathogen,
+        .units = marines,
+    }, standard);
+    try expectViolations(&.{
+        atUnit(.unit_wrong_faction, 0),
+        slotsExceeded(.elite, 2, 1),
+    }, .{
+        .faction_card = .zerg_swarm,
+        .creep_card = .accelerating_creep,
+        .units = &.{.{ .profile = .goliath, .models = 1 }},
+    }, standard);
 }
 
 test "R-003 Unique unit may not repeat" {

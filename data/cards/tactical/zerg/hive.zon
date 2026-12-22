@@ -1,0 +1,26 @@
+.{
+    .id = .hive,
+    .name = "Hive",
+    .faction = .zerg,
+    .wave = 4,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .core = 1, .elite = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .brutal_instinct,
+            .name = "Brutal Instinct",
+            .phase = .movement,
+            .kind = .reaction,
+            .text = "Immediately after an Enemy Unit ends its Activation Within 12\" of a Friendly Ground Unit. That Friendly Unit gains or loses the BURROWED Status.",
+        },
+        .{
+            .id = .creep_spread,
+            .name = "Creep Spread",
+            .phase = .movement,
+            .kind = .active,
+            .text = "Set a Creep Tumor token on the battlefield Within 6\" (Line of Sight is not required) of either a Friendly Entry Edge or an existing Friendly Creep Tumor token.",
+        },
+    },
+}

@@ -201,6 +201,7 @@ fn writeContentData(writer: *std.Io.Writer) !void {
         .faction_cards = &data.faction_cards,
         .tactical_cards = &data.tactical_cards,
         .creep_cards = &data.creep_cards,
+        .virus_cards = &data.virus_cards,
         .deployment_cards = &data.deployment_cards,
         .mission_cards = &data.mission_cards,
         .maps = &data.content_maps,

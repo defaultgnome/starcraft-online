@@ -13,6 +13,7 @@ const content = {
   ],
   tactical_cards: [{ id: "barracks", name: "Barracks", cost_gas: 25 }],
   creep_cards: [],
+  virus_cards: [],
   mission_cards: [],
   deployment_cards: [],
 } as unknown as ContentData;
@@ -27,6 +28,7 @@ const draft: ListInput = {
   faction_card: "raynors_raiders",
   tactical_cards: ["barracks"],
   creep_card: null,
+  virus_card: null,
   mission_cards: ["supply_drop", "frontlines"],
   deployment_cards: ["acropolis", "breach"],
 };
@@ -88,6 +90,7 @@ describe("a list's issues", () => {
     const answer = check(
       violation("no_units"),
       violation("creep_card_missing", { creep_card: {} }),
+      violation("virus_card_missing", { virus_card: {} }),
       violation("slots_exceeded", { slot: "core" }, 2, 1),
       violation("slots_exceeded", { slot: "hero" }, 1, 0),
       violation("slots_exceeded", { slot: "rockstar" }, 1, 0),
@@ -96,6 +99,7 @@ describe("a list's issues", () => {
     );
     expect(texts(draft, answer)).toEqual([
       "faction: Choose a creep card",
+      "faction: Choose a virus card",
       "units: 2 core slots used, 1 available. Add a tactical card with core slots",
       "units: 1 hero slot used, 0 available. Add a tactical card with hero slots",
       "units: 1 rockstar slot used, 0 available. Collection only: no list can take it",
@@ -119,7 +123,10 @@ describe("a list's issues", () => {
   it("reports what the server would refuse to store", () => {
     const long = { ...draft, name: "é".repeat(list_name_bytes_max) };
     expect(texts(long, check())).toEqual(["units: That name is too long."]);
-    const many = { ...draft, units: Array.from({ length: saved_list_units_max + 1 }, () => unit) };
+    const many = {
+      ...draft,
+      units: Array.from({ length: saved_list_units_max + 1 }, () => unit),
+    };
     expect(texts(many, check())).toEqual([
       `units: A list holds ${saved_list_units_max} Units at most.`,
     ]);
@@ -164,8 +171,28 @@ describe("a step's note", () => {
       stepNote(step, input, totals, answer, content);
     expect(note("pregame")).toBe("4 of 4 picked");
     expect(note("faction")).toBe("1 of 1 picked");
-    const creep = { report: { violations: [], creep_card_wanted: true } } as unknown as ListCheck;
+    const creep = {
+      report: { violations: [], creep_card_wanted: true },
+    } as unknown as ListCheck;
     expect(note("faction", { ...draft, faction_card: "zerg_swarm" }, creep)).toBe("1 of 2 picked");
+    // Stukov's Forces takes a Virus Card, not a Creep Card.
+    const virus = {
+      report: { violations: [], virus_card_wanted: true },
+    } as unknown as ListCheck;
+    expect(note("faction", { ...draft, faction_card: "stukovs_forces" }, virus)).toBe(
+      "1 of 2 picked",
+    );
+    expect(
+      note(
+        "faction",
+        {
+          ...draft,
+          faction_card: "stukovs_forces",
+          virus_card: "healing_pathogen",
+        },
+        virus,
+      ),
+    ).toBe("2 of 2 picked");
     expect(note("tactical")).toBe("1 card · 25 gas");
     expect(note("units")).toBe("1 unit · 4 supply");
     expect(stepNote("units", { ...draft, units: [] }, null, null, content)).toBe(
@@ -176,7 +203,12 @@ describe("a step's note", () => {
 
 describe("a failed check", () => {
   it("leaves the issues unknown, not empty", () => {
-    const draft = { name: "", units: [], mission_cards: [], deployment_cards: [] };
+    const draft = {
+      name: "",
+      units: [],
+      mission_cards: [],
+      deployment_cards: [],
+    };
     const failed = { check: null, failure: "The engine refused the list." };
     expect(knownIssues(draft as unknown as ListInput, failed, content)).toBeNull();
   });

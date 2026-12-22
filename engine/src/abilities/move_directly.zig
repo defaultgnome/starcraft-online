@@ -193,7 +193,7 @@ fn aimFrom(view: *const GameView, from: Point, move: Move) ?Point {
     };
 }
 
-fn extremeModel(unit: *const Unit, from: Point, direction: Move.Direction) Point {
+pub fn extremeModel(unit: *const Unit, from: Point, direction: Move.Direction) Point {
     std.debug.assert(unit.models.len > 0);
     var chosen = unit.models[0].position;
     var chosen_distance = int_math.distanceSquared(from, chosen);

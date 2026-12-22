@@ -585,6 +585,65 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   once (house rule; the rulebook lets the winner give it to either player). The holder then
   chooses who activates first (R-059). (since v2026_12)
 
+- R-204: How big is the Fire Wall token? → A 28mm round base; the card prints no size. (since
+  v2026_12)
+
+- R-205: Does a Fire Wall burn Flying Units? → Yes, any Unit: one that passes over it or ends a
+  move, Deploy or set near it burns like any other. (since v2026_12)
+
+- R-206: Does a Fire Wall stop the IMPACT of a Terran Charge? → No. It only takes away the IMPACT
+  of the Unit that burns on it, so the Terran Charge IMPACT (1) 4+ a Biological Unit rolls after
+  its successful Charge is still rolled by a Unit the wall burned: only the printed IMPACT is
+  lost. (since v2026_12)
+
+- R-207: How is Surge worked out for an attack with a Flamer Template? → By the weapon's own
+  Surge Die, as for any attack with it: one die, once per Batch. The template adds no Surge. (since
+  v2026_12)
+
+- R-208: How big is the Flamer Template? → 8" long and straight-sided, 1" wide at the end on the
+  attacking Model's base, 3" wide at the far end; the cards print no size. (since v2026_12)
+
+- R-209: How does a Model attack with a Flamer Template? → It names its Model in the command
+  (`flamers`) and the template starts at that Model's base, pointing at the nearest Model of the
+  Unit it strikes, which the template must reach. In place of its Rate of Attack it rolls one die
+  for each Model the template lies over, those it can see: a Unit it strikes takes the dice for
+  its own Models, any other Unit under it is Spillover (R-135) with one die for each Model under
+  it, as under a Blast Template. A flaming Model is never under its own template. The aimed
+  Model is the one the command names (`target_model`), else the nearest; it must be seen and not
+  hidden behind Size 2 terrain, or the attack is refused as an illegal target. Each flaming
+  Model's dice roll at its own Range. Two Models flame only at Current Supply Value 2; a Model may
+  not flame twice. Wanting more than the card gives is refused; in Close Combat it is left out.
+  (since v2026_12)
+
+- R-210: When do a Fire Wall's HITS land? → Right after the move that burned it, not before it.
+  The card says before; the engine checks the whole move first (path and end point), removes the
+  token, and queues HITS 5 (1) on the burned Unit, which resolve once the move is placed. So
+  Models are removed after the move, and a Unit destroyed by them has still moved. Rolling them
+  first would split the move command in two. (since v2026_12)
+
+- R-211: Where is Universal Carrier's 12" measured from? → From where the destroyed or reduced
+  Enemy Unit stood, not from where it is now: the Models it had when the Supply was reduced. A
+  Unit of 0 Supply that is Destroyed counts too. (since v2026_12)
+
+- R-212: Does Microfactory refresh Solarite Scarab and Phasing Scarab too? → No: only the ability
+  named Scarab. It buys one use: once the Scarab is summoned the grant is spent. (since v2026_12)
+
+- R-213: In which Phase does the Scarab's Proximity Detonation trigger? → In any Phase, whenever an
+  Enemy Ground Unit ends its Activation Within 2" of it, though the card prints it under ASSAULT.
+  The attack resolves after any Reaction to that Activation ending has. (since v2026_12)
+
+- R-214: What if a Scarab is within 2" of the Unit but not in base contact? → It still performs
+  its Close Combat Attack with every Model, and a Model of the target is lost as a casualty: an
+  Engaged one first where the two Units are Engaged, else any. The Scarab is then removed from the
+  battlefield, not Destroyed. (since v2026_12)
+
+- R-215: How long does Bloodshard Blink's BUFF RoA (1) last, and must the target be Visible? →
+  Until the End of the Round, against the Unit the PLACE went towards only; it need not be
+  Visible, as a PLACE needs no Line of Sight. (since v2026_12)
+
+- R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
+  end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187

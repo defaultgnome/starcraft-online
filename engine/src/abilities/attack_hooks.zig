@@ -37,6 +37,16 @@ pub fn redirectAttack(ctx: *Ctx, unit: ids.UnitId) Ctx.Error!void {
 /// R-108: Damage outside an attack, queued as HITS are, with no Armour or Evade Roll. It is
 /// removed by casualty rule `.any`; Shield rules and `damage_total` Reactions apply.
 pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
+    return damageStripping(ctx, unit, amount, null);
+}
+
+/// `damage`, and once it has landed the Unit loses `strips`.
+pub fn damageStripping(
+    ctx: *Ctx,
+    unit: ids.UnitId,
+    amount: u16,
+    strips: ?@import("../effect.zig").StatusKind,
+) Exec.Error!void {
     if (amount == 0) return;
     // Hard limit: no ability deals this much at once.
     std.debug.assert(amount <= std.math.maxInt(u8));
@@ -49,6 +59,7 @@ pub fn damage(ctx: *Ctx, unit: ids.UnitId, amount: u16) Exec.Error!void {
         .count = @intCast(amount),
         .damage = 1,
         .direct = true,
+        .strips = strips,
     });
 }
 

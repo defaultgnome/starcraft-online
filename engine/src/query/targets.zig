@@ -50,6 +50,8 @@ pub const UnitWeapon = struct {
     upgrade: ?data.UpgradeId,
     /// How many Models carry it: 0 for a weapon an Upgrade replaced.
     models: u8,
+    /// How many of those Models may attack with a Flamer Template (R-209).
+    flamer_models: u8 = 0,
     /// May be picked now: SIEGE MODE allows it and, for an Assault weapon, a Model has yet
     /// to fire it.
     usable: bool,
@@ -64,16 +66,21 @@ pub fn unitWeapons(
     const unit = view.findUnit(unit_id) orelse return error.UnknownUnit;
     const carried = loadout.ofUnit(view.rules_version, unit);
     const found = try arena.alloc(UnitWeapon, carried.count);
+    var scratch: Scratch = .{ .arena = arena };
+    const reader: Reader = .{ .view = view, .arena = arena, .scratch = &scratch };
     for (carried.slots(), found) |*slot, *listed| {
+        const stats = try characteristics.weaponCarrying(&reader, unit_id, slot, null, &.{});
         const fired = slot.weapon.phase == .assault and
             targeting.unfiredModels(unit, &carried, slot) == 0;
         listed.* = .{
             .weapon = slot.weapon.id,
             .upgrade = slot.upgrade,
             .models = @popCount(slot.carriers),
+            .flamer_models = stats.flamer_models,
             .usable = carried.usableNow(slot) and !fired,
         };
     }
+    try scratch.check();
     return found;
 }
 

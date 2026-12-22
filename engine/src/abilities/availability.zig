@@ -82,10 +82,20 @@ pub fn usedUp(
     const limits = ability_limits.of(view.rules_version, printed.id);
     switch (owner) {
         .card => |index| if (cardSpent(view, player, index, printed.id)) return true,
-        .unit => if (std.mem.findScalar(data.AbilityId, acting.used_game, printed.id) != null) {
-            return true;
+        .unit => {
+            const spent = std.mem.findScalar(data.AbilityId, acting.used_game, printed.id) != null;
+            if (spent and !usableAgain(acting, printed.id)) return true;
         },
     }
     if (limits.repeatable) return false;
-    return std.mem.findScalar(data.AbilityId, acting.used_round, printed.id) != null;
+    const spent = std.mem.findScalar(data.AbilityId, acting.used_round, printed.id) != null;
+    return spent and !usableAgain(acting, printed.id);
+}
+
+/// Microfactory: an Effect on the Unit lets it use `id` though its record says it did.
+fn usableAgain(unit: *const Unit, id: data.AbilityId) bool {
+    for (unit.effects) |held| {
+        if (held.kind == .use_again and held.kind.use_again == id) return true;
+    }
+    return false;
 }

@@ -75,7 +75,7 @@ export function statusLine(issues: Issue[], step: Step, totals: Totals | null): 
   return { text: "List is ready to save", tone: "ok" };
 }
 
-/** `check` says whether the Faction Card takes a Creep Card (R-012); null until it answers. */
+/** `check` says whether the Faction Card takes a Creep or Virus Card; null until it answers. */
 export function stepNote(
   step: Step,
   draft: ListInput,
@@ -89,8 +89,11 @@ export function stepNote(
       return `${picked} of ${draft_cards_per_kind * 2} picked`;
     }
     case "faction": {
-      const picked = (draft.faction_card ? 1 : 0) + (draft.creep_card ? 1 : 0);
-      return `${picked} of ${check?.report.creep_card_wanted ? 2 : 1} picked`;
+      const picked =
+        (draft.faction_card ? 1 : 0) + (draft.creep_card ? 1 : 0) + (draft.virus_card ? 1 : 0);
+      const wanted =
+        1 + (check?.report.creep_card_wanted ? 1 : 0) + (check?.report.virus_card_wanted ? 1 : 0);
+      return `${picked} of ${wanted} picked`;
     }
     case "tactical": {
       const gas = draft.tactical_cards.reduce(
@@ -140,6 +143,8 @@ function violationIssues(
       return [];
     case "creep_card_missing":
       return [{ step: "faction", text: "Choose a creep card" }];
+    case "virus_card_missing":
+      return [{ step: "faction", text: "Choose a virus card" }];
     case "minerals_exceeded":
       return overLimit("minerals", value, limit);
     case "gas_exceeded":
@@ -161,7 +166,7 @@ function violationIssues(
 
 function stepOf(rule: ListViolation["rule"]): Step {
   if (rule.startsWith("tactical_") || rule === "too_many_tactical_cards") return "tactical";
-  if (rule.startsWith("creep_")) return "faction";
+  if (rule.startsWith("creep_") || rule.startsWith("virus_")) return "faction";
   if (rule.startsWith("mission_") || rule.startsWith("deployment_")) return "pregame";
   return "units";
 }
@@ -179,6 +184,7 @@ function nameAt(
     return nameOf(content.tactical_cards, draft.tactical_cards[at.tactical_card]);
   }
   if ("creep_card" in at) return nameOf(content.creep_cards, draft.creep_card);
+  if ("virus_card" in at) return nameOf(content.virus_cards, draft.virus_card);
   if ("mission_card" in at) {
     return nameOf(content.mission_cards, draft.mission_cards[at.mission_card]);
   }

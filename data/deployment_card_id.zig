@@ -14,4 +14,6 @@ pub const DeploymentCardId = enum {
     dirt_side,
     frontier,
     power_lines,
+    blood_bath,
+    the_long_march_for_aiur,
 };

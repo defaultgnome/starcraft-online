@@ -7,7 +7,7 @@ import { faction } from "../../theme";
 import { repairedCards, limitsForChoice, type ScaleChoice } from "./list-limits";
 import { inputOf, listCheck } from "./list-math";
 
-const no_cards = { faction_card: null, tactical_cards: [], creep_card: null };
+const no_cards = { faction_card: null, tactical_cards: [], creep_card: null, virus_card: null };
 
 /** The list being edited, and the changes that touch more than one of its fields. */
 export function useDraft(
@@ -47,18 +47,19 @@ export function useDraft(
     },
     /** Asks first when the change would remove something. */
     changeFaction: (value: Faction) => {
-      const { units, faction_card, tactical_cards, creep_card } = draft();
+      const { units, faction_card, tactical_cards, creep_card, virus_card } = draft();
       const chosen = units.length + tactical_cards.length;
-      if (chosen > 0 || faction_card || creep_card) setNextFaction(value);
+      if (chosen > 0 || faction_card || creep_card || virus_card) setNextFaction(value);
       else edit({ faction: value });
     },
-    // R-012 is the engine's. Before it loads the Creep Card stays; its check then flags it.
+    // R-012 is the engine's. Before it loads the Creep and Virus Cards stay; the check flags them.
     changeFactionCard: (id: FactionCardId) => {
       const next = { ...draft(), faction_card: id };
       const check = listCheck(engine(), next, content.rules_version).check;
       edit({
         faction_card: id,
         creep_card: check?.report.creep_card_wanted === false ? null : next.creep_card,
+        virus_card: check?.report.virus_card_wanted === false ? null : next.virus_card,
       });
     },
     askingFaction: () => next_faction() !== null,

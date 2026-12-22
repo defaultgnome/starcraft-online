@@ -79,7 +79,9 @@ pub fn forceNext(exec: *Exec, ended: ids.UnitId) Exec.Error!?ids.PlayerId {
 /// summoned by one parent follow it one after another.
 fn summonedAfter(reader: *const Reader, ended: ids.UnitId) ?ids.UnitId {
     const view = reader.view;
-    const parent = summon.parentOf(view.findUnit(ended).?) orelse ended;
+    // A removed Unit (a Scarab that struck) has nothing to force.
+    const gone = view.findUnit(ended) orelse return null;
+    const parent = summon.parentOf(gone) orelse ended;
     const found = view.findUnit(parent) orelse return null;
     if (!found.onBattlefield()) return null;
     for (view.units) |unit| {

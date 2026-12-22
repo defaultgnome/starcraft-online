@@ -1,0 +1,67 @@
+.{
+    .id = .scarab,
+    .name = "Scarab",
+    .faction = .protoss,
+    .wave = 4,
+    .slot = null,
+    .summoned = true,
+    .speed_inches = 3,
+    .armour = 6,
+    .evade = 3,
+    .hit_points = 2,
+    .shield = 1,
+    .size = 1,
+    .base_diameter_mm = 50,
+    .composition = .{
+        .{ .models = 1, .cost_minerals = 0 },
+    },
+    .supply = .{
+        .{ .models_min = 1, .supply = 0 },
+    },
+    .combat_tags = .{ .psionic, .ground },
+    .weapons = .{
+        .{
+            .id = .scarab_detonation,
+            .name = "Scarab Detonation",
+            .phase = .combat,
+            .range = .engagement,
+            .target = .ground,
+            .rate_of_attack = .{ .dice = 12 },
+            .hit = 2,
+            .damage = 1,
+            .keywords = .{
+                .{ .critical_hit = 2 },
+            },
+        },
+    },
+    .abilities = .{
+        .{
+            .id = .timed_life,
+            .name = "Timed Life",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Remove this Unit at the End of the Round.",
+        },
+        .{
+            .id = .nimble,
+            .name = "Nimble",
+            .phase = .any,
+            .kind = .passive,
+            .text = "This unit is always eligible to use Evade Rolls againts Attacks or Special Abilities.",
+        },
+        .{
+            .id = .proximity_detonation,
+            .name = "Proximity Detonation",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "When an Enemy Ground Unit ends its Activation Within 2\" of this Unit. This Unit immediately performs a Close Combat Attack against that Enemy Unit. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+        },
+        .{
+            .id = .explosive_charge,
+            .name = "Explosive Charge",
+            .phase = .assault,
+            .kind = .passive,
+            .text = "Immediately after this Unit completes a successful Charge, it performs a Close Combat Attack against one of the targets of that Charge. Immediately after this Close Combat Attack is resolved, remove this Unit from the battlefield.",
+        },
+    },
+}

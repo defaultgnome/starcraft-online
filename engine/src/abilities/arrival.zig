@@ -9,6 +9,7 @@ const assert = std.debug.assert;
 const data = @import("data");
 const abilities = @import("../abilities.zig");
 const activation = @import("../flow/activation.zig");
+const aim = @import("aim.zig");
 const availability = @import("availability.zig");
 const characteristics = @import("../rules/characteristics.zig");
 const questions = @import("../rules/question.zig");
@@ -30,6 +31,7 @@ const redaction = @import("../view_redaction.zig");
 const reserves = @import("reserves.zig");
 const scene = @import("../query/scene.zig");
 const supply = @import("../rules/supply.zig");
+const tokens = @import("tokens.zig");
 const Ctx = @import("ctx.zig").Ctx;
 const DeployVia = command.DeployVia;
 const EdgeRef = player_file.EdgeRef;
@@ -254,12 +256,29 @@ pub fn anotherDeployedThisRound(
 /// FAQ: only an ability that says it works in Reserves (Raiders Roll) lets a Unit there use
 /// `ability`; the Unit's own passives say so.
 pub fn usableInReserves(reader: *const Reader, unit: *const Unit, ability: data.AbilityId) bool {
+    if (reader.lookup(ability).in_reserves) return true;
     var question: questions.Question = .{ .usable_in_reserves = .{
         .unit = unit.id,
         .ability = ability,
     } };
     asking.askOwn(reader, unit.id, &question);
     return question.usable_in_reserves.allowed;
+}
+
+/// A Faction Indicator may be set at the point `use` names: one more token fits, the whole circle
+/// is on open ground, and no Enemy Model is within `enemy_distance` (1/100 inch) of it.
+pub fn indicatorSpotRefusal(
+    reader: *const Reader,
+    use: abilities.Use,
+    enemy_distance: i32,
+) ?Rejection {
+    const radius = tokens.radius(.faction_indicator) orelse return .ability_not_implemented;
+    if (aim.onePoint(reader, use)) |why| return why;
+    if (aim.oneToken(reader, use)) |why| return why;
+    const circle: geometry.Circle = .{ .centre = use.targets[0].point, .radius = radius };
+    if (tokens.placeable(reader, circle, .{})) |why| return why;
+    const near = reader.enemyModelWithin(use.player, circle, enemy_distance);
+    return if (near) .end_illegal else null;
 }
 
 /// Closed Lists: a Unit using an ability in Reserves is shown to the opponent first, so that the

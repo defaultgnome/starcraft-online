@@ -46,6 +46,7 @@ const content = {
   ],
   tactical_cards: [],
   creep_cards: [],
+  virus_cards: [],
 } as unknown as ContentData;
 
 const unitAt = (id: number, owner: number, x: number) => ({
@@ -696,6 +697,26 @@ describe("aiming an ability", () => {
     });
     expect(made.board.setDraft.mock.lastCall?.[0]).toMatchObject({ to: indicated });
     made.dispose();
+  });
+
+  it("takes an Enemy tap as Blink towards only for a Unit printing Bloodshard Blink", () => {
+    const own = content.units[0] as unknown as { abilities: unknown[] };
+    const printed = own.abilities;
+    const tapped = (prints: boolean) => {
+      own.abilities = prints ? [...printed, text("bloodshard_blink")] : printed;
+      const made = aimed("blink");
+      made.act(() => made.play.tap(2, { x: 500, y: 100 }));
+      made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+      made.act(made.play.confirm);
+      made.dispose();
+      return JSON.stringify(made.sent);
+    };
+    try {
+      expect(tapped(true)).toContain('"towards":2');
+      expect(tapped(false)).toContain('"towards":null');
+    } finally {
+      own.abilities = printed;
+    }
   });
 
   it("says the board is full where the engine cannot preview a new Unit", () => {

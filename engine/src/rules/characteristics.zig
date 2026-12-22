@@ -50,6 +50,8 @@ pub const WeaponStats = struct {
     surge_tags: []const data.CombatTag = &.{},
     surge_dice: ?SurgeDice = null,
     long_range_denied: bool = false,
+    /// How many Models may attack with a Flamer Template.
+    flamer_models: u8 = 0,
     /// What a Batch declared now keeps after spending `spends`.
     once_keywords: []const effect.WeaponKeyword = &.{},
     once_changes: []const OnceChange = &.{},
@@ -223,6 +225,7 @@ fn statsOf(
         .surge_tags = tags.items,
         .surge_dice = asked.surge_dice orelse printed.surge_dice,
         .long_range_denied = asked.long_range_denied,
+        .flamer_models = asked.flamer_models,
         .once_keywords = try arena.dupe(effect.WeaponKeyword, once),
         .once_changes = try arena.dupe(
             OnceChange,
@@ -254,7 +257,7 @@ pub fn targetKeywords(reader: *const Reader, asked: TargetKeywords) TargetKeywor
         .tough => |amount| held.addTough(amount),
         .dodge => |amount| held.addDodge(amount),
         .buff, .debuff, .modifier, .weapon_keyword, .ability_defined => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
+        .status_grant, .weapon_buff, .weapon_debuff, .use_again => {},
     };
     ask(reader, asked.defender, &question);
     return question.target_keywords;
@@ -276,7 +279,7 @@ fn addEffects(
             if (change.characteristic == characteristic) tally.addModifier(change.amount);
         },
         .weapon_keyword, .ability_defined, .tough, .dodge => {},
-        .status_grant, .weapon_buff, .weapon_debuff => {},
+        .status_grant, .weapon_buff, .weapon_debuff, .use_again => {},
     };
 }
 

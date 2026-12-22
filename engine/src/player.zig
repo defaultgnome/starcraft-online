@@ -13,7 +13,8 @@ pub const Player = struct {
     /// Set by the draft or the fixed setup.
     colour: ?PlayerColour = null,
     faction_card: ?data.FactionCardId = null,
-    /// Index 0: the Faction Card; then Tactical Cards in list order; then the Creep Card.
+    /// Index 0: the Faction Card; then Tactical Cards in list order; then the Creep Card, then the
+    /// Virus Card.
     cards: []const CardState = &.{},
     victory_points: u16 = 0,
     /// The part of `victory_points` that came from destroyed Supply.
@@ -75,4 +76,5 @@ pub const CardRef = union(enum) {
     faction: data.FactionCardId,
     tactical: data.TacticalCardId,
     creep: data.CreepCardId,
+    virus: data.VirusCardId,
 };

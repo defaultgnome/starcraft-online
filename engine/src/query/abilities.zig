@@ -329,7 +329,7 @@ pub fn reactionsOf(
     if (view.players[player].reaction_used) return found.items;
     const asked: Asked = .{ .reader = reader, .player = player, .trigger = trigger };
     for (view.units) |unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
+        if (unit.owner != player or !standsFor(&unit, trigger)) continue;
         const profile = content.unitProfile(view.rules_version, unit.profile);
         const own: AbilityOwner = .{ .unit = unit.id };
         for (profile.abilities) |text| try offerReaction(asked, own, text.id, &found);
@@ -347,11 +347,38 @@ pub fn reactionsOf(
     return found.items;
 }
 
+/// On the battlefield, or the Unit whose last Model has just been Destroyed: "immediately
+/// before any Models are Destroyed" is still its to answer.
+pub fn standsFor(unit: *const @import("../unit.zig").Unit, trigger: Trigger) bool {
+    if (unit.onBattlefield()) return true;
+    if (trigger != .model_destroyed) return false;
+    return unit.deployed and trigger.model_destroyed.unit == unit.id;
+}
+
 const Asked = struct {
     reader: *const Reader,
     player: ids.PlayerId,
     trigger: Trigger,
 };
+
+/// Growing Infestation: a Unit with INFESTATION may not use, or be the Unit named by, a Reaction
+/// of its own player's, except Restoration. The card's holder is not barred.
+fn infestedBars(
+    reader: *const Reader,
+    player: ids.PlayerId,
+    owner: AbilityOwner,
+    ability: data.AbilityId,
+    trigger: Trigger,
+) bool {
+    const named = reader.lookup(ability).for_unit;
+    // R-131: a card Reaction that names its Unit is used by that Unit.
+    const using: ?ids.UnitId = switch (owner) {
+        .unit => |id| id,
+        .card => if (named) |unit| unit(trigger) else null,
+    };
+    const pointed: []const ids.UnitId = if (named) |unit| &.{unit(trigger)} else &.{};
+    return reader.growingBars(player, ability, using, pointed);
+}
 
 fn offerReaction(
     asked: Asked,
@@ -369,6 +396,7 @@ fn offerReaction(
     if (printed.phase != .any) {
         if (!std.mem.eql(u8, @tagName(printed.phase), @tagName(view.phase))) return;
     }
+    if (infestedBars(reader, asked.player, owner, ability, asked.trigger)) return;
     const use: abilities.Use = .{
         .player = asked.player,
         .owner = owner,
@@ -444,6 +472,7 @@ fn anyUnitMayUse(
     const view = reader.view;
     for (view.units) |*unit| {
         if (unit.owner != use.player or !unit.onBattlefield()) continue;
+        if (reader.growingBars(use.player, use.ability, unit.id, &.{})) continue;
         if (availability.usedUp(view, use.player, unit, use.owner, printed)) continue;
         if (costs.affordable(reader, use, unit.id, printed)) return true;
     }
@@ -489,6 +518,7 @@ fn checkTrigger(view: *const GameView, trigger: Trigger) Error!void {
         .action_resolved,
         .activation_started,
         .activation_ending,
+        .activation_ended,
         .action_started,
         .debuff_received,
         .charge_rolled,
@@ -551,6 +581,7 @@ test "the data names as many options as the engine's option_count" {
     for (data.faction_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
     for (data.tactical_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
     for (data.creep_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
+    for (data.virus_cards) |card| for (card.abilities) |text| try expectOptionsNamed(text);
 }
 
 fn expectOptionsNamed(text: data.AbilityText) !void {

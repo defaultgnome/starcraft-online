@@ -33,6 +33,7 @@ const TriggerKind = trigger_file.TriggerKind;
 pub const ability_files = .{
     @import("abilities/common.zig"),
     @import("abilities/terran/faction_cards.zig"),
+    @import("abilities/terran/firebat.zig"),
     @import("abilities/terran/goliath.zig"),
     @import("abilities/terran/jim_raynor.zig"),
     @import("abilities/terran/marauder.zig"),
@@ -56,17 +57,21 @@ pub const ability_files = .{
     @import("abilities/zerg/ravager.zig"),
     @import("abilities/zerg/roach.zig"),
     @import("abilities/zerg/shared.zig"),
+    @import("abilities/zerg/stukov.zig"),
     @import("abilities/zerg/summoned.zig"),
     @import("abilities/zerg/tactical_cards.zig"),
     @import("abilities/zerg/zagara.zig"),
     @import("abilities/zerg/zergling.zig"),
     @import("abilities/protoss/adept.zig"),
+    @import("abilities/protoss/alarak.zig"),
     @import("abilities/protoss/artanis.zig"),
     @import("abilities/protoss/faction_cards.zig"),
     @import("abilities/protoss/high_templar.zig"),
     @import("abilities/protoss/immortal.zig"),
+    @import("abilities/protoss/reaver.zig"),
     @import("abilities/protoss/sentry.zig"),
     @import("abilities/protoss/shared.zig"),
+    @import("abilities/protoss/slayer.zig"),
     @import("abilities/protoss/stalker.zig"),
     @import("abilities/protoss/summoned.zig"),
     @import("abilities/protoss/tactical_cards.zig"),
@@ -131,6 +136,8 @@ pub const Ability = struct {
     /// nothing else (#79). R-053 still counts it, or stored command logs would stop replaying;
     /// at a new rules version it can become part of `gate`.
     futile: ?*const fn (reader: *const Reader, use: Use) ?Rejection = null,
+    /// Usable while its Unit is in Reserves, and its `round_ending` `on` runs then (Shuttle).
+    in_reserves: bool = false,
     /// It reads `Use.path`; a command giving one to any other ability is refused.
     takes_path: bool = false,
     /// How the path it reads is judged, for the previews (`query/movement.zig`). Its resolve
@@ -417,6 +424,7 @@ comptime {
     for (cards.faction_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.tactical_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
     for (cards.creep_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
+    for (cards.virus_cards) |card| for (card.abilities) |printed| expectPrintedKind(printed);
 }
 
 /// Calls `check` on every ability text of the current rules version.
@@ -429,6 +437,7 @@ fn eachText(check: *const fn (data.AbilityText) anyerror!void) !void {
     inline for (cards.faction_cards) |card| for (card.abilities) |text| try check(text);
     inline for (cards.tactical_cards) |card| for (card.abilities) |text| try check(text);
     inline for (cards.creep_cards) |card| for (card.abilities) |text| try check(text);
+    inline for (cards.virus_cards) |card| for (card.abilities) |text| try check(text);
 }
 
 fn impactAgreesWithText(text: data.AbilityText) !void {

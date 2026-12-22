@@ -25,6 +25,7 @@ const Reader = @import("../abilities/reader.zig").Reader;
 const Resolution = @import("../resolution.zig").Resolution;
 const Rejection = @import("../rejection.zig").Rejection;
 const Trigger = @import("../trigger.zig").Trigger;
+const Unit = @import("../unit.zig").Unit;
 const TriggerKind = @import("../trigger.zig").TriggerKind;
 
 /// Moves the turn on when the player at `activation` has passed or must, and the Phase on when
@@ -227,10 +228,11 @@ fn addUnitEffects(
 ) Exec.Error!void {
     const view = exec.view();
     for (view.units) |unit| {
-        if (unit.owner != player or !unit.onBattlefield()) continue;
+        if (unit.owner != player or unit.destroyed) continue;
         const profile = content.unitProfile(view.rules_version, unit.profile);
         const owner: AbilityOwner = .{ .unit = unit.id };
         for (profile.abilities) |text| {
+            if (!heard(exec, unit, text.id)) continue;
             try addEffect(exec, found, kind, .{
                 .player = player,
                 .owner = owner,
@@ -241,6 +243,7 @@ fn addUnitEffects(
             const text = upgrade.ability orelse continue;
             // `printed` knows whether the Unit took the upgrade.
             if (owners.printed(view, player, owner, text.id) == null) continue;
+            if (!heard(exec, unit, text.id)) continue;
             try addEffect(exec, found, kind, .{
                 .player = player,
                 .owner = owner,
@@ -248,6 +251,11 @@ fn addUnitEffects(
             });
         }
     }
+}
+
+/// A Unit in Reserves hears only the abilities that say they work there (Shuttle).
+fn heard(exec: *const Exec, unit: Unit, ability: data.AbilityId) bool {
+    return unit.onBattlefield() or exec.state.lookup(ability).in_reserves;
 }
 
 /// Keeps only what acts on `kind`.

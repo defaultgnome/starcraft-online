@@ -161,6 +161,7 @@ export interface List {
   faction_card: FactionCardId | null;
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  virus_card: VirusCardId | null;
   units: ListUnit[];
   mission_cards: MissionCardId[];
   deployment_cards: DeploymentCardId[];
@@ -175,6 +176,7 @@ export interface ListReport {
   slots_used: ArmySlotCounts;
   slots_open: ArmySlotCounts;
   creep_card_wanted: boolean;
+  virus_card_wanted: boolean;
 }
 
 export interface ValidateListInput {
@@ -194,6 +196,7 @@ export interface ListTotalsInput {
   units: ListUnit[];
   tactical_cards: TacticalCardId[];
   creep_card: CreepCardId | null;
+  virus_card: VirusCardId | null;
 }
 
 export interface Totals {
@@ -350,6 +353,7 @@ export interface TargetOption {
   dice: number;
   spotter: EventModelRef | null;
   uses: AbilityId | null;
+  acting: number[];
 }
 
 export interface ChargeOption {
@@ -379,6 +383,7 @@ export interface UnitWeapon {
   weapon: WeaponId;
   upgrade: UpgradeId | null;
   models: number;
+  flamer_models: number;
   usable: boolean;
 }
 
@@ -497,9 +502,9 @@ export interface Unit {
 
 export type GameViewStage = "draft" | "playing" | "ended";
 
-export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position" | "artefact_hunt_skirmish" | "divide_and_conquer_skirmish" | "supply_drop_skirmish" | "fire_in_the_sky_skirmish" | "frontlines_skirmish" | "gather_the_resources_skirmish" | "hold_position_skirmish";
+export type MissionCardId = "artefact_hunt" | "divide_and_conquer" | "supply_drop" | "fire_in_the_sky" | "frontlines" | "gather_the_resources" | "hold_position" | "artefact_hunt_skirmish" | "divide_and_conquer_skirmish" | "supply_drop_skirmish" | "fire_in_the_sky_skirmish" | "frontlines_skirmish" | "gather_the_resources_skirmish" | "hold_position_skirmish" | "media_blitz" | "media_blitz_skirmish";
 
-export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement" | "abandoned_camp" | "agria_valley" | "char_plains" | "dirt_side" | "frontier" | "power_lines";
+export type DeploymentCardId = "acropolis" | "breach" | "gauntlet" | "proving_grounds" | "typhoon" | "one_bridge_too_close" | "meeting_engagement" | "abandoned_camp" | "agria_valley" | "char_plains" | "dirt_side" | "frontier" | "power_lines" | "blood_bath" | "the_long_march_for_aiur";
 
 export type GameViewRoster = "open" | "closed";
 
@@ -588,6 +593,7 @@ export interface CommandAttack {
   uses: AbilityId | null;
   target_model: number | null;
   template_at: Point | null;
+  flamers: number[];
 }
 
 export interface CommandCharge {
@@ -975,11 +981,13 @@ export interface NoticeRefused {
   reason: NoticeReason;
 }
 
-export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste";
+export type FactionCardId = "terran_armed_forces" | "raynors_raiders" | "nova_covert_ops" | "zerg_swarm" | "kerrigans_swarm" | "zagaras_swarm" | "khalai" | "daelaam" | "nerazim" | "templar_caste" | "tal_darim" | "stukovs_forces";
 
-export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives";
+export type TacticalCardId = "barracks" | "barracks_tech_lab" | "barracks_proxy" | "academy" | "engineering_bay" | "supply_depot" | "dropship" | "orbital_command" | "factory" | "armory" | "factory_tech_lab" | "vanadium_plating" | "spawning_pool" | "spawning_pool_six_pool" | "roach_warren" | "hydralisk_den" | "evolution_chamber" | "hatchery" | "lair" | "overseer" | "overlord" | "cocoon" | "defiler_mound" | "gateway" | "gate_chronoboosted" | "warp_gate" | "warp_prism" | "nexus" | "overcharged_nexus" | "forge" | "observer" | "power_field" | "twilight_council" | "robotics_facility" | "void_seeker" | "templar_archives" | "barracks_reactor" | "robotics_support_bay" | "infested_barracks" | "infested_command_center" | "hive";
 
 export type CreepCardId = "accelerating_creep" | "malignant_creep" | "reactive_creep";
+
+export type VirusCardId = "healing_pathogen" | "weighted_pustule" | "hungering_infestation";
 
 export interface ListUnit {
   profile: UnitProfileId;
@@ -1070,7 +1078,7 @@ export type AbilityOwner =
   | { unit: number }
   | { card: number };
 
-export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "battle_preparation" | "biological_structure" | "black_party" | "blink" | "bloated_bile_ducts" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "burrow" | "burrow_ambush" | "carapace" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "decoy" | "deep_tunnel" | "deploy_auto_turret" | "detection" | "devastating_charge" | "domineering_presence" | "excrete_creep" | "executors_will" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "field_repair" | "for_the_ancients" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "gliding" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "guardian_shell" | "guardian_shield" | "hallucination" | "have_a_nice_day" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "holo_decoy" | "hydriodic_bile" | "improved_barrier" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalai_ingenuity" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lethal_hologram" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "medpack" | "metabolic_boost" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "nerazim_farsight" | "omega_network" | "omega_worm_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "overwatch" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "photon_overcharge" | "plague" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "point_defense_laser" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "power_of_the_horde" | "precognition" | "predation" | "prophetic_vision" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_warp_conduit" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "regeneration" | "resonating_glaives" | "restoration" | "ride_the_lightning" | "roachling_infestation" | "scanner_sweep" | "scourge_queen" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "squadron" | "stabilizer_medpacks" | "stage_dive" | "stimpack" | "strap_in" | "strategic_recall" | "structure" | "super_stimpack" | "suppression_shells" | "surprise" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_tenacity" | "timed_life" | "timing_push" | "titan_killers" | "transfusion" | "tunnel_network" | "tunneling_claws" | "underdeveloped_claws" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
+export type AbilityId = "a_13_flash_grenade_launcher" | "additional_supply_depots" | "admiral_of_the_infested" | "adrenal_glands" | "adrenal_overload" | "advanced_medic_facilities" | "advanced_training" | "aftershock_rounds" | "anakh_sun" | "ancestral_wisdom" | "ancient_pride" | "ancillary_carapace" | "anti_armour_missile" | "ares_class_targeting_system" | "armed_and_ready" | "ashes_of_the_ued" | "battle_preparation" | "bio_kill_switch" | "biological_structure" | "black_party" | "blink" | "bloated_bile_ducts" | "bloodshard_blink" | "bloodshard_monument" | "bombard" | "bound_by_the_khala" | "bound_by_the_khala_reaction" | "brood_instinct" | "broodmother" | "brutal_instinct" | "burrow" | "burrow_ambush" | "carapace" | "chain_of_ascension" | "charge" | "combat_shield" | "commander" | "commando_stimpack" | "comsat_station" | "concussive_shells" | "consume" | "coordinated_strike" | "corrode_armor" | "corrosive_bile" | "corvid_reactor" | "creep_removal" | "creep_speed" | "creep_spread" | "crushing_grip" | "crystalline_alloy" | "daeuhl" | "dark_swarm" | "darkness_descends" | "debilitating_claws" | "debilitating_saliva" | "decoy" | "deep_tunnel" | "deploy_auto_turret" | "destruction_wave" | "detection" | "detonation" | "devastating_charge" | "domineering_presence" | "empower_me" | "excrete_creep" | "executors_will" | "explosive_charge" | "explosive_shrapnel_shells" | "extended_claws" | "farsight" | "feedback" | "feral_rage" | "fetid_touch" | "field_repair" | "fire_it_up" | "firebat_stimpack" | "for_the_ancients" | "for_the_swarm" | "force_field" | "force_wall" | "freedom_fighters" | "fury_of_the_nerazim" | "fury_unyielding" | "gestate_dark_swarm" | "ghost_visor" | "glial_reconstitution" | "gliding" | "go_go_go" | "grenades_frag" | "griffin_support" | "grooved_spines" | "ground_armor" | "ground_weapons" | "growing_infestation" | "guardian_shell" | "guardian_shield" | "hallucination" | "have_a_nice_day" | "head_shot" | "heavy_plating" | "hierarchs_stand" | "highlord_of_the_tal_darim" | "holo_decoy" | "hostile_incubation" | "hydriodic_bile" | "improved_barrier" | "incinerator_gauntlets" | "indomitable" | "infantry_armor" | "infantry_weapons" | "infestation" | "infestation_jump" | "infested_drop" | "instinctive_reaction" | "internal_tech_module" | "khalai_ingenuity" | "khalas_gift" | "khassar_de_templari" | "kinetic_foam" | "large" | "laser_targeting_systems" | "leap" | "leaping_strike" | "leg_enhancements" | "lethal_hologram" | "lets_have_a_blast" | "lie_in_wait" | "life_support" | "lightning_dash" | "limited_artificial_intelligence" | "live_for_the_swarm" | "living_glob_of_tissue" | "lunge" | "lurking" | "magrail_munitions" | "malevolent_matriarch" | "mark_for_death" | "mass_recall" | "master_of_robotics" | "medpack" | "metabolic_boost" | "microfactory" | "might_of_the_nerazim" | "missile_attacks" | "mode_transformation" | "mutating_carapace" | "my_life_for_aiur" | "nasty_surprise" | "need_a_light" | "nerazim_farsight" | "nimble" | "ocular_overwatch" | "omega_network" | "omega_worm_network" | "one_with_the_shadows" | "operational_efficiency" | "optical_flare" | "orders" | "our_duty_is_unending" | "our_minds_as_one" | "oversight_mode" | "overwatch" | "parasitic_bio_toxins" | "path_of_shadows" | "personal_transport" | "phase" | "phase_prism" | "phase_reactor_suit" | "phasing_scarab" | "photon_overcharge" | "plague" | "plague_warden" | "plagued_munitions" | "plasma_shields" | "pneumatized_carapace" | "point_blank" | "point_defense_laser" | "poisonous_essence" | "potent_bile" | "pound_em_flat" | "power_of_the_horde" | "precognition" | "predation" | "prophetic_vision" | "proximity_detonation" | "proxy_pylon" | "psi_lightning" | "psionic_gale" | "psionic_link" | "psionic_presence" | "psionic_storm" | "psionic_transfer" | "pylon_overwatch" | "pylon_warp_conduit" | "pylon_warp_in" | "quick_strikes" | "raiders_roll" | "rapid_burrowing" | "rapid_ingress" | "rapid_reinforcements" | "raptor_strain" | "ravager_morph" | "reactive_tissue" | "ready_for_dust_off" | "ready_for_pickup" | "reaver_large" | "regeneration" | "resonating_glaives" | "restoration" | "ride_the_lightning" | "roachling_infestation" | "sacrifice" | "scanner_sweep" | "scarab" | "scourge_queen" | "seek_bloodshed" | "seeker_missile" | "sentenced_to_death" | "shadow_strike" | "shaped_blast" | "shield_overcharge" | "shield_overcharge_reaction" | "shuttle" | "siege_triangulation" | "slugthrower" | "smart_shells" | "solarite_scarab" | "solid_field_projectors" | "source_of_creep" | "spawn_creep_tumor" | "spawn_larva" | "spec_ops_armour" | "speed_on_creep" | "spread_infestation" | "squadron" | "stabilizer_medpacks" | "stage_dive" | "stimpack" | "strap_in" | "strategic_recall" | "structure" | "stukovs_creep" | "super_stimpack" | "suppression_shells" | "surprise" | "surveillance" | "tactical_retreat" | "tactical_stealth_suit" | "target_lock" | "telekinetic_push" | "terran_charge" | "terran_tenacity" | "timed_life" | "timing_push" | "titan_killers" | "transfusion" | "trooper_detonation" | "tunnel_network" | "tunneling_claws" | "turret_detection" | "underdeveloped_claws" | "universal_carrier" | "vehicle_plating" | "vehicle_weapons" | "veil_of_shadows" | "ventral_sacs" | "veteran_of_tarsonis" | "void_blink" | "void_prison" | "warp_conduit" | "warp_in" | "we_stand_as_one" | "weapons_of_the_firstborn" | "wild_mutation" | "wrath_of_the_highlord" | "zealous_charge" | "zealous_round" | "zerg_creep" | "zergling_reconstitution";
 
 export type Target =
   | { unit: number }
@@ -1087,11 +1095,11 @@ export interface EdgeRef {
   to: number;
 }
 
-export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow";
+export type TokenKind = "faction_indicator" | "creep_tumor" | "shade" | "corrosive_bile" | "force_field" | "force_wall" | "dark_swarm" | "psionic_storm" | "bile_bomb" | "ravager_burrow" | "fire_wall";
 
-export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "disruption_beam" | "energy_blast" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "particle_disruptors" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "zagara_s_acid_spines" | "zagara_s_talons";
+export type WeaponId = "acid_saliva" | "acid_spines" | "agg_12" | "autocannon" | "bane_blades" | "bayonet" | "beam" | "bile_bomb" | "blades" | "c_14_rifle" | "c_20a_canister_rifle" | "cancerous_bite" | "claws" | "combat_knife" | "commando_rifle" | "corrosive_blast" | "crawl_over" | "disruption_beam" | "energy_blast" | "firefly_missiles" | "flame_strike" | "gauss_cannon" | "glaive_cannon" | "glaive_strike" | "haywire_missiles" | "hellfire_missiles" | "hellfire_shotgun" | "impala_axe" | "impala_rifle" | "infested_arm" | "infested_c_14_rifle" | "infested_missile_launcher_acid_blast" | "infested_missile_launcher_scourgeshot" | "justice_revolver" | "left_phase_disruptor" | "left_photon_disruptor" | "master_warp_blade" | "monomolecular_blade" | "needle_spines" | "overcharged_pylon" | "particle_disruptors" | "perdition_flamethrower" | "phase_blast" | "plasma_discharge" | "psi_blades" | "psi_blast" | "quad_k12" | "railguns" | "resonance_beam" | "right_phase_disruptor" | "right_photon_disruptor" | "rocket_launcher" | "rolling_over" | "scarab_detonation" | "scatter_missiles" | "scythe" | "shock_cannon" | "shredding_claws" | "solarite_blast" | "stomp" | "strike" | "talons" | "twilight_blades_strike" | "twilight_blades_sweep" | "twin_cannon" | "underbelly_machine_gun" | "vile_claws" | "wild_mutation" | "zagara_s_acid_spines" | "zagara_s_talons";
 
-export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "path_of_shadows" | "plague" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "slugthrower" | "smart_shells" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "zealous_round";
+export type UpgradeId = "a_13_flash_grenade_launcher" | "adrenal_glands" | "advanced_medic_facilities" | "agg_12" | "ancillary_carapace" | "ares_class_targeting_system" | "bayonet" | "bio_kill_switch" | "bloated_bile_ducts" | "burrow_ambush" | "c_14_rifle" | "cancerous_bite" | "combat_shield" | "coordinated_strike" | "corvid_reactor" | "creep_speed" | "domineering_presence" | "explosive_shrapnel_shells" | "farsight" | "for_the_ancients" | "fury_of_the_nerazim" | "fury_unyielding" | "glaive_strike" | "glial_reconstitution" | "grenades_frag" | "grooved_spines" | "guidance" | "hallucination" | "haywire_missiles" | "hydriodic_bile" | "incinerator_gauntlets" | "infested_missile_launcher_acid_blast" | "infested_missile_launcher_scourgeshot" | "internal_tech_module" | "kinetic_foam" | "laser_targeting_systems" | "left_phase_disruptor" | "leg_enhancements" | "lurking" | "mode_transformation" | "my_life_for_aiur" | "need_a_light" | "path_of_shadows" | "phasing_scarab" | "plague" | "plague_warden" | "plagued_munitions" | "potent_bile" | "psionic_storm" | "resonating_glaives" | "right_phase_disruptor" | "rocket_launcher" | "scatter_missiles" | "seeker_missile" | "shaped_blast" | "shield_overcharge" | "shredding_claws" | "shuttle" | "slugthrower" | "smart_shells" | "solarite_scarab" | "solid_field_projectors" | "stabilizer_medpacks" | "tunneling_claws" | "veteran_of_tarsonis" | "we_stand_as_one" | "wild_mutation" | "zealous_round";
 
 export type Trigger =
   | { unspecified: Record<string, never> }
@@ -1109,6 +1117,7 @@ export type Trigger =
   | { action_resolved: TriggerAction }
   | { activation_started: EventUnitRef }
   | { activation_ending: EventUnitRef }
+  | { activation_ended: EventUnitRef }
   | { action_started: TriggerAction }
   | { attack_resolved: TriggerAttackResolved }
   | { ability_resolved: TriggerAbility }
@@ -1168,7 +1177,7 @@ export interface Terrain {
   group: number | null;
 }
 
-export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar" | "auto_turret" | "holo_decoy" | "point_defense_drone" | "sabotage_drone" | "roachling" | "omega_worm" | "pylon" | "tauren_marine";
+export type UnitProfileId = "marine" | "marauder" | "medic" | "jim_raynor" | "raynors_raider" | "goliath" | "siege_tank" | "nova_stealth" | "nova_assault" | "spec_ops_marauder" | "raven" | "zergling" | "raptor" | "swarmling" | "kerrigan_swarm_raptor" | "roach" | "vile" | "corpser" | "hydralisk" | "queen" | "kerrigan" | "ravager" | "zagara" | "defiler" | "vileling" | "bile_launcher" | "zealot" | "praetor_guard" | "stalker" | "sentry" | "adept" | "artanis" | "immortal" | "zeratul" | "nerazim_watchers" | "tassadar" | "high_templar" | "twilight_templar" | "auto_turret" | "holo_decoy" | "point_defense_drone" | "sabotage_drone" | "roachling" | "omega_worm" | "pylon" | "tauren_marine" | "firebat" | "alarak" | "tal_darim_pylon" | "slayer" | "reaver" | "scarab" | "solarite_scarab" | "phasing_scarab" | "stukov" | "infested_marine" | "infested_trooper" | "infested_missile_turret";
 
 export interface Model {
   position: Point;
@@ -1225,6 +1234,7 @@ export interface LeaderPath {
   followers: Point[];
   facing: number | null;
   follower_facings: number[];
+  towards: number | null;
 }
 
 export type Discount =
@@ -1266,12 +1276,13 @@ export type ServerMessageRejectReason =
 
 export type NoticeReason = "unknown_channel" | "too_many_subscriptions" | "no_commands" | "room_unavailable";
 
-export type ListRule = "faction_card_missing" | "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "summoned_unit" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
+export type ListRule = "faction_card_missing" | "too_many_units" | "too_many_tactical_cards" | "no_units" | "tactical_card_wrong_faction" | "tactical_card_needs_faction_card" | "tactical_card_unique_repeated" | "creep_card_missing" | "creep_card_not_allowed" | "creep_card_needs_faction_card" | "virus_card_missing" | "virus_card_not_allowed" | "mission_cards_count" | "deployment_cards_count" | "mission_card_repeated" | "deployment_card_repeated" | "mission_card_wrong_scale" | "deployment_card_wrong_scale" | "unit_wrong_faction" | "unit_needs_faction_card" | "unit_unique_repeated" | "unit_exclusive" | "summoned_unit" | "composition_invalid" | "too_many_upgrades" | "upgrade_not_on_card" | "upgrade_repeated" | "specialists_exceed_models" | "upgrades_replace_same_weapon" | "slots_exceeded" | "minerals_exceeded" | "gas_exceeded";
 
 export type ListLocation =
   | { list: Record<string, never> }
   | { faction_card: Record<string, never> }
   | { creep_card: Record<string, never> }
+  | { virus_card: Record<string, never> }
   | { tactical_card: number }
   | { unit: number }
   | { mission_card: number }
@@ -1329,6 +1340,7 @@ export interface TriggerDamage {
 export interface TriggerModelDestroyed {
   unit: number;
   position: Point;
+  together: number;
 }
 
 export interface TriggerAction {
@@ -1363,6 +1375,7 @@ export interface TriggerSupplyReduced {
   unit: number;
   owner: number;
   amount: number;
+  was_infested: boolean;
   stood: Circle[];
 }
 
@@ -1404,14 +1417,16 @@ export type EffectKind =
   | { dodge: number }
   | { status_grant: EventStatusChangedStatus }
   | { weapon_buff: EffectWeaponChange }
-  | { weapon_debuff: EffectWeaponChange };
+  | { weapon_debuff: EffectWeaponChange }
+  | { use_again: AbilityId };
 
 export type EffectExpiry = "end_of_round" | "end_of_phase" | "end_of_activation" | "stay_in_play" | "end_of_attack" | "end_of_game" | "until_action";
 
 export type CardRef =
   | { faction: FactionCardId }
   | { tactical: TacticalCardId }
-  | { creep: CreepCardId };
+  | { creep: CreepCardId }
+  | { virus: VirusCardId };
 
 export interface Clock {
   remaining_ms: number[];
@@ -1494,7 +1509,7 @@ export interface WeaponKeywordPierce {
   damage: number;
 }
 
-export type CombatTag = "armoured" | "biological" | "light" | "mechanical" | "psionic" | "flying" | "ground";
+export type CombatTag = "armoured" | "biological" | "light" | "mechanical" | "psionic" | "flying" | "ground" | "infested";
 
 export type WasmResult<T> = { ok: T } | { failure: string } | { board_full: string };
 

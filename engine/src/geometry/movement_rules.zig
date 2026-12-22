@@ -175,7 +175,7 @@ fn carriesPiece(board: *const Board, id: ids.TerrainId) bool {
 }
 
 /// The Base going along `path` overlaps `circle` somewhere.
-fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
+pub fn sweepTouches(mover: Mover, path: []const Point, circle: Circle) bool {
     if (path.len == 1) {
         return shapes.legNearBase(.{ .a = path[0], .b = path[0] }, circle, mover.radius);
     }

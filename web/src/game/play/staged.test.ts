@@ -57,7 +57,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
     target_model: null,
     template_at: null,
   };
-  const attack = { ...aim, close_ranks: null, targets: [] };
+  const attack = { ...aim, close_ranks: null, targets: [], flamers: [] };
 
   it("makes each attack its command, with further batches for ranged only", () => {
     const ranged = { kind: "ranged_attack", ...aim, close_ranks: null } as const;
@@ -71,7 +71,7 @@ describe("commandOf in the Assault and Combat Phases", () => {
 
   it("sends the Close Ranks with its attack, and never an end alone", () => {
     const path = { leader: 0, to: { x: 1, y: 2 }, waypoints: [], followers: [] };
-    const close_ranks = { ...path, facing: null, follower_facings: [] };
+    const close_ranks = { ...path, facing: null, follower_facings: [], towards: null };
     const melee = { kind: "close_combat_attack", ...aim, close_ranks } as const;
     expect(commandOf(melee, activation())).toEqual({
       close_combat_attack: { ...attack, close_ranks },

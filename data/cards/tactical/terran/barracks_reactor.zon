@@ -1,0 +1,26 @@
+.{
+    .id = .barracks_reactor,
+    .name = "Barracks (Reactor)",
+    .faction = .terran,
+    .wave = 4,
+    .cost_gas = 35,
+    .unique = true,
+    .slots = .{ .core = 3 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .go_go_go,
+            .name = "Go! Go! Go!",
+            .phase = .movement,
+            .kind = .active,
+            .text = "The active Biological Unit performs a 2\" Move action. This does not count towards its action limit.",
+        },
+        .{
+            .id = .terran_charge,
+            .name = "Terran Charge",
+            .phase = .assault,
+            .kind = .reaction,
+            .text = "Immediately after a Friendly Biological Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect.",
+        },
+    },
+}

@@ -65,6 +65,15 @@ describe("ability draft", () => {
     });
   });
 
+  it("keeps the Unit a Blink goes towards across a later tap for its end", () => {
+    const to = { x: 5, y: 6 };
+    const aimed = edited(use, { path: { leader: 0, to, towards: 9 } }, { path: { leader: 0, to } });
+    expect(stagedOf(aimed)).toMatchObject({ path: { towards: 9 } });
+    expect(stagedOf(edit(use, { path: { leader: 0, to } }))).toMatchObject({
+      path: { towards: null },
+    });
+  });
+
   it("stages a path from where the Leading Model is sent", () => {
     const to = { x: 5, y: 6 };
     expect(stagedOf(edit(use, { path: { leader: 1, to } }))).toMatchObject({

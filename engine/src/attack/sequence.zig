@@ -25,6 +25,7 @@ const loadout = @import("../rules/loadout.zig");
 const reactions = @import("../reactions.zig");
 const stack = @import("../decision_stack.zig");
 const notify = @import("../abilities/notify.zig");
+const statuses = @import("../statuses.zig");
 const supply = @import("../rules/supply.zig");
 const targeting = @import("targeting.zig");
 const first_weapon = @import("first_weapon.zig");
@@ -84,6 +85,13 @@ pub const AttackSpec = struct {
 
     pub const Template = struct {
         covered: [pool_count_max]u8 = @splat(0),
+        /// The pools from here on are Spillover: dice for the Models under the template alone.
+        spill_from: u8 = 1,
+        /// Of `covered`, the dice a Flamer Template Model at Long Range rolls.
+        covered_far: [pool_count_max]u8 = @splat(0),
+        /// A Flamer Template: one bit per attacking Model whose dice are the Models its
+        /// template lies over, in place of its Rate of Attack (R-209).
+        flamer_models: u32 = 0,
     };
 
     pub const Split = struct {
@@ -107,6 +115,8 @@ pub const AttackSpec = struct {
         saves: bool = true,
         /// DEBUFF Armour (X) for these Armour Rolls alone.
         armour_debuff: u8 = 0,
+        /// Lost by the target once Damage has landed on it and left it standing.
+        strips: ?effect.StatusKind = null,
     };
 };
 
@@ -361,6 +371,7 @@ pub fn attackDice(reader: *const Reader, spec: AttackSpec) Exec.Error!u16 {
     const actors: Actors = .{
         .refs = spec.acting_models,
         .long_range_models = spec.long_range_models,
+        .flamers = if (spec.template) |held| held.flamer_models else 0,
     };
     var rolled = hitDice(reader, &spec, 0, actors, stats);
     changeDice(&rolled, targetKeywordsOf(reader, &spec, spec.target).attack_dice);
@@ -406,6 +417,12 @@ pub fn @"resume"(exec: *Exec, resolution: *AttackResolution) Exec.Error!void {
 /// `attack_resolved` for each target, in pool order. Every report is taken and every Reaction
 /// offered before a passive changes anything.
 fn reportResolved(exec: *Exec, resolution: *const AttackResolution) Exec.Error!void {
+    if (resolution.spec.hits) |hits| if (hits.strips) |status| {
+        const target = resolution.spec.target;
+        if (resolution.damage_dealt[0] > 0 and exec.reader().onBattlefield(target)) {
+            try statuses.remove(exec, target, status);
+        }
+    };
     var reports: [pool_count_max]Trigger = undefined;
     const count = resolution.spec.pools_for.len + 1;
     for (reports[0..count], 0..) |*trigger, index| {
@@ -462,6 +479,8 @@ const Spent = struct {
 const Actors = struct {
     refs: []const Event.ModelRef,
     long_range_models: u32,
+    /// One bit per Model's index: attacks with a Flamer Template.
+    flamers: u32 = 0,
 };
 
 const HitDice = struct {
@@ -520,7 +539,9 @@ fn rollPool(
     const against = targetKeywordsOf(&reader, spec, target);
     // FAQ: weapon keywords reach the Main pool alone. INDIRECT FIRE only says what is seen.
     const indirect_fire = keywords.has(stats.keywords, .indirect_fire);
-    if (spec.template != null and index > 0) stats.keywords = &.{};
+    if (spec.template) |held| {
+        if (index >= held.spill_from) stats.keywords = &.{};
+    }
     const actors = try actorsNow(&reader, resolution, index);
     var rolled = hitDice(&reader, spec, index, actors, stats);
     changeDice(&rolled, resolution.dice_added[index] +| against.attack_dice);
@@ -596,9 +617,10 @@ fn hitDice(
     var rolled: HitDice = .{};
     if (spec.template) |held| {
         // Spillover: one die for each Model under the template, with no modifiers (FAQ).
-        if (index > 0) return .{ .normal = held.covered[index] };
+        if (index >= held.spill_from) return .{ .normal = held.covered[index] };
     }
     for (actors.refs) |actor| {
+        if (isFar(actors.flamers, actor.model)) continue;
         var rate: u16 = stats.rate_of_attack;
         if (ranged) {
             if (reader.hasStatus(target, .stationary)) {
@@ -613,9 +635,14 @@ fn hitDice(
         if (far) rolled.long_range +|= rate else rolled.normal +|= rate;
     }
     if (spec.template) |held| {
-        // The Models under it, once, with the first acting Model's Range.
+        // A Blast Template: the Models under it, once, with the first acting Model's Range; a
+        // Flamer Template: each flaming Model's own.
         const far = actors.refs.len > 0 and isFar(actors.long_range_models, actors.refs[0].model);
-        if (far) rolled.long_range +|= held.covered[0] else rolled.normal +|= held.covered[0];
+        const under = held.covered[index];
+        const flamed = held.flamer_models != 0;
+        const far_dice = if (flamed) held.covered_far[index] else if (far) under else 0;
+        rolled.long_range +|= far_dice;
+        rolled.normal +|= under - far_dice;
     }
     return rolled;
 }
@@ -933,6 +960,7 @@ fn actorsNow(
     const declared: Actors = .{
         .refs = actorsOf(&resolution.spec, index),
         .long_range_models = resolution.spec.long_range_models,
+        .flamers = if (resolution.spec.template) |held| held.flamer_models else 0,
     };
     return findAgain(reader, declared, resolution.acting_at[index]);
 }
@@ -950,15 +978,17 @@ fn findAgain(
     assert(stood.len == declared.refs.len);
     var found: std.ArrayList(Event.ModelRef) = .empty;
     var long_range_models: u32 = 0;
+    var flamers: u32 = 0;
     for (declared.refs, stood) |ref, at| {
         const models = reader.unit(ref.unit).models;
         const now = for (models, 0..) |model, model_index| {
             if (model.position.x == at.x and model.position.y == at.y) break model_index;
         } else continue;
         if (isFar(declared.long_range_models, ref.model)) long_range_models |= bitOf(now);
+        if (isFar(declared.flamers, ref.model)) flamers |= bitOf(now);
         try found.append(reader.arena, .{ .unit = ref.unit, .model = @intCast(now) });
     }
-    return .{ .refs = found.items, .long_range_models = long_range_models };
+    return .{ .refs = found.items, .long_range_models = long_range_models, .flamers = flamers };
 }
 
 fn isFar(long_range_models: u32, model: usize) bool {

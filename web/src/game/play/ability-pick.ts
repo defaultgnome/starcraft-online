@@ -468,6 +468,13 @@ function boardPicks(
     tap(unit: number, world: Point): boolean {
       const now = draft();
       if (now === null) return false;
+      // Bloodshard Blink: a tap on an Enemy Unit names it, before the path takes the tap.
+      const towards = now.aim === "path" ? blinkTowards(options, now, unit) : undefined;
+      if (towards !== undefined) {
+        const to = now.path?.to ?? onMap(options.view(), world);
+        change({ path: { leader: now.path?.leader ?? 0, to, facing: now.path?.facing, towards } });
+        return true;
+      }
       if (now.aim === "path" && path.tapEnd(world)) return true;
       const named = spotted(options, now, world) ?? tapped(options.view(), now, unit, world);
       // A tap on the acting Unit that names nothing is left to back out.
@@ -538,6 +545,30 @@ function tapped(view: GameView, draft: Draft, unit: number, world: Point): Edit 
   if (draft.aim === "consume") return { discount: { consume: { unit, model } } };
   if (draft.aim === "model") return { target: { model: { unit, model } } };
   return draft.aim === "unit" ? { target: { unit } } : null;
+}
+
+// ponytail: Bloodshard Blink's choice is a tap on an Enemy Unit's Model while Blink is aimed
+// (a Model cannot be set on another anyway); the same tap again takes it back. No line preview.
+function blinkTowards(
+  options: AbilityPickOptions,
+  draft: Draft,
+  unit: number,
+): number | null | undefined {
+  if (draft.ability !== "blink") return undefined;
+  const view = options.view();
+  // Only the Slayer's Blink goes towards a Unit; a Stalker's does not.
+  const seat = options.seat() ?? 0;
+  const prints = textOf(
+    options.content(),
+    view,
+    seat,
+    { unit: draft.unit ?? 0 },
+    "bloodshard_blink",
+  );
+  if (!prints) return undefined;
+  const owner = (id: number | null) => view.units.find((one) => one.id === id)?.owner;
+  if (owner(unit) === owner(draft.unit)) return undefined;
+  return draft.path?.towards === unit ? null : unit;
 }
 
 /** Where an ability comes from: the Unit's own, or one of the player's cards. */

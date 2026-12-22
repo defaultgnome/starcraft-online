@@ -1,0 +1,24 @@
+.{
+    .id = .tal_darim,
+    .name = "Tal'darim",
+    .faction = .protoss,
+    .wave = 4,
+    .slots = .{ .core = 4, .elite = 1, .hero = 1 },
+    .resource = 1,
+    .abilities = .{
+        .{
+            .id = .chain_of_ascension,
+            .name = "Chain of Ascension",
+            .phase = .any,
+            .kind = .passive,
+            .text = "Calculate the total lost Supply of all Friendly Units. While this total is:\n4 or more: All your Units' first used weapons gain PRECISION (1).\n6 or more: All your Units' first used weapons gain CRITICAL HIT (1).",
+        },
+        .{
+            .id = .proxy_pylon,
+            .name = "Proxy Pylon",
+            .phase = .movement,
+            .kind = .active,
+            .text = "If there is no Friendly Tal'darim Pylon on the battlefield, set a Friendly Tal'darim Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10\" away from any Enemy model. This Round, the Tal'darim Pylon is not eligible to use its Special Abilities (excluding Structure).",
+        },
+    },
+}
