@@ -193,7 +193,7 @@ export function drawMarked(
   ctx.setLineDash([]);
 }
 
-/** A solid ring on the Model leading a Charge. */
+/** A solid ring (hint colour, apart from the selection outline) on the Model leading a Charge. */
 export function drawLeaderRing(
   ctx: CanvasRenderingContext2D,
   camera: Viewport,
@@ -204,7 +204,7 @@ export function drawLeaderRing(
   const unit = units.find((other) => other.id === ring?.unit);
   const model = unit?.models[ring?.model ?? 0];
   if (ring === null || model === undefined) return;
-  ctx.strokeStyle = palette.selection;
+  ctx.strokeStyle = palette.hint;
   ctx.lineWidth = 3;
   basePath(ctx, camera, model.position, model.base, model.facing, 4);
   ctx.stroke();

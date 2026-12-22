@@ -424,6 +424,16 @@ describe("a Charge", () => {
     dispose();
   });
 
+  it("clears the Leading Model ring when another Action is chosen", () => {
+    const { play, board, tap, act, dispose } = setup(["charge", "hold"], activation());
+    tap(1);
+    act(() => play.chooseAction("charge"));
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith({ unit: 1, model: 0 });
+    act(() => play.chooseAction("hold"));
+    expect(board.setLeaderRing).toHaveBeenLastCalledWith(null);
+    dispose();
+  });
+
   it("shows on every chosen target the one roll that Engages them all", () => {
     const { play, tap, act, dispose } = setup(["charge"], activation(), { needs: joint });
     tap(1);

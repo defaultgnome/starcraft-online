@@ -93,13 +93,13 @@ export interface Spot {
   bad?: boolean;
 }
 
-/** The Models of a Unit losing some: those that may be picked next, and those picked. */
 /** The Model leading a declared Charge. */
 export interface LeaderRing {
   unit: number;
   model: number;
 }
 
+/** The Models of a Unit losing some: those that may be picked next, and those picked. */
 export interface CasualtyMarks {
   unit: number;
   legal: number[];
