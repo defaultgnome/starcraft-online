@@ -140,7 +140,7 @@ fn finishedGame(
         .limits = army_lists[match.seats[0]].limits,
         .clock_minutes = null,
         .ranked = true,
-        .map = .hollowmere_divide,
+        .map = .default_skirmish,
         .private = false,
     };
     var game: games.FinishedGame = .{
