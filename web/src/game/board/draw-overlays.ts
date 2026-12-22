@@ -7,6 +7,7 @@ import type { BoardPalette } from "./board-palette";
 import type {
   CasualtyMarks,
   DeployPick,
+  LeaderRing,
   MovePreview,
   Readout,
   RulerReading,
@@ -190,6 +191,23 @@ export function drawMarked(
     }
   }
   ctx.setLineDash([]);
+}
+
+/** A solid ring (hint colour, apart from the selection outline) on the Model leading a Charge. */
+export function drawLeaderRing(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  units: readonly Unit[],
+  ring: LeaderRing | null,
+): void {
+  const unit = units.find((other) => other.id === ring?.unit);
+  const model = unit?.models[ring?.model ?? 0];
+  if (ring === null || model === undefined) return;
+  ctx.strokeStyle = palette.hint;
+  ctx.lineWidth = 3;
+  basePath(ctx, camera, model.position, model.base, model.facing, 4);
+  ctx.stroke();
 }
 
 /** Green rings on the Models that may be removed; the picked ones are crossed out in red. */
