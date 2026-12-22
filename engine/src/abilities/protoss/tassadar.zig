@@ -105,8 +105,8 @@ fn wallsOf(reader: *const Reader, player: ids.PlayerId, found: []Token) []const 
 fn telekineticPushCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     var held: [force_walls_max]Token = undefined;
     const walls = wallsOf(reader, use.player, &held);
-    if (walls.len == 0 or use.targets.len != walls.len) return .target_illegal;
-    for (use.targets, walls, 0..) |target, wall, index| {
+    if (walls.len == 0 or use.countRefused(walls.len)) return .target_illegal;
+    for (use.targets, walls[0..use.targets.len], 0..) |target, wall, index| {
         if (target != .point) return .target_illegal;
         const circle = pushed(use, index, target.point, wall);
         const rule: tokens.Rule = .{

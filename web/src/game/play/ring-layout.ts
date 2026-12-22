@@ -231,6 +231,7 @@ export type Petal =
   | { kind: "ability"; source: AbilitySource }
   | { kind: "pass" }
   | { kind: "coherency" }
+  | { kind: "turn"; step: number }
   | { kind: "cancel" }
   | { kind: "info" }
   | { kind: "entry"; entry: MenuEntry };
@@ -240,6 +241,7 @@ export function petalKey(petal: Petal): string {
   if (petal.kind === "action") return petal.action;
   if (petal.kind === "ability") return `ability ${petal.source}`;
   if (petal.kind === "entry") return `entry ${petal.entry.label}`;
+  if (petal.kind === "turn") return `turn ${petal.step}`;
   return petal.kind;
 }
 
@@ -269,13 +271,18 @@ export function petalsOf(from: {
   armed: Petal | null;
   /** Auto coherency can run now. */
   coherency: boolean;
-  /** A Leading Model is down: X drops the whole staged move. */
+  /** What is armed can be turned: a petal each way, before X. */
+  turn?: number;
+  /** Something was chosen: X returns to before it. */
   cancel?: boolean;
   /** The armed Deploy waits for its spot: the board takes the tap, so no petals. */
   placing?: boolean;
 }): Petal[] {
-  if (from.picking !== null) return from.picking.map((entry) => ({ kind: "entry", entry }));
-  if (from.placing) return [];
+  if (from.picking !== null) {
+    const entries: Petal[] = from.picking.map((entry) => ({ kind: "entry", entry }));
+    return from.cancel ? [...entries, { kind: "cancel" }] : entries;
+  }
+  if (from.placing) return from.cancel ? [{ kind: "cancel" }] : [];
   const petals: Petal[] = [];
   if (from.armed !== null) {
     petals.push(from.armed);
@@ -289,6 +296,9 @@ export function petalsOf(from: {
   }
   // With no Action armed too: an answer that sets Models has its own staged move.
   if (from.coherency) petals.push({ kind: "coherency" });
+  if (from.turn !== undefined) {
+    petals.push({ kind: "turn", step: -from.turn }, { kind: "turn", step: from.turn });
+  }
   if (from.cancel) petals.push({ kind: "cancel" });
   if (from.info) petals.push({ kind: "info" });
   return petals;

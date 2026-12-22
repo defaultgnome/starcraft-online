@@ -71,6 +71,7 @@ export function createChargePick(options: ChargePickOptions) {
         label: labelOf(options, pick, target),
         selected: pick.targets.includes(target),
         fires: false as const,
+        onBoard: true as const,
         choose: () => {
           const now = held.now();
           if (now !== null) toggle(now, target);
@@ -113,7 +114,7 @@ function leaderFor(pick: Pick, option: ChargeOption): number {
 function needText(pick: Pick, target: number): string {
   const option = pick.candidates.find((candidate) => candidate.unit === target);
   const need = option?.needs[leaderFor(pick, option)] ?? null;
-  return need === null ? "—" : `${need}+`;
+  return need === null ? "—" : `+${need}`;
 }
 
 function labelOf(options: ChargePickOptions, pick: Pick, target: number): string {

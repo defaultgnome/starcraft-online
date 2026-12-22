@@ -172,6 +172,7 @@ test("the board's queries answer on the fixture", () => {
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   };
   const shading = okOf(engine.moveReach(view, reach));
   expect(shading.cells).toHaveLength(shading.columns * shading.rows);
@@ -246,6 +247,7 @@ test("a boxed-in Leading Model has no reach, and staying is a failed Disengage",
     leader: 0,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
     distance: null,
     facing: null,
   });

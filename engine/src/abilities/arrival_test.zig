@@ -1243,6 +1243,33 @@ test "deployReach Phase Prism: the contact ring, and Confirm accepts a '#' cell"
     _ = (try s.command(0, found.command)).accepted;
 }
 
+/// The Phase Prism ring's cell at the zealots' left, with a platform from `left` to `right`.
+fn prismCell(left: i32, right: i32) !u8 {
+    const raised_ring: engine.Battlefield = .{ .width = 5400, .height = 3600, .terrain = &.{.{
+        .footprint = &.{ at(left, 1100), at(right, 1100), at(right, 1300), at(left, 1300) },
+        .size = 3,
+        .kind = .platform,
+        .access_points = &.{.{ .a = at(right, 1100), .b = at(right, 1300) }},
+    }} };
+    var s = GameScenario.init(raised_ring);
+    defer s.deinit();
+    _ = try begin(&s);
+    const zealots = try s.unit(0, .zealot, 1, &.{});
+    try s.place(zealots, &.{at(2000, 1200)});
+    const artanis = try s.unit(0, .artanis, 1, &.{});
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const via: DeployVia = .{ .place_from = .{ .unit = zealots, .enabler = .{ .unit = artanis } } };
+    const shading = try shadeOf(&s, artanis, via);
+    return shaded(shading, at(2000 - radiusOf(.zealot) - radiusOf(.artanis), 1200));
+}
+
+test "deployReach Phase Prism: no '#' where the Base would hang over a platform's edge" {
+    const touching = 2000 - radiusOf(.zealot) - radiusOf(.artanis);
+    // A platform that holds the whole Base, and one too small for it.
+    try expectEqual('#', try prismCell(touching - 400, touching + 400));
+    try expectEqual('.', try prismCell(touching - 20, touching + 20));
+}
+
 test "deployReach Faction Indicator: the ring is shaded, and blocked by enemies it is not" {
     var s = GameScenario.init(table);
     defer s.deinit();

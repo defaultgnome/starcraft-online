@@ -62,6 +62,9 @@ pub const Reach = struct {
     /// The path of a Close Ranks: 3 inches, ending closer (rules 8.8.1). `distance` is then
     /// ignored.
     close_ranks: bool = false,
+    /// A Charge's declared targets: a cell is shaded only where the Leading Model ends Engaged
+    /// with each of them (rules 8.7.7). Empty shades as a Move.
+    charge_targets: []const ids.UnitId = &.{},
 };
 
 pub const Shading = struct {
@@ -105,6 +108,8 @@ fn ordinaryReach(
     const distance = try movement.distanceOf(reader, &leader, asked);
     const ending = if (reach.close_ranks)
         try movement.closeRanksEnding(reader, &leader)
+    else if (reach.charge_targets.len > 0)
+        try movement.chargeEnding(reader, &leader, reach.charge_targets)
     else
         null;
     const all = leader.unit.models;
@@ -300,7 +305,7 @@ fn answerBox(
 const Led = struct {
     first: ids.ModelIndex,
     models: []const Model,
-    /// A Close Ranks' end rule; null is a move's.
+    /// A Close Ranks' or Charge's end rule; null is a move's.
     ending: ?movement.Ending = null,
 };
 
@@ -327,19 +332,51 @@ fn movesShading(
         obstacles.* = leader.obstacles.faced(facing orelse model.facing);
         const found =
             try geometry.reach.reachFrom(arena, obstacles, model.position, distance);
+        const judge: Judge = .{
+            .obstacles = obstacles,
+            .ending = led.ending,
+            // ponytail: Grass along the way is ignored per cell, as the snap does; Confirm
+            // judges the real path.
+            .optimistic = if (engages(led.ending))
+                try movement.withoutGrass(arena, obstacles)
+            else
+                null,
+            .index = @intCast(index_of_model),
+            .model = model,
+        };
         for (grid.cells, 0..) |*cell, index| {
             if (cell.* == '#') continue;
             const end = grid.centre(index);
             // The reach first: its straight-line check turns a cell out of range down at once.
-            const legal = geometry.reach.reachable(&found, end) and if (led.ending) |ending|
-                movement.endAllowed(ending, obstacles, @intCast(index_of_model), model, end)
-            else
-                geometry.movement_rules.moveEndpointLegal(obstacles, end);
-            if (legal) cell.* = '#';
+            if (geometry.reach.reachable(&found, end) and judge.allows(end)) cell.* = '#';
         }
     }
     return grid.shading();
 }
+
+fn engages(ending: ?movement.Ending) bool {
+    return if (ending) |one| one.engaged.len > 0 else false;
+}
+
+/// How the cells of one Model's shading are judged.
+const Judge = struct {
+    obstacles: *const Obstacles,
+    ending: ?movement.Ending,
+    /// The same without Grass, set for a Charge whose targets are known.
+    optimistic: ?*const Obstacles,
+    index: ids.ModelIndex,
+    model: Model,
+
+    fn allows(judge: Judge, end: Point) bool {
+        const ending = judge.ending orelse
+            return geometry.movement_rules.moveEndpointLegal(judge.obstacles, end);
+        if (!movement.endAllowed(ending, judge.obstacles, judge.index, judge.model, end)) {
+            return false;
+        }
+        const bare = judge.optimistic orelse return true;
+        return geometry.movement_rules.chargeEndpointLegal(bare, &.{end}, ending.engaged);
+    }
+};
 
 /// Where the Follower `model` may be set in Coherency range after a legal `move`: a legal end,
 /// Wholly Within the Coherency distance of the Leading Model's, clear of it and of the other
@@ -377,6 +414,10 @@ pub fn followerReach(
     const links =
         try followers_action.linkObstacles(arena, obstacles, legal.rule, found.check.path);
     const grid = try Grid.init(arena, obstacles.board.battlefield, end, end, span);
+    const charging = deploy == null and move.kind == .charge and move.charge_targets.len > 0;
+    const tiers = try arena.alloc(u8, if (charging) grid.cells.len else 0);
+    @memset(tiers, 0);
+    var top: u8 = 0;
     for (grid.cells, 0..) |*cell, index| {
         const at = grid.centre(index);
         const base = own.mover.at(at);
@@ -385,9 +426,44 @@ pub fn followerReach(
         if (preview.overlapsAny(taken, base)) continue;
         others.linking[asked] = base;
         const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
-        if (linked.isSet(asked)) cell.* = '#';
+        if (!linked.isSet(asked)) continue;
+        cell.* = '#';
+        if (!charging) continue;
+        tiers[index] = chargeTier(links.board, own.mover, at, move.charge_targets);
+        top = @max(top, tiers[index]);
     }
+    if (charging) keepTop(grid.cells, tiers, top);
     return grid.shading();
+}
+
+/// 3 where a Model at `at` is in Base-to-Base contact with a target, 2 where it is within
+/// Engagement Range of one, else 1 (rules 12.4).
+fn chargeTier(
+    board: *const geometry.Board,
+    mover: geometry.obstacles.Mover,
+    at: Point,
+    targets: []const ids.UnitId,
+) u8 {
+    var tier: u8 = 1;
+    for (targets) |target| {
+        if (!geometry.movement_rules.engagesUnit(board, mover, at, target)) continue;
+        tier = @max(tier, 2);
+        for (board.bodies) |body| {
+            if (body.unit != target) continue;
+            // Contact is a ring thinner than a cell: a cell counts when contact rounds to it.
+            if (geometry.shapes.edgeDistanceFloor(mover.at(at), body.circle) <= cell_step / 2) {
+                return 3;
+            }
+        }
+    }
+    return tier;
+}
+
+/// Unshades the cells whose tier is below `top`.
+fn keepTop(cells: []u8, tiers: []const u8, top: u8) void {
+    for (cells, tiers) |*cell, tier| {
+        if (tier < top) cell.* = '.';
+    }
 }
 
 /// The points of the battlefield the ability's `check` takes as its next target. None for an
@@ -427,6 +503,7 @@ pub fn pointTargets(arena: Allocator, view: *const GameView, aim: PointAim) Erro
         .paid = 1,
         .option = aim.option,
         .facings = aim.facings,
+        .partial = true,
     };
     for (grid.cells, 0..) |*cell, index| {
         targets[aim.targets.len] = .{ .point = grid.centre(index) };
@@ -521,4 +598,39 @@ fn axis(from: i32, to: i32, side: i32) Axis {
     const first = @divFloor(low + cell_step - 1, cell_step);
     const last = @divFloor(high, cell_step);
     return .{ .first = first * cell_step, .count = @intCast(@max(0, last - first + 1)) };
+}
+
+test "keepTop keeps only the shaded cells of the top tier" {
+    var cells = "###.#".*;
+    keepTop(&cells, &.{ 1, 3, 2, 0, 3 }, 3);
+    try std.testing.expectEqualStrings(".#..#", &cells);
+}
+
+test "chargeTier ranks contact above Engagement Range above the rest" {
+    const field: Battlefield = .{ .width = 2000, .height = 2000, .terrain = &.{} };
+    const target: geometry.Circle = .{ .centre = .{ .x = 1000, .y = 1000 }, .radius = 63 };
+    const bodies = [_]geometry.board.Body{.{
+        .unit = 2,
+        .owner = 1,
+        .model = 0,
+        .circle = target,
+        .size = 1,
+        .flying = false,
+    }};
+    const board: geometry.Board = .init(&field, 0, &bodies);
+    const mover: geometry.obstacles.Mover = .{
+        .unit = 1,
+        .owner = 0,
+        .radius = 63,
+        .size = 1,
+        .flying = false,
+    };
+    const targets = [_]ids.UnitId{2};
+    // Contact is 126 away; 40 more is within the 100 of Engagement Range; 300 more is not.
+    const at = [_]i32{ 126, 166, 426 };
+    const expected = [_]u8{ 3, 2, 1 };
+    for (at, expected) |distance, tier| {
+        const spot: Point = .{ .x = 1000 + distance, .y = 1000 };
+        try std.testing.expectEqual(tier, chargeTier(&board, mover, spot, &targets));
+    }
 }

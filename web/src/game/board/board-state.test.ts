@@ -53,6 +53,7 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   });
   flush();
   // Grown from the one legal centre to the Leading Model's whole Base.
@@ -66,6 +67,7 @@ test("the shading follows the reach, and a refusal is the board's failure", () =
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   });
   flush();
   expect(board.failure()).toBe("No such reach.");
@@ -145,6 +147,7 @@ test("a Unit in Reserves can be selected, but sees and reaches nothing", () => {
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   });
   flush();
   expect(board.selected()).toBe(3);
@@ -219,6 +222,7 @@ test("a point aim grows only where a body lands, and a move's shading is grown o
     facing: null,
     ability: null,
     close_ranks: false,
+    charge_targets: [],
   });
   flush();
   expect(columnsOf(board.scene().shading)).toBe(columnsOf(board.shading()));

@@ -149,6 +149,7 @@ pub fn moverOf(body: geometry.Body, rules: MoveRules) geometry.obstacles.Mover {
         .gap_clearance = asked.gap_clearance,
         .passes_size_max = asked.passes_size_max,
         .ignores_access_points = asked.ignores_access_points,
+        .ends_level = asked.ends_level,
         .through_units = asked.through_units,
         .coherency_distance = rules.coherency_distance,
     };

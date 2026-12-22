@@ -293,3 +293,58 @@ test "RESPAWN stops when the battlefield holds all the Models it can" {
     try ctx.respawn(brood, 2);
     try expectEqual(8, s.unitOf(brood).models.len);
 }
+
+test "PLACE ends wholly on one elevation, not half over a platform's edge" {
+    // The big platform holds a Base; the small one does not.
+    const big: []const Point = &.{ at(2000, 0), at(3000, 0), at(3000, 3000), at(2000, 3000) };
+    const small: []const Point = &.{ at(3480, 980), at(3520, 980), at(3520, 1020), at(3480, 1020) };
+    var map = open_ground;
+    map.terrain = &.{
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = big,
+            .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = small,
+            .access_points = &.{.{ .a = at(3480, 980), .b = at(3480, 1020) }},
+        },
+    };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(2500, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    // The centre is on the small platform: most of the Base would hang in the air.
+    const hanging = try run(&ctx, ctx.place(stalker, .{ .to = at(3500, 1000) }, 1500, .{}));
+    try expectEqual(.end_illegal, hanging.?);
+    try expectEqual(at(2500, 1000), s.unitOf(stalker).models[0].position);
+    // Wholly down on the ground, and wholly up on the big platform, are both fine.
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(1500, 1000) }, 1800, .{})));
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
+}
+
+test "PLACE on a grouped platform may straddle the seam, not hang off its outer edge" {
+    const left: []const Point = &.{ at(2000, 500), at(2500, 500), at(2500, 1500), at(2000, 1500) };
+    const right: []const Point = &.{ at(2500, 500), at(3000, 500), at(3000, 1500), at(2500, 1500) };
+    var map = open_ground;
+    map.terrain = &.{
+        .{
+            .kind = .platform,
+            .size = 3,
+            .group = 1,
+            .footprint = left,
+            .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+        },
+        .{ .kind = .platform, .size = 3, .group = 1, .footprint = right },
+    };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1500, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    const hanging = try run(&ctx, ctx.place(stalker, .{ .to = at(2995, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, hanging.?);
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
+}

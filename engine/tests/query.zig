@@ -744,3 +744,63 @@ test "deployReach and previewMove of a Deploy cross the JSON boundary" {
         \\"deploy":{"via":{"entry_edge":{}},"from":null}
     , "\"ok\":");
 }
+
+fn shadingOf(comptime name: []const u8, rest: []const u8) !std.json.Parsed(ShadingResult) {
+    const input = try std.mem.concat(gpa, u8, &.{ "{\"view\":", view_json, ",", rest, "}" });
+    defer gpa.free(input);
+    const buffer = try abi.queryJson(name)(gpa, input);
+    defer gpa.free(buffer);
+    const json = buffer[abi.result_header_len..];
+    return std.json.parseFromSlice(ShadingResult, gpa, json, .{ .allocate = .alloc_always });
+}
+
+test "moveReach for a Charge shades only the cells that Engage every declared target" {
+    const charging = try shadingOf("moveReach",
+        \\"reach":{"unit":1,"leader":0,"distance":1200,"charge_targets":[2]}
+    );
+    defer charging.deinit();
+    try std.testing.expectEqual('#', cellAt(charging.value.ok, 1350, 1000));
+    try std.testing.expectEqual('.', cellAt(charging.value.ok, 700, 1400));
+    const plain = try shadingOf("moveReach",
+        \\"reach":{"unit":1,"leader":0,"distance":1200}
+    );
+    defer plain.deinit();
+    try std.testing.expectEqual('#', cellAt(plain.value.ok, 700, 1400));
+}
+
+test "moveReach refuses a Charge target that is not an enemy Unit" {
+    for ([_][]const u8{ "2,2", "1" }) |target| {
+        const rest = try std.mem.concat(gpa, u8, &.{
+            "\"reach\":{\"unit\":1,\"leader\":0,\"distance\":1200,\"charge_targets\":[",
+            target,
+            "]}",
+        });
+        defer gpa.free(rest);
+        try expectContains(abi.moveReachJson, view_json, rest, "{\"failure\":");
+    }
+}
+
+test "followerReach for a Charge shades Base-to-Base spots while there are some" {
+    const rest =
+        \\"move":{"kind":"charge","unit":1,"leader":0,"to":{"x":1350,"y":1000},
+        \\"distance":1200,"charge_targets":[2]},"placed":[],"model":1
+    ;
+    const found = try shadingOf("followerReach", rest);
+    defer found.deinit();
+    const shading = found.value.ok;
+    var shaded: u32 = 0;
+    for (shading.cells, 0..) |cell, index| {
+        if (cell != '#') continue;
+        shaded += 1;
+        const column: i32 = @intCast(index % shading.columns);
+        const row: i32 = @intCast(index / shading.columns);
+        const at: Point = .{
+            .x = shading.first.x + column * @as(i32, @intCast(shading.step)),
+            .y = shading.first.y + row * @as(i32, @intCast(shading.step)),
+        };
+        // Contact with the enemy at (1500, 1000) is 126 away, within half a cell.
+        const distance = engine.geometry.int_math.lengthFloor(at, .{ .x = 1500, .y = 1000 });
+        try std.testing.expect(distance >= 126 - 13 and distance <= 126 + 13);
+    }
+    try std.testing.expect(shaded > 0);
+}

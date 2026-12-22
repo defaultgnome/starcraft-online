@@ -34,6 +34,7 @@ test("without an engine or a question, the answer is waiting", () => {
       facing: null,
       ability: null,
       close_ranks: false,
+      charge_targets: [],
     }).kind,
   ).toBe("waiting");
   expect(shadingOf({} as Engine, view, null).kind).toBe("waiting");
@@ -194,7 +195,14 @@ test("a summon's shading is grown by the summoned Unit's Base (#89)", () => {
   const found = { first: { x: 500, y: 500 }, step: 25, columns: 1, rows: 1, cells: "#" };
   const base = { circle: { radius: 160 } };
   const engine = { moveReach: () => ({ ok: { ...found, base } }) } as unknown as Engine;
-  const reach = { unit: 1, leader: 0, distance: null, facing: null, close_ranks: false };
+  const reach = {
+    unit: 1,
+    leader: 0,
+    distance: null,
+    facing: null,
+    close_ranks: false,
+    charge_targets: [],
+  };
   const answer = shadingOf(engine, view, { ...reach, ability: "holo_decoy" });
   expect(answer).toEqual({ kind: "ok", value: grownShading({ ...found, base }, base, 0) });
 });

@@ -34,6 +34,11 @@ describe("ability draft", () => {
     const path = { path: { leader: 0, to: { x: 1, y: 1 } } };
     const target = { target: { unit: 2 } };
     expect(aimed(draftOf(opening))).toBe(true);
+    // A wall is paid for after the last one is set, not after the first tap.
+    const wall = { ...opening, ability: "force_wall" as const, target_kind: "point" as const };
+    const tapped = edit(draftOf(wall), { target: { point: { x: 1, y: 1 } } });
+    expect(aimed(tapped)).toBe(false);
+    expect(aimed(edit(tapped, { aim: "none" }))).toBe(true);
     const unit = draftOf({ ...opening, target_kind: "unit" });
     expect(aimed(unit)).toBe(false);
     expect(aimed(edit(unit, target))).toBe(true);

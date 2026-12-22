@@ -256,6 +256,7 @@ pub fn setRules(reader: *const Reader, id: ids.UnitId) Rules {
     var rules = rulesOf(reader, id);
     rules.movement.gap_clearance = 0;
     rules.movement.ignores_access_points = true;
+    rules.movement.ends_level = true;
     rules.movement.removes_size_max = null;
     rules.movement.keeps_burrowed = true;
     return rules;

@@ -7,11 +7,18 @@ export interface MenuEntry {
   choose: () => void;
   /** `false`: picks or edits a list, so clicking it again never sends. Default: it sends. */
   fires?: false;
+  /** Tapped on the board: the panel keeps it for keyboard and screen readers only. */
+  onBoard?: true;
 }
 
 export interface Menu {
   rows: MenuEntry[][];
   note: string | null;
+}
+
+/** Nothing of the menu is for the eye: its entries are tapped on the board and it has no note. */
+export function menuQuiet(menu: Menu): boolean {
+  return !menu.note && menu.rows.every((row) => row.every((entry) => entry.onBoard));
 }
 
 /** A pick's state: `now` for the events of one tick, `read` for what is shown. */

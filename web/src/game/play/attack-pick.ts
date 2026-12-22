@@ -161,6 +161,7 @@ function menuOf(
     label: targetLabel(options, pick, target),
     selected: pick.target === target.unit,
     choose: () => void aim(target.unit),
+    onBoard: true as const,
   }));
   const flaming = flamerRow(pick, (flamers) => hold({ ...(held.now() ?? pick), flamers }));
   const rows: Menu["rows"] = [weapons.length > 1 ? weapons : [], targets];

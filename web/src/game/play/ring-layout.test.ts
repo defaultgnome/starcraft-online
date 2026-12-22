@@ -198,6 +198,17 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("puts the turn petals before X while an ability is armed", () => {
+    const from = { ...base, actions: [...base.actions], acting: true, picking: null };
+    const ability = { kind: "ability", source: "unit" } as const;
+    expect(petalsOf({ ...from, armed: ability, turn: 8, cancel: true, info: false })).toEqual([
+      ability,
+      { kind: "turn", step: -8 },
+      { kind: "turn", step: 8 },
+      { kind: "cancel" },
+    ]);
+  });
+
   it("adds Auto coherency and X with no Action armed, for an answer that sets Models", () => {
     const from = { ...base, actions: [], acting: false, picking: null, info: false };
     expect(petalsOf({ ...from, coherency: true, cancel: true })).toEqual([
@@ -206,10 +217,17 @@ describe("petalsOf", () => {
     ]);
   });
 
+  it("ends a pick of abilities with X", () => {
+    const picking = [entry("Stim")];
+    const from = { ...base, actions: [...base.actions], acting: true, picking, cancel: true };
+    expect(petalsOf(from)).toEqual([{ kind: "entry", entry: picking[0] }, { kind: "cancel" }]);
+  });
+
   it("shows no petals while the armed Deploy waits for its spot", () => {
     const armed = { kind: "action", action: "deploy" } as const;
     const from = { ...base, actions: ["deploy" as const], acting: true, picking: null, armed };
     expect(petalsOf({ ...from, placing: true })).toEqual([]);
+    expect(petalsOf({ ...from, placing: true, cancel: true })).toEqual([{ kind: "cancel" }]);
     expect(petalsOf(from)).toEqual([armed, { kind: "info" }]);
   });
 

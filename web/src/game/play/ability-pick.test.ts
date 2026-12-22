@@ -190,6 +190,7 @@ function setup(
   extra: unknown[] = [],
   models = 1,
   other: Engine | null = null,
+  told: ContentData = content,
 ) {
   const [selected, select] = createSignal<number | null>(null, { ownedWrite: true });
   let arriving: Unit | null = null;
@@ -233,7 +234,7 @@ function setup(
       view,
       seat: () => 0,
       engine: () => other ?? (extra.length > 0 ? listing(extra) : engine),
-      content: () => content,
+      content: () => told,
       open: () => true,
       send: (command) => sent.push(command),
       board: board as unknown as BoardModel,
@@ -622,7 +623,7 @@ describe("aiming an ability", () => {
     made.dispose();
   });
 
-  it("snaps a tapped point into the shaded area, and takes a named one back", () => {
+  it("snaps a tapped point into the shaded area, and moves the open one on a tap by it", () => {
     const made = aimed("force_wall");
     const shading = { first: { x: 400, y: 400 }, step: 100, columns: 1, rows: 1, cells: "#" };
     made.board.shading.mockReturnValue({ kind: "ok", value: shading } as never);
@@ -633,7 +634,7 @@ describe("aiming an ability", () => {
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 400, y: 400 } }] });
     made.act(() => made.play.tap(null, { x: 410, y: 400 }));
-    expect(made.play.staged()).toMatchObject({ targets: [] });
+    expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 400, y: 400 } }] });
     made.act(made.play.back);
     expect(made.board.setPointAim).toHaveBeenLastCalledWith(null);
     made.dispose();
@@ -881,14 +882,48 @@ describe("turning the tokens an ability sets (R-195)", () => {
     return made;
   };
 
-  it("turns each Force Wall on its own, drawn turned, and sends one facing per point", () => {
+  it("moves the open wall with a nudge instead of taking it back", () => {
+    const made = aimedAt("force_wall");
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    made.act(() => made.play.tap(null, { x: 310, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ targets: [{ point: { x: 310, y: 300 } }] });
+    made.dispose();
+  });
+
+  it("moves the first wall with a second tap, and turns it", () => {
+    const made = aimedAt("force_wall");
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    made.act(() => made.play.turn(8));
+    made.act(() => made.play.tap(null, { x: 500, y: 300 }));
+    expect(made.play.staged()).toMatchObject({
+      targets: [{ point: { x: 500, y: 300 } }],
+      facings: [8],
+    });
+    made.act(() => made.play.turn(1));
+    expect(made.board.setPointAim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targets: [], facings: [9] }),
+      oval,
+    );
+    made.dispose();
+  });
+
+  it("sets each Force Wall with a check, turns only the open one, and sends both", () => {
     const made = aimedAt("force_wall");
     expect(made.play.turnable()).toBe(false);
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.play.turnable()).toBe(true);
     made.act(() => made.play.turn(8));
+    made.act(made.play.confirm);
+    expect(made.sent).toEqual([]);
+    expect(made.play.turnable()).toBe(false);
+    expect(made.board.setPointAim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targets: [{ point: { x: 300, y: 300 } }], facings: [8, 0] }),
+      oval,
+    );
     made.act(() => made.play.tap(null, { x: 700, y: 300 }));
     made.act(() => made.play.turn(-1));
+    // The set wall is not moved by a tap near it, nor by a tap elsewhere.
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.board.setGhosts).toHaveBeenLastCalledWith([
       { at: { x: 300, y: 300 }, base: oval, facing: 8 },
       { at: { x: 700, y: 300 }, base: oval, facing: 63 },
@@ -904,15 +939,45 @@ describe("turning the tokens an ability sets (R-195)", () => {
     made.dispose();
   });
 
-  it("starts a pushed wall as it lies, and takes a point back with its facing", () => {
+  it("asks for payment after the last check, and sends nothing before", () => {
+    const priced = {
+      ...content,
+      units: [
+        { ...content.units[0], abilities: [text("force_wall", { amount: 1 })] },
+        ...content.units.slice(1),
+      ],
+    } as unknown as ContentData;
+    const made = setup(activation(), [], false, [], 1, null, priced);
+    made.act(() => made.play.tap(1, { x: 100, y: 100 }));
+    made.act(() => made.play.chooseAction("ability"));
+    made.choose("force_wall");
+    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    expect(made.play.paying()).toBeNull();
+    made.act(made.play.confirm);
+    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    expect(made.play.paying()).toBeNull();
+    made.act(made.play.confirm);
+    expect(made.sent).toEqual([]);
+    expect(made.play.paying()).not.toBeNull();
+    made.act(() => made.play.pay(0));
+    expect(made.sent[0]).toMatchObject({
+      use_ability: { targets: [{ point: {} }, { point: {} }], facings: [0, 0], payment: [0] },
+    });
+    made.dispose();
+  });
+
+  it("starts a pushed wall as it lies, and keeps its facing when moved", () => {
     const wall = { id: 9, kind: "force_wall", owner: 0, circle: { facing: 20 } };
     const made = aimedAt("telekinetic_push", [wall]);
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.play.staged()).toMatchObject({ facings: [20] });
     made.act(() => made.play.turn(1));
     expect(made.play.staged()).toMatchObject({ facings: [21] });
-    made.act(() => made.play.tap(null, { x: 300, y: 300 }));
-    expect(made.play.staged()).toMatchObject({ targets: [], facings: [] });
+    made.act(() => made.play.tap(null, { x: 500, y: 300 }));
+    expect(made.play.staged()).toMatchObject({
+      targets: [{ point: { x: 500, y: 300 } }],
+      facings: [21],
+    });
     made.dispose();
   });
 
@@ -925,18 +990,19 @@ describe("turning the tokens an ability sets (R-195)", () => {
     made.dispose();
   });
 
-  it("takes back only the last pushed point, so facings stay on their walls", () => {
+  it("starts the second pushed wall at its own facing, after the first is set", () => {
     const walls = [
       { id: 8, kind: "force_wall", owner: 0, circle: { facing: 10 } },
       { id: 9, kind: "force_wall", owner: 0, circle: { facing: 20 } },
     ];
     const made = aimedAt("telekinetic_push", walls);
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
+    made.act(made.play.confirm);
     made.act(() => made.play.tap(null, { x: 700, y: 300 }));
+    expect(made.play.staged()).toMatchObject({ facings: [10, 20] });
+    // The set wall stays where it is.
     made.act(() => made.play.tap(null, { x: 300, y: 300 }));
     expect(made.play.staged()).toMatchObject({ facings: [10, 20] });
-    made.act(() => made.play.tap(null, { x: 700, y: 300 }));
-    expect(made.play.staged()).toMatchObject({ facings: [10] });
     made.dispose();
   });
 
