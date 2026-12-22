@@ -2,9 +2,11 @@
 import { For, Show } from "solid-js";
 import { ChipButton } from "../../ui/ChipButton";
 import { type MenuEntry, menuQuiet } from "./menu";
+import { asksQuestion } from "./decision";
 import type { Play } from "./play-state";
 
-const rowClass = "flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5";
+export const quiet_class = "[&:not(:focus-within)]:sr-only";
+const row_class = "flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5";
 
 /**
  * Whether the card holds nothing for the eye: targets are tapped on the board, so their chips only
@@ -12,7 +14,9 @@ const rowClass = "flex max-h-24 flex-wrap gap-2.5 overflow-y-auto p-0.5";
  */
 export function cardQuiet(play: Play): boolean {
   const menu = play.menu();
+  const decision = play.decision();
   return (
+    (decision === null || !asksQuestion(decision)) &&
     menu !== null &&
     menuQuiet(menu) &&
     play.ability() === null &&
@@ -23,10 +27,8 @@ export function cardQuiet(play: Play): boolean {
 
 /** Target chips are tapped on the board: they show only while one has the keyboard's focus. */
 export function rowClassOf(row: readonly MenuEntry[]): string {
-  return row[0]?.onBoard ? quiet_class : rowClass;
+  return row[0]?.onBoard ? quiet_class : row_class;
 }
-
-export const quiet_class = "[&:not(:focus-within)]:sr-only";
 
 export function PickMenu(props: { play: Play }) {
   return (

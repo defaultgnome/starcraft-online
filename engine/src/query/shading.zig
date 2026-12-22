@@ -305,7 +305,7 @@ fn answerBox(
 const Led = struct {
     first: ids.ModelIndex,
     models: []const Model,
-    /// A Close Ranks' end rule; null is a move's.
+    /// A Close Ranks' or Charge's end rule; null is a move's.
     ending: ?movement.Ending = null,
 };
 
