@@ -304,6 +304,13 @@ pub const Use = struct {
     path: ?command.LeaderPath = null,
     /// Beside `targets`: which way the token at each point faces (R-195).
     facings: []const geometry.Facing = &.{},
+    /// A query: more points follow, so too few is not refused.
+    partial: bool = false,
+
+    /// Whether the use's point count is wrong for an ability that takes `count`.
+    pub fn countRefused(use: Use, count: usize) bool {
+        return use.targets.len > count or (!use.partial and use.targets.len < count);
+    }
 
     /// Which way the token at `targets[index]` faces; `fallback` when the command names none.
     pub fn facingAt(use: Use, index: usize, fallback: geometry.Facing) geometry.Facing {

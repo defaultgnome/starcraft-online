@@ -32,7 +32,7 @@ pub fn spotsRefusal(
     count: u8,
     rule: tokens.Rule,
 ) ?Rejection {
-    if (use.targets.len != count) return .target_illegal;
+    if (use.countRefused(count)) return .target_illegal;
     for (use.targets) |target| {
         if (target != .point) return .target_illegal;
     }

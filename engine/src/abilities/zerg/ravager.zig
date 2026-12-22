@@ -70,9 +70,9 @@ fn corrosiveBileCheck(reader: *const Reader, use: abilities.Use) ?Rejection {
     const radius = tokens.radius(.corrosive_bile) orelse return .ability_not_implemented;
     const unit = use.acting_unit.?;
     const models = reader.unit(unit).models.len;
-    if (use.targets.len != models) return .target_illegal;
+    if (use.countRefused(models)) return .target_illegal;
     if (tokens.refusal(reader.view, @intCast(models))) |why| return why;
-    for (0..models) |index| {
+    for (0..use.targets.len) |index| {
         const circle = namedSpot(use, index, radius) orelse return .target_illegal;
         const model: tokens.Anchor = .{ .model = .{ .unit = unit, .model = @intCast(index) } };
         const rule: tokens.Rule = .{
