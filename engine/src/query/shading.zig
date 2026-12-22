@@ -424,6 +424,9 @@ pub fn followerReach(
         if (!geometry.coherency.modelInCoherencyRange(leader, base, distance)) continue;
         if (!geometry.movement_rules.followerEndpointLegal(&own, legal.rule, at)) continue;
         if (preview.overlapsAny(taken, base)) continue;
+        const level = geometry.movement_rules.levelWithUnit;
+        if (!level(obstacles.board, own.mover, taken, base)) continue;
+        if (!level(obstacles.board, own.mover, &.{leader}, base)) continue;
         others.linking[asked] = base;
         const linked = geometry.coherency.modelsInCoherency(&links, others.linking, 0);
         if (!linked.isSet(asked)) continue;

@@ -348,3 +348,208 @@ test "PLACE on a grouped platform may straddle the seam, not hang off its outer 
     try expectEqual(.end_illegal, hanging.?);
     try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(2500, 1000) }, 1800, .{})));
 }
+
+/// Ground to x 1800, a ramp 1800 to 2000 (Size 1), and a platform 2000 to 3000 (Size 3).
+const ramp_map: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 500), at(2000, 500), at(2000, 1500), at(1800, 1500) },
+            .access_points = &.{
+                .{ .a = at(1800, 900), .b = at(1800, 1100) },
+                .{ .a = at(2000, 900), .b = at(2000, 1100) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 500), at(3000, 500), at(3000, 1500), at(2000, 1500) },
+            .access_points = &.{.{ .a = at(2000, 900), .b = at(2000, 1100) }},
+        },
+    },
+};
+
+test "R-217 PLACE puts a Base wholly on the ramp, not over its ground or platform edge" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const stalker = try s.put(0, .stalker, .{ .at = &.{at(1000, 1000)} });
+    var ctx = s.ctx(0, .blink);
+    const over_ground = try run(&ctx, ctx.place(stalker, .{ .to = at(1805, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, over_ground.?);
+    const over_platform = try run(&ctx, ctx.place(stalker, .{ .to = at(1995, 1000) }, 1800, .{}));
+    try expectEqual(.end_illegal, over_platform.?);
+    try expectEqual(null, try run(&ctx, ctx.place(stalker, .{ .to = at(1900, 1000) }, 1800, .{})));
+}
+
+fn placeThree(s: *GameScenario, leader: Point, followers: []const Point) !?engine.Rejection {
+    const id = try zerglings(s, 3);
+    var ctx = s.ctx(0, .blink);
+    return run(&ctx, ctx.place(id, .{ .to = leader, .followers = followers }, 2400, .{}));
+}
+
+test "R-217 a PLACED Unit with its Leader on the platform may reach the ramp, not the ground" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const ground: []const Point = &.{ at(1900, 1000), at(1720, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(2080, 1000), ground)).?);
+    const ramp: []const Point = &.{ at(1900, 1000), at(2260, 1000) };
+    try expectEqual(null, try placeThree(&s, at(2080, 1000), ramp));
+}
+
+test "R-217 a PLACED Unit with its Leader on the ramp may not split ground and platform" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const split: []const Point = &.{ at(1720, 1000), at(2080, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(1900, 1000), split)).?);
+    const ground: []const Point = &.{ at(1720, 1000), at(1600, 1000) };
+    try expectEqual(null, try placeThree(&s, at(1900, 1000), ground));
+}
+
+test "R-217 auto placement keeps every Model on the platform or the ramp" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const id = try zerglings(&s, 12);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = at(2080, 1000) }, 2400, .{})));
+    for (s.unitOf(id).models) |model| try expect(model.position.x >= 1800 + 40);
+}
+
+test "R-217 a SUMMONed Unit's Models are not set on the ground beside a platform one" {
+    var big = ramp_map;
+    big.width = 5400;
+    big.height = 3600;
+    var s = GameScenario.init(big);
+    defer s.deinit();
+    try s.apply(.{ .deployment_set = .acropolis });
+    try s.apply(.{ .colour_set = .{ .player = 0, .colour = .red } });
+    try s.apply(.{ .colour_set = .{ .player = 1, .colour = .blue } });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4300, 2800)} });
+    var ctx = s.ctx(0, .roachling_infestation);
+    const rule: engine.Ctx.SetRule = .{};
+    const split: []const Point = &.{ at(1900, 1000), at(1720, 1000) };
+    const path: engine.LeaderPath = .{ .to = at(2080, 1000), .followers = split };
+    const refused = try run(&ctx, ctx.setUnit(.roach, path, rule));
+    try expectEqual(.end_illegal, refused.?);
+}
+
+test "R-217 a Confirm with hand-placed Followers split ground and platform is refused" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    // The Leader on the platform, one Follower wholly on the ground, the other on the ramp.
+    const ground: []const Point = &.{ at(1720, 1000), at(1900, 1000) };
+    try expectEqual(.end_illegal, (try placeThree(&s, at(2080, 1000), ground)).?);
+    try expectEqual(0, s.emitted().len);
+}
+
+test "R-217 a Unit set aside by DISPLACEMENT ends wholly on the ground, a ramp or a platform" {
+    var s = GameScenario.init(ramp_map);
+    defer s.deinit();
+    const marine = try s.put(0, .marine, .{ .at = &.{at(1000, 1000)} });
+    _ = try s.put(1, .marine, .{ .at = &.{at(4000, 3000)} });
+    const glider = try s.put(1, .point_defense_drone, .{ .at = &.{at(1740, 1000)} });
+    try s.decide(.{ .activation = .{ .player = 0 } });
+    const move: engine.Command = .{ .move = .{ .unit = marine, .to = at(1700, 1000) } };
+    try expect((try s.command(0, move)) == .accepted);
+    while (s.view().decisionTop()) |top| {
+        if (top != .displacement) break;
+        try expect((try s.command(top.displacement.player, .timeout)) == .accepted);
+    }
+    const model = s.unitOf(glider).models[0];
+    const reach = model.base.circle.radius;
+    const x = model.position.x;
+    const on_ground = x + reach <= 1800;
+    const on_ramp = x - reach >= 1800 and x + reach <= 2000;
+    const wholly = on_ground or on_ramp or x - reach >= 2000;
+    try expect(wholly);
+}
+
+fn box(x0: i32, y0: i32, x1: i32, y1: i32) [4]Point {
+    return .{ at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1) };
+}
+
+const pocket_ground: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 950), at(2000, 950), at(2000, 1050), at(1800, 1050) },
+            .access_points = &.{
+                .{ .a = at(1800, 975), .b = at(1800, 1025) },
+                .{ .a = at(2000, 975), .b = at(2000, 1025) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 300), at(3600, 300), at(3600, 1700), at(2000, 1700) },
+            .access_points = &.{.{ .a = at(2000, 975), .b = at(2000, 1025) }},
+        },
+        // Walls leave the ground by the ramp room for one Model.
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 0, 2000, 950) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1600, 1050, 2000, 3000) },
+        .{ .kind = .wall, .size = 4, .footprint = &box(1550, 950, 1600, 1050) },
+    },
+};
+
+const pocket_platform: engine.Battlefield = .{
+    .width = 4400,
+    .height = 3000,
+    .terrain = &.{
+        .{
+            .kind = .ramp,
+            .size = 1,
+            .footprint = &.{ at(1800, 950), at(2000, 950), at(2000, 1050), at(1800, 1050) },
+            .access_points = &.{
+                .{ .a = at(1800, 975), .b = at(1800, 1025) },
+                .{ .a = at(2000, 975), .b = at(2000, 1025) },
+            },
+        },
+        .{
+            .kind = .platform,
+            .size = 3,
+            .footprint = &.{ at(2000, 950), at(2150, 950), at(2150, 1050), at(2000, 1050) },
+            .access_points = &.{.{ .a = at(2000, 975), .b = at(2000, 1025) }},
+        },
+    },
+};
+
+const Rect = struct { x0: i32, y0: i32, x1: i32, y1: i32 };
+
+fn inside(rect: Rect, point: Point) bool {
+    return point.x >= rect.x0 and point.x <= rect.x1 and point.y >= rect.y0 and point.y <= rect.y1;
+}
+
+/// A Leader on a ramp beside a pocket too small for the Unit: every Model is still set, and those
+/// off the ramp share one level (on `platform` or not).
+fn expectLevelSet(map: engine.Battlefield, platform: Rect, leader: Point) !void {
+    const ramp: Rect = .{ .x0 = 1800, .y0 = 950, .x1 = 2000, .y1 = 1050 };
+    var s = GameScenario.init(map);
+    defer s.deinit();
+    const id = try zerglings(&s, 12);
+    var ctx = s.ctx(0, .blink);
+    try expectEqual(null, try run(&ctx, ctx.place(id, .{ .to = leader }, 2400, .{})));
+    const models = s.unitOf(id).models;
+    try expectEqual(12, models.len);
+    var up: ?bool = null;
+    for (models) |model| {
+        if (inside(ramp, model.position)) continue;
+        const here = inside(platform, model.position);
+        try expectEqual(up orelse here, here);
+        up = here;
+    }
+}
+
+test "R-217 a Leader on a ramp beside a cramped ground pocket sets the Unit on the platform" {
+    const platform: Rect = .{ .x0 = 2000, .y0 = 300, .x1 = 3600, .y1 = 1700 };
+    try expectLevelSet(pocket_ground, platform, at(1850, 1000));
+}
+
+test "R-217 a Leader on a ramp beside a cramped platform pocket sets the Unit on the ground" {
+    const platform: Rect = .{ .x0 = 2000, .y0 = 950, .x1 = 2150, .y1 = 1050 };
+    try expectLevelSet(pocket_platform, platform, at(1950, 1000));
+}

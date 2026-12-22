@@ -53,9 +53,51 @@ pub fn modelEndpointLegal(obstacles: *const Obstacles, rule: EndRule, end: Point
     };
 }
 
-/// The Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands on, or
-/// on that piece with the others of its group at its elevation (a concave platform is several
-/// convex pieces).
+/// R-217: the Effective Size every Model of a Unit set down but those on a ramp stands at, or
+/// null for a Model that is exempt from it: on a ramp (wholly, by `standsWhollyOn`), Flying, or
+/// of a mover that is not being set down.
+pub fn levelOf(board: *const Board, mover: Mover, base: Circle) ?u8 {
+    if (!mover.ends_level or mover.flying) return null;
+    const stand = elevation.standing(board, base, false);
+    if (onRamp(board, stand)) return null;
+    return stand.effective_size;
+}
+
+/// R-217: `base` is level with the Circles of `set`: those not on a ramp share one Effective Size.
+pub fn levelWithUnit(board: *const Board, mover: Mover, set: []const Circle, base: Circle) bool {
+    const mine = levelOf(board, mover, base) orelse return true;
+    for (set) |other| {
+        const theirs = levelOf(board, mover, other) orelse continue;
+        if (theirs != mine) return false;
+    }
+    return true;
+}
+
+/// Every Effective Size a Model not on a ramp may stand at: GROUND LEVEL and each platform's.
+pub fn levelsOnBoard(
+    arena: std.mem.Allocator,
+    board: *const Board,
+) std.mem.Allocator.Error![]const u8 {
+    var found: std.ArrayList(u8) = .empty;
+    try found.append(arena, 0);
+    const terrain = board.battlefield.terrain;
+    for (terrain, 0..) |piece, index| {
+        const id: ids.TerrainId = @intCast(index);
+        if (piece.kind != .platform or !board.isPresent(id)) continue;
+        const size = terrain_rules.effectiveSize(terrain, id);
+        if (std.mem.findScalar(u8, found.items, size) == null) try found.append(arena, size);
+    }
+    return found.items;
+}
+
+fn onRamp(board: *const Board, stand: elevation.Standing) bool {
+    const id = stand.piece orelse return false;
+    return board.battlefield.terrain[id].kind == .ramp;
+}
+
+/// R-217: the Base is on GROUND LEVEL clear of every platform, or wholly on the piece it stands
+/// on, or on that piece with the others of its group at its elevation (a concave platform is
+/// several convex pieces).
 fn standsWhollyOn(board: *const Board, base: Circle, flying: bool) bool {
     const stand = elevation.standing(board, base, flying);
     const id = stand.piece orelse return true;
