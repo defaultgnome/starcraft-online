@@ -487,7 +487,7 @@ function pointAt(options: AbilityPickOptions, draft: Draft, world: Point): Point
 function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
   const point = pointAt(options, draft, world);
   const target = { point };
-  if (draft.ability in token_abilities) return wallPointed(draft, world, target);
+  if (draft.ability in token_abilities) return wallPointed(options, draft, world);
   if (namedNear(draft, onMap(options.view(), world)) !== undefined) return { target };
   const shaded = pointAimOf(options, draft)?.targets.length ?? draft.targets.length;
   if (shaded < draft.targets.length) return { target, replaces: true };
@@ -496,15 +496,17 @@ function pointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit 
 }
 
 /**
- * A wall point: a tap on the open one takes it back, any other tap moves it, and one set by a
- * check stays. With none open, a tap adds one.
+ * A wall point: a tap moves the open wall, even a nudge, and one set by a check stays. With none
+ * open, a tap adds one. X takes the whole ability back.
  */
-function wallPointed(draft: Draft, world: Point, target: { point: Point }): Edit | null {
-  const open = draft.targets.length > draft.points_locked;
-  const near = namedNear(draft, world);
-  if (near === undefined) return open ? { target, replaces: true } : { target };
-  const last = pointsOf(draft).at(-1);
-  return open && near.x === last?.x && near.y === last?.y ? { target: { point: near } } : null;
+function wallPointed(options: AbilityPickOptions, draft: Draft, world: Point): Edit | null {
+  const to = onMap(options.view(), world);
+  const locked = pointsOf(draft).slice(0, draft.points_locked);
+  const set = locked.some((at) => Math.hypot(at.x - to.x, at.y - to.y) <= tap_slop_world);
+  if (set) return null;
+  const shading = options.board.shading();
+  const point = shading.kind === "ok" ? (nearestOpen(shading.value, to) ?? to) : to;
+  return { target: { point }, replaces: draft.targets.length > draft.points_locked };
 }
 
 /** What a tap names when a Unit under it makes no difference; null when the aim is on Units. */
