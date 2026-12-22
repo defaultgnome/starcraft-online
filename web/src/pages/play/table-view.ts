@@ -35,7 +35,7 @@ export const default_settings: TableSettings = {
   limits: { scale: "skirmish" },
   clock_minutes: timer_minutes.short,
   ranked: false,
-  map: "hollowmere_divide",
+  map: "default_skirmish",
   private: false,
 };
 
