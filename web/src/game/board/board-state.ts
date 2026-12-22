@@ -94,6 +94,12 @@ export interface Spot {
 }
 
 /** The Models of a Unit losing some: those that may be picked next, and those picked. */
+/** The Model leading a declared Charge. */
+export interface LeaderRing {
+  unit: number;
+  model: number;
+}
+
 export interface CasualtyMarks {
   unit: number;
   legal: number[];
@@ -206,6 +212,7 @@ export function createBoard(options: BoardOptions) {
 function pickedMarks(picks: ReturnType<typeof createPicks>) {
   return {
     marked: picks.marked(),
+    leaderRing: picks.leaderRing(),
     casualties: picks.casualties(),
     blast: picks.blast(),
     spot: picks.spot(),
@@ -222,7 +229,10 @@ function createOverlays() {
   const [spot, setSpot] = createSignal<Spot | null>(null);
   const [ghosts, setGhosts] = createSignal<Spot[]>([]);
   const [casualties, setCasualties] = createSignal<CasualtyMarks | null>(null);
+  const [leaderRing, setLeaderRing] = createSignal<LeaderRing | null>(null);
   return {
+    leaderRing,
+    setLeaderRing: (ring: LeaderRing | null) => void setLeaderRing(ring),
     casualties,
     setCasualties: (next: CasualtyMarks | null) => void setCasualties(next),
     blast,

@@ -189,6 +189,11 @@ function showOnBoard(picks: ReturnType<typeof createPicks>, board: ActivationOpt
     (marked) => board.setMarked(marked),
     { defer: true },
   );
+  createEffect(
+    () => picks.leaderRing(),
+    (ring) => board.setLeaderRing(ring),
+    { defer: true },
+  );
 }
 
 /** The ids of the own Units that may be told to do something; none unless an Action is asked. */
@@ -296,11 +301,11 @@ function createPicks(options: ActivationOptions) {
   const charge = createChargePick(options);
   const mission = createMissionPick(options);
   const ability = createAbilityPick(options);
-
   return {
     ability,
     startCharge: path.startCharge,
     rekind: path.rekind,
+    leaderRing: charge.leaderRing,
     marked: () => [...attack.marked(), ...charge.marked(), ...ability.marked()],
     start(unit: number, kind: Picked, leader: number) {
       if (isPath(kind)) return path.start(unit, kind, leader);

@@ -220,6 +220,7 @@ function setup(
     setPointAim: vi.fn(),
     shading: vi.fn(() => ({ kind: "waiting" })),
     setMarked: vi.fn(),
+    setLeaderRing: vi.fn(),
     setBlast: vi.fn(),
     setSpot: vi.fn(),
     setGhosts: vi.fn(),
