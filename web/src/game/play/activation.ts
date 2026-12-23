@@ -407,6 +407,7 @@ function coherencyOf(
 function abilityAsked(ability: ReturnType<typeof createAbilityPick>) {
   return {
     aimed: ability.shown,
+    reacting: ability.reacting,
     targeted: ability.target,
     paying: ability.paying,
     pay: ability.pay,

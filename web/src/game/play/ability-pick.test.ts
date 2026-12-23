@@ -130,7 +130,10 @@ const engine = {
   }),
   // What the cards still owe: a card discount takes 1 off, a Consume all of it.
   abilityDue: (_: GameView, __: unknown, discounts: object[]) => ({
-    ok: discounts.reduce<number>((due, one) => Math.max(0, due - ("card" in one ? 1 : 2)), owed),
+    ok:
+      owed === null
+        ? null
+        : discounts.reduce<number>((due, one) => Math.max(0, due - ("card" in one ? 1 : 2)), owed),
   }),
   usableAbilities: () => ({
     ok: [
@@ -145,11 +148,24 @@ const engine = {
 
 // What the mock engine takes as a first target, and what an ability costs after passives.
 let reach = [2];
-let owed = 2;
+let owed: number | null = 2;
 afterEach(() => {
   reach = [2];
   owed = 2;
 });
+
+const window = () =>
+  ({
+    reaction_window: { player: 0, trigger: { charge_declared: { unit: 2, targets: [1] } } },
+  }) as unknown as Decision;
+// A Unit's Reaction, which `content` prints at 1 and `unpriced` free.
+const shout = { owner: { unit: 1 }, ability: "orders", ...only, ...aims(null), named: [] };
+const reacting = (...found: unknown[]) =>
+  ({ ...engine, eligibleReactions: () => ({ ok: found }) }) as unknown as Engine;
+const unpriced = {
+  ...content,
+  units: content.units.map((unit) => ({ ...unit, abilities: [text("orders")] })),
+} as ContentData;
 
 const centre = { x: 900, y: 900 };
 const indicated = { x: 940, y: 900 };
@@ -254,7 +270,16 @@ function setup(
     if (entry === undefined) throw new Error(`No entry ${label}.`);
     act(entry.choose);
   };
-  return { ...made, sent, act, choose, board };
+  // As a click on the chip, so that a second one may send.
+  const click = (label: string, nth = 0) => {
+    const entry = made.play
+      .menu()
+      ?.rows.flat()
+      .filter((other) => other.label === label)[nth];
+    if (entry === undefined) throw new Error(`No entry ${label}.`);
+    act(() => made.play.fire({ kind: "entry", entry }));
+  };
+  return { ...made, sent, act, choose, click, board };
 }
 
 describe("abilities in play", () => {
@@ -379,6 +404,74 @@ describe("abilities in play", () => {
     expect(play.ability()).toBeNull();
     act(play.confirm);
     expect(sent).toEqual([{ decline_reaction: {} }]);
+    dispose();
+  });
+
+  it("sends a Reaction on the second click of its name", () => {
+    const reaction = reacting(shout);
+    const { play, sent, click, dispose } = setup(window(), [], false, [], 1, reaction, unpriced);
+    click("orders (Marine)");
+    expect(play.staged()).toMatchObject({ kind: "react", unit: 1 });
+    expect(sent).toEqual([]);
+    click("orders (Marine)");
+    expect(sent).toEqual([
+      { react: { unit: 1, ability: "orders", targets: [], payment: [], discounts: [] } },
+    ]);
+    dispose();
+  });
+
+  it("waits for a Reaction's target before the second click sends it", () => {
+    const aimed = { ...shout, ...aims("unit") };
+    const { play, sent, act, click, dispose } = setup(
+      window(),
+      [],
+      false,
+      [],
+      1,
+      reacting(aimed),
+      unpriced,
+    );
+    click("orders (Marine)");
+    const entry = () => play.menu()?.rows[0]?.[1];
+    expect(entry()?.selected).toBe(true);
+    expect(play.ready({ kind: "entry", entry: entry() as never })).toBe(false);
+    click("orders (Marine)");
+    expect(sent).toEqual([]);
+    act(() => play.tap(2, { x: 500, y: 100 }));
+    click("orders (Marine)");
+    expect(sent).toMatchObject([{ react: { targets: [{ unit: 2 }] } }]);
+    dispose();
+  });
+
+  it("sends on the second click a Reaction whose cost the player chooses", () => {
+    owed = null;
+    const { sent, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));
+    click("orders (Marine)");
+    click("orders (Marine)");
+    expect(sent).toMatchObject([{ react: { ability: "orders" } }]);
+    dispose();
+  });
+
+  it("does not send a Reaction not yet paid for", () => {
+    const { sent, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));
+    click("orders (Marine)");
+    click("orders (Marine)");
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it("selects only the clicked Unit's Reaction where two Units have the same one", () => {
+    const other = { ...shout, owner: { unit: 3 } };
+    const both = reacting(shout, other);
+    const { play, sent, click, dispose } = setup(window(), [], false, [], 1, both, unpriced);
+    const selected = () => play.menu()?.rows[0]?.map((entry) => entry.selected);
+    click("orders (Marine)");
+    expect(selected()).toEqual([false, true, false]);
+    click("orders (Marine)", 1);
+    expect(selected()).toEqual([false, false, true]);
+    expect(sent).toEqual([]);
+    click("orders (Marine)", 1);
+    expect(sent).toMatchObject([{ react: { unit: 3 } }]);
     dispose();
   });
 
