@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { settings_default } from "../../data/settings-schema";
-import type { GameView } from "../../gen/engine";
-import { glidedPosition, glideMs, glideRunning } from "./glide";
+import type { Event, GameView, Model } from "../../gen/engine";
+import { glidedPosition, glideMs, glideRunning, pairedModels } from "./glide";
 import { unitAt } from "./test-units";
 
 const from = {
@@ -29,6 +29,47 @@ describe("glide", () => {
     expect(glidedPosition(glide, 2, 0, to, 1100)).toEqual(to);
     expect(glidedPosition(glide, 3, 0, to, 1100)).toEqual(to);
     expect(glidedPosition(null, 1, 0, to, 1100)).toEqual(to);
+  });
+
+  it("holds survivors still after casualties, each removal counted after the ones before", () => {
+    const at = (...xs: number[]) =>
+      unitAt(
+        1,
+        xs.map((x): [number, number] => [x, 0]),
+      );
+    const before = { units: [at(0, 100, 200, 300)] } as unknown as GameView;
+    const removed: Event = { model_removed: { unit: 1, model: 0 } };
+    const second: Event = { model_removed: { unit: 1, model: 1 } };
+    const after = { units: [at(100, 350)] } as unknown as GameView;
+    const paired = pairedModels(before, after, [removed, second]);
+    const held = { from: paired, started_ms: 1000, duration_ms: 300 };
+    expect(glidedPosition(held, 1, 0, { x: 100, y: 0 }, 1100)).toEqual({ x: 100, y: 0 });
+    // The second survivor also moved, from 300.
+    expect(glidedPosition(held, 1, 1, { x: 360, y: 0 }, 1100)).toEqual({ x: 320, y: 0 });
+  });
+
+  it("holds the later Models still when one returns in before them", () => {
+    const before = {
+      units: [
+        unitAt(1, [
+          [0, 0],
+          [200, 0],
+        ]),
+      ],
+    } as unknown as GameView;
+    const after = {
+      units: [
+        unitAt(1, [
+          [0, 0],
+          [90, 0],
+          [200, 0],
+        ]),
+      ],
+    } as unknown as GameView;
+    const model = unitAt(1, [[90, 0]]).models[0] as Model;
+    const paired = pairedModels(before, after, [{ model_returned: { unit: 1, model } }]);
+    const xs = paired.units[0]?.models.map((one) => one.position.x);
+    expect(xs).toEqual([0, 90, 200]);
   });
 
   it("runs until its time is up", () => {
