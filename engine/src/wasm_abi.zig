@@ -350,7 +350,8 @@ pub const queries = .{
     },
     .{ .name = "abilityTargets", .Input = PointTargetsInput, .run = query.abilityTargets, .doc =
     \\The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
-    \\out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+    \\out, after `aim.targets`. Empty for an ability not aimed at a Unit. A Reaction is judged by
+    \\the Trigger of the Reaction Window on top.
     },
     .{ .name = "abilityDue", .Input = AbilityDueInput, .run = query.abilityDue, .doc =
     \\What the cards must still pay: JSON `AbilityDueInput` in, `WasmResult<number | null>`
