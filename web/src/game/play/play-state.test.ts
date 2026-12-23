@@ -298,7 +298,7 @@ describe("createPlay", () => {
     dispose();
   });
 
-  it("sends a staged reaction on confirm, as the pill's React chip does", () => {
+  it("sends a staged reaction on confirm, as Enter does", () => {
     const { play, sent, act, dispose } = setup(viewOf(reactionWindow()));
     const react = {
       kind: "react",

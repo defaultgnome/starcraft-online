@@ -462,10 +462,11 @@ function createFiring(parts: Firing) {
         return target.entry.choose();
     }
   };
+  const blocked = (target: FireTarget) => target.kind === "entry" && !!target.entry.blocked;
   const fire = (target: FireTarget) => {
     if (!yours() || parts.pending()) return;
     if (!armed(target)) return arm(target);
-    if (confirmable()) parts.confirm();
+    if (confirmable() && !blocked(target)) parts.confirm();
   };
   const send = () => confirmable() && parts.confirm();
   const again = (unit: number | null) => tappedAgain(activation, staged(), unit, send);
@@ -478,7 +479,7 @@ function createFiring(parts: Firing) {
       }
     },
     /** Armed and sendable: a second click sends. */
-    ready: (target: FireTarget) => armed(target) && confirmable(),
+    ready: (target: FireTarget) => armed(target) && !blocked(target) && confirmable(),
     fire,
     cancellable,
     cancelStaged: () => yours() && !parts.pending() && restage(decision()),
@@ -625,8 +626,14 @@ function menuOf(options: PlayOptions, top: Decision | null, asking: Asking): Men
   }
   if (!("reaction_window" in top)) return activation.menu();
   const window = top.reaction_window;
-  const offered = reactionRow(options, window, staged, activation.openAbility, pass, (...of) =>
-    asking.declined(top, ...of),
+  const offered = reactionRow(
+    options,
+    window,
+    staged,
+    activation.openAbility,
+    pass,
+    (...of) => asking.declined(top, ...of),
+    activation.reacting(),
   );
   const aimed = activation.menu();
   if (aimed === null) return offered;

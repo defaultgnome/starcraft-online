@@ -21,7 +21,6 @@ import { FormationControls } from "./FormationControls";
 import { cardQuiet, PickMenu, quiet_class } from "./PickMenu";
 import { usePlayKeys } from "./play-keys";
 import type { Play } from "./play-state";
-import type { Staged } from "./staged";
 import { wide_step } from "./turn";
 
 interface Strip {
@@ -40,8 +39,6 @@ const pass = { kind: "pass" } as const;
 const sends: Record<string, string> = {
   charge_move: "Charge move",
   ability_input: "Answer",
-  // Only once a reaction is staged: Decline is what the Pass sends.
-  reaction_window: "React",
   displacement: "Set",
 };
 
@@ -61,7 +58,10 @@ export function PlayControls(props: Strip) {
                 <Show when={props.play.yours() && asksBesideColumns(decision())}>
                   <ColumnChoices {...props} view={view} decision={decision()} />
                 </Show>
-                <Pill {...props} view={view} decision={decision()} />
+                {/* A Reaction Window is answered in the card alone. */}
+                <Show when={!(props.play.yours() && "reaction_window" in decision())}>
+                  <Pill {...props} view={view} decision={decision()} />
+                </Show>
               </div>
               {/* Outside the layer above: pointer-events inherit, and the dialog needs clicks. */}
               <CoherencyWarning play={props.play} />
@@ -85,8 +85,7 @@ function showsCard(props: Strip, decision: Decision): boolean {
 }
 
 /** The decisions Space cannot answer: they get a send chip beside the Pass. */
-function sendLabel(decision: Decision, staged: Staged | null): string | undefined {
-  if ("reaction_window" in decision && staged?.kind !== "react") return undefined;
+function sendLabel(decision: Decision): string | undefined {
   return Object.keys(sends).find((key) => key in decision);
 }
 
@@ -129,7 +128,7 @@ function Answers(props: Strip & { decision: Decision }) {
   const inRing = () =>
     "unit_turn" in props.decision && props.selected !== null && props.play.action() === null;
   const label = () => (inRing() ? null : passLabel(props.decision));
-  const send = () => sendLabel(props.decision, props.play.staged());
+  const send = () => sendLabel(props.decision);
   return (
     <div
       class={[
@@ -212,6 +211,9 @@ function Card(props: Strip & { decision: Decision }) {
       </Show>
       <AbilityPicker ability={props.play.ability()} />
       <PickMenu play={props.play} />
+      <Show when={"reaction_window" in props.decision && props.play.pending()}>
+        <p class="td text-center text-xs">Sending…</p>
+      </Show>
       <FormationControls play={props.play} />
       <div role="status" class="tl text-xs empty:hidden">
         <For each={props.play.readout() === null ? props.play.preview().lines : []}>

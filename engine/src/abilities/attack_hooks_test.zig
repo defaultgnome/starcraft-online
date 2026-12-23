@@ -212,15 +212,15 @@ test "TOUGH from an armour_roll Reaction applies to that roll only" {
     try game.init();
     defer game.deinit();
     var ctx = game.ctx(1);
-    // Two hits, the Surge Die, two failed saves.
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    // Two hits, two failed saves.
+    game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try game.shoot(roaches);
     try game.runTo(.armour);
     try ctx.attackModifiers(.{ .guard = .{ .tough = 1 } });
     try game.run();
     try expectEqual(1, game.get(roaches).damage);
     // The next attack fails both saves in full.
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try game.shoot(roaches);
     try game.run();
     try expectEqual(3, game.get(roaches).damage);
@@ -249,8 +249,8 @@ test "a fixed Evade of 4+ ignores ANTI-EVADE; without it ANTI-EVADE counts" {
     defer game.deinit();
     var attacker = game.ctx(0);
     var defender = game.ctx(1);
-    // Two hits, the Surge Die, two failed saves, then one Evade die of the two passes.
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 3 };
+    // Two hits, two failed saves, then one Evade die of the two passes.
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 4, 3 };
     try game.shoot(roaches);
     try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
     try defender.attackModifiers(.{ .guard = .{ .evade_granted = true, .evade_fixed = 4 } });
@@ -258,7 +258,7 @@ test "a fixed Evade of 4+ ignores ANTI-EVADE; without it ANTI-EVADE counts" {
     try expectEqual(4, game.evadeTargetNumber().?);
     try expectEqual(1, game.get(roaches).damage);
     // The Roaches' Evade 5+ worsened by 2 stops at 6+.
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 6, 5 };
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 6, 5 };
     try game.shoot(roaches);
     try attacker.attackModifiers(.{ .keywords = &.{.{ .anti_evade = 2 }} });
     try defender.attackModifiers(.{ .guard = .{ .evade_granted = true } });
@@ -272,7 +272,7 @@ test "an evade_roll Reaction's +1 changes the Evade Roll it answers" {
     try game.init();
     defer game.deinit();
     var ctx = game.ctx(1);
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1, 4, 4 };
+    game.state.forced_dice = &.{ 6, 6, 1, 1, 4, 4 };
     try game.shoot(roaches);
     try ctx.attackModifiers(.{ .guard = .{ .evade_granted = true } });
     try game.runTo(.evade);
@@ -286,7 +286,7 @@ test "no evade_roll window opens when no Evade Roll is made" {
     var game: Game = undefined;
     try game.init();
     defer game.deinit();
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try game.shoot(roaches);
     try std.testing.expectError(error.NeverReached, game.runTo(.evade));
     try expectEqual(0, game.rolled(.evade));
@@ -407,7 +407,7 @@ test "an INSTANT attack's casualties offer no Reactions" {
     try game.init();
     defer game.deinit();
     var ctx = game.ctx(0);
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try game.shoot(roaches);
     try ctx.attackModifiers(.{ .keywords = &.{.instant} });
     try game.runTo(.damage);
@@ -576,8 +576,8 @@ test "a target destroyed in a window takes no further rolls and no Damage" {
         var game: Game = undefined;
         try game.init();
         defer game.deinit();
-        // Two hits, the Surge Die, and for the later window two failed saves.
-        game.state.forced_dice = if (stage == .armour) &.{ 6, 6, 1 } else &.{ 6, 6, 1, 1, 1 };
+        // Two hits, and for the later window two failed saves.
+        game.state.forced_dice = if (stage == .armour) &.{ 6, 6 } else &.{ 6, 6, 1, 1 };
         try game.shoot(roaches);
         try game.runTo(stage);
         const armour_rolled = game.rolled(.armour);
@@ -638,7 +638,7 @@ test "attack_resolved reports each pool's target its own Damage" {
     }};
     try sequence.start(&game.exec, spec);
     // The Roaches' pool misses; the Zerglings' hits twice and both saves fail.
-    game.state.forced_dice = &.{ 1, 1, 1, 6, 6, 1, 1 };
+    game.state.forced_dice = &.{ 1, 1, 6, 6, 1, 1 };
     try game.runTo(.resolved);
     try expect(game.get(zerglings).destroyed);
     const reader = game.reader();
@@ -663,8 +663,8 @@ test "a spotter's Models are found again after one of them is removed" {
     spec.casualty_rule = .{ .visible_to = &.{.{ .unit = marauder, .model = 1 }} };
     try sequence.start(&game.exec, spec);
     try game.removeFirst(marauder);
-    // Two hits, the Surge Die, two failed saves.
-    game.state.forced_dice = &.{ 6, 6, 1, 1, 1 };
+    // Two hits, two failed saves.
+    game.state.forced_dice = &.{ 6, 6, 1, 1 };
     try game.runTo(.damage);
     const reader = game.reader();
     const removal = (try sequence.casualtySpec(&reader, game.waiting())).?;

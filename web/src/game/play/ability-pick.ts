@@ -207,6 +207,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
     },
     ...turns(options, draft, path, change),
     ...steps(options, draft, change),
+    reacting: () => reactingOf(options, shownDraft()),
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -223,8 +224,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const listed = now.draft.listed ?? null;
       const view = options.view();
       const owed = dueOf(options, now.draft) !== 0;
-      const input = { content: options.content(), view, seat, listed, owed, edit: change };
-      return abilityMenu(input, now.draft);
+      const sendable = reactingOf(options, now.draft)?.sendable ?? false;
+      const input = { content: options.content(), view, seat, listed, owed, sendable };
+      return abilityMenu({ ...input, edit: change }, now.draft);
     },
     /** The Blast Template of a Storm, Gale or Plague aimed at a point, as it would lie there. */
     blast(): BlastCover | null {
@@ -242,6 +244,18 @@ export function createAbilityPick(options: AbilityPickOptions) {
       return [...new Set([...named, ...targetable(options, now)])];
     },
   };
+}
+
+/**
+ * The Reaction being aimed, and whether it may be sent: for a Unit, aimed and paid; a cost the
+ * player chooses takes at least one card.
+ */
+function reactingOf(options: AbilityPickOptions, draft: Draft | null): Reacting | null {
+  if (draft?.mode !== "react") return null;
+  const { owner, ability, payment } = draft;
+  const chosen = () => payment.length > 0 && dueOf(options, draft) === null;
+  const paid = () => settledOf(options, draft) || chosen();
+  return { owner, ability, sendable: draft.unit !== null && aimed(draft) && paid() };
 }
 
 /** The ability as the engine is asked about it; null while no Unit acts. */
@@ -667,7 +681,13 @@ export function inputOpening(asked: DecisionAbilityInput): Opening {
   return indicator != null ? { ...opening, target_kind: "unit", indicator } : opening;
 }
 
-/** Decline, and the Reactions that may answer; choosing one aims it. */
+interface Reacting {
+  owner: AbilityOwner;
+  ability: AbilityId;
+  sendable: boolean;
+}
+
+/** Decline, and the Reactions that may answer; choosing one aims it, choosing it again sends. */
 export function reactionRow(
   options: Pick<AbilityPickOptions, "view" | "engine" | "content">,
   { player, trigger }: DecisionReactionWindow,
@@ -675,6 +695,7 @@ export function reactionRow(
   open: (opening: Opening) => void,
   decline: () => void,
   skip: (owner: AbilityOwner, ability: AbilityId) => boolean = () => false,
+  aiming: Reacting | null = null,
 ): Menu {
   const view = options.view();
   const found = options.engine()?.eligibleReactions(view, player, trigger);
@@ -691,17 +712,24 @@ export function reactionRow(
     // A card's Reaction is first for the player's own Unit the Trigger names.
     const own = deployed.find(({ id }) => named.includes(id));
     const unit = "unit" in owner ? owner.unit : (own?.id ?? null);
+    // By owner too: two Units may have the same Reaction.
+    const selected = aiming?.ability === ability && sameOwner(aiming.owner, owner);
     return {
       label: `${text?.name ?? ability} (${from})`,
-      selected: staged?.kind === "react" && staged.ability === ability,
+      selected,
+      blocked: selected && !aiming?.sendable,
       choose: () => {
         const target_kind = aimOf(listed.target_kind);
         open({ mode: "react", unit, owner, ability, listed, target_kind });
       },
-      fires: false as const,
     };
   });
   return { rows: [[declined, ...entries]], note: null };
+}
+
+function sameOwner(one: AbilityOwner, other: AbilityOwner): boolean {
+  if ("card" in one) return "card" in other && one.card === other.card;
+  return "unit" in other && one.unit === other.unit;
 }
 
 function listMenu(
