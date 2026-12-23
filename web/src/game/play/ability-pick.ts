@@ -246,8 +246,8 @@ export function createAbilityPick(options: AbilityPickOptions) {
 }
 
 /**
- * The Reaction being aimed, and whether it may be sent: aimed, and paid unless the player
- * chooses its cost.
+ * The Reaction being aimed, and whether it may be sent: aimed and paid; a cost the player chooses
+ * takes at least one card.
  */
 function reactingOf(options: AbilityPickOptions, draft: Draft | null): Reacting | null {
   if (draft?.mode !== "react") return null;
