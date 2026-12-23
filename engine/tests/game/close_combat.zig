@@ -45,11 +45,12 @@ fn expectRolls(s: *GameScenario, result: engine.StepResult, rolls: []const [2]us
     try expectEqualSlices([2]usize, rolls, try attackRolls(s, result.accepted));
 }
 
+/// Shredding Claws (weapon 1) surge against both targets.
 /// Five Zerglings: three can strike the Marauder (one from the Supporting Rank), two the Marine.
 const Melee = struct { zerglings: engine.UnitId, marauder: engine.UnitId, marine: engine.UnitId };
 
 fn melee(s: *GameScenario) !Melee {
-    const zerglings = try s.unit(0, .zergling, 5, &.{});
+    const zerglings = try s.unit(0, .zergling, 5, &.{.shredding_claws});
     const marauder = try s.unit(1, .marauder, 1, &.{});
     const marine = try s.unit(1, .marine, 1, &.{});
     try s.place(marauder, &.{at(1000, 1000)});
@@ -69,7 +70,7 @@ test "each Model strikes what its rank reaches, and one Surge Die goes to the pr
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const m = try melee(&s);
-    const result = try attack(&s, .{ .unit = m.zerglings, .target = m.marauder, .weapon = 0 });
+    const result = try attack(&s, .{ .unit = m.zerglings, .target = m.marauder, .weapon = 1 });
     // 3 Zerglings x RoA 2, the Surge Die, then 2 x RoA 2 at the Marine.
     try expectRolls(&s, result, &.{ .{ 'h', 6 }, .{ 's', 1 }, .{ 'h', 4 } });
 }
@@ -78,7 +79,7 @@ test "validTargets lists each Engaged Unit with the dice it would take as the pr
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const m = try melee(&s);
-    const options = try engine.query.validTargets(s.arena.allocator(), s.view(), m.zerglings, 0);
+    const options = try engine.query.validTargets(s.arena.allocator(), s.view(), m.zerglings, 1);
     try expectEqual(2, options.len);
     // Sorted by unit id.
     try expectEqual(m.marauder, options[0].unit);
@@ -91,7 +92,7 @@ test "the primary target is the one named, and takes the first pool" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
     const m = try melee(&s);
-    const result = try attack(&s, .{ .unit = m.zerglings, .target = m.marine, .weapon = 0 });
+    const result = try attack(&s, .{ .unit = m.zerglings, .target = m.marine, .weapon = 1 });
     try expectRolls(&s, result, &.{ .{ 'h', 4 }, .{ 's', 1 }, .{ 'h', 6 } });
 }
 
@@ -120,7 +121,7 @@ test "R-064 Models that reach two Units follow the preference, but one stays on 
     for ([_]bool{ false, true }) |prefers_other| {
         var s = GameScenario.init(open_ground);
         defer s.deinit();
-        const zerglings = try s.unit(0, .zergling, 2, &.{});
+        const zerglings = try s.unit(0, .zergling, 2, &.{.shredding_claws});
         const marauder = try s.unit(1, .marauder, 1, &.{});
         const marine = try s.unit(1, .marine, 1, &.{});
         try s.place(zerglings, &.{ at(1000, 1000), at(1000, 1099) });
@@ -130,7 +131,7 @@ test "R-064 Models that reach two Units follow the preference, but one stays on 
         const result = try attack(&s, .{
             .unit = zerglings,
             .target = marauder,
-            .weapon = 0,
+            .weapon = 1,
             .targets = if (prefers_other) &.{marine} else &.{},
         });
         const both: []const [2]usize = &.{ .{ 'h', 4 }, .{ 's', 1 } };
@@ -142,7 +143,7 @@ test "R-064 Models that reach two Units follow the preference, but one stays on 
 test "8.8.1 only a Model that fights nothing itself strikes from the Supporting Rank" {
     var s = GameScenario.init(open_ground);
     defer s.deinit();
-    const zerglings = try s.unit(0, .zergling, 2, &.{});
+    const zerglings = try s.unit(0, .zergling, 2, &.{.shredding_claws});
     const marauder = try s.unit(1, .marauder, 1, &.{});
     const marine = try s.unit(1, .marine, 1, &.{});
     try s.place(zerglings, &.{ at(1000, 1000), at(1099, 1000) });
@@ -152,7 +153,7 @@ test "8.8.1 only a Model that fights nothing itself strikes from the Supporting 
     const result = try attack(&s, .{
         .unit = zerglings,
         .target = marauder,
-        .weapon = 0,
+        .weapon = 1,
         .targets = &.{marine},
     });
     try expectRolls(&s, result, &.{ .{ 'h', 2 }, .{ 's', 1 }, .{ 'h', 2 } });

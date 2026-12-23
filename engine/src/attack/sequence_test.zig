@@ -188,6 +188,18 @@ test "rules p12: Marauders against engaged Roaches deal 4 Damage" {
     try std.testing.expectEqual(4, game.removals.items[0].total_damage);
 }
 
+test "R-219 no Surge Die against a target without the Surge tag" {
+    var game: Game = undefined;
+    game.init();
+    defer game.deinit();
+    const marauder = try game.unit(0, .marauder, 1, .{ .x = 1000, .y = 1000 });
+    const marines = try game.unit(1, .marine, 3, .{ .x = 1800, .y = 1000 });
+    // 3 hits, then straight to 3 Armour dice with no saves failed.
+    try game.attack(try game.shot(marauder, marines), &.{ 6, 6, 6, 6, 6, 6 });
+    try game.expectRolls(.surge, &.{});
+    try game.expectRolls(.armour, &.{3});
+}
+
 test "the Damage Marker adds to Total Damage, and CONCENTRATED FIRE caps the removals" {
     var game: Game = undefined;
     game.init();

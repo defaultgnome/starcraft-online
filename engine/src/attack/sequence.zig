@@ -659,7 +659,7 @@ fn changeDice(rolled: *HitDice, amount: i16) void {
     rolled.normal -|= removed - from_long;
 }
 
-/// The dice the Surge Die moves: 0 without one or when no Surge tag matches the target.
+/// The dice the Surge Die moves. R-219: no Surge tag matching the target, no die is rolled.
 fn rollSurge(
     exec: *Exec,
     stats: characteristics.WeaponStats,
@@ -668,22 +668,19 @@ fn rollSurge(
     covered: ?u8,
 ) Exec.Error!u8 {
     const die = stats.surge_dice orelse return 0;
-    // BT: no die, one for each Model under the template.
-    const face = if (die == .blast_template)
-        0
-    else
-        (try exec.rollD6(1, player, .surge, null))[0];
     const reader = exec.reader();
     for (stats.surge_tags) |tag| {
-        if (!reader.hasTag(target, tag)) continue;
-        return switch (die) {
-            .d3 => dice.d3(face),
-            .d3_plus_1 => dice.d3(face) + 1,
-            .d6 => face,
-            .blast_template => covered orelse 0,
-        };
-    }
-    return 0;
+        if (reader.hasTag(target, tag)) break;
+    } else return 0;
+    // BT: no die, one for each Model under the template.
+    if (die == .blast_template) return covered orelse 0;
+    const face = (try exec.rollD6(1, player, .surge, null))[0];
+    return switch (die) {
+        .d3 => dice.d3(face),
+        .d3_plus_1 => dice.d3(face) + 1,
+        .d6 => face,
+        .blast_template => unreachable,
+    };
 }
 
 /// Opens the next pool that has dice and a target left: `armour_roll` Reactions, then its rolls.
