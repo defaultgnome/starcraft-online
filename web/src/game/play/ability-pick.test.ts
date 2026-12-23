@@ -451,6 +451,30 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("puts a second Unit tapped in the place of a Reaction's only target", () => {
+    reach = [2, 4];
+    const card = reacting({ ...daeuhl, ...aims("unit"), payers: [], named: [1] });
+    const { play, act, click, dispose } = setup(window(), [], false, [], 1, card);
+    click("daeuhl (Khalai)");
+    act(() => play.tap(2, { x: 500, y: 100 }));
+    act(() => play.tap(4, { x: 700, y: 100 }));
+    expect(play.staged()).toMatchObject({ kind: "react", targets: [{ unit: 4 }] });
+    dispose();
+  });
+
+  it("takes for a Reaction only a Unit the engine would, before it is said whose it is", () => {
+    const card = reacting({ ...daeuhl, ...aims("unit"), payers: [], named: [2] });
+    const { play, board, act, click, choose, dispose } = setup(window(), [], false, [], 1, card);
+    click("daeuhl (Khalai)");
+    expect(board.setMarked).toHaveBeenLastCalledWith([2]);
+    act(() => play.tap(4, { x: 700, y: 100 }));
+    expect(play.menu()?.note).toBe("Choose a Unit: tap it on the map.");
+    act(() => play.tap(2, { x: 500, y: 100 }));
+    choose("For Marine");
+    expect(play.staged()).toMatchObject({ kind: "react", unit: 1, targets: [{ unit: 2 }] });
+    dispose();
+  });
+
   it("names each next step of a card Reaction whose Trigger names no own Unit", () => {
     const card = reacting({ ...daeuhl, payers: [], named: [2] });
     const { play, sent, click, choose, dispose } = setup(window(), [], false, [], 1, card);

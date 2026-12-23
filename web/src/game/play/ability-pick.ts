@@ -265,7 +265,11 @@ function askedOf({ unit, owner, ability, option, targets, facings }: Draft): Poi
 
 /** The Units the engine would take as the next target. */
 function targetable(options: AbilityPickOptions, draft: Draft): number[] {
-  const aim = draft.aim === "unit" && draft.mode === "use" ? askedOf(draft) : null;
+  if (draft.aim !== "unit" || draft.mode === "input") return [];
+  // Whose a card's Reaction is may not be said yet; any own Unit asks, as that changes no target.
+  const seat = options.seat() ?? 0;
+  const unit = draft.unit ?? ownDeployed(options.view().units, seat)[0]?.id ?? null;
+  const aim = askedOf({ ...draft, unit });
   if (aim === null) return [];
   const found = options.engine()?.abilityTargets(options.view(), aim);
   return found !== undefined && "ok" in found ? found.ok : [];
@@ -593,8 +597,9 @@ function boardPicks(
 }
 
 /**
- * What a tap on a Unit names while the aim is on Units: in use, only one the engine would take, or
- * one in the only target's place. A check that needs two targets lists none for the first.
+ * What a tap on a Unit names while the aim is on Units: only one the engine would take, or one in
+ * the only target's place. A check that needs two targets lists none for the first, and an input
+ * lists none at all.
  */
 function taken(
   options: AbilityPickOptions,
@@ -604,7 +609,7 @@ function taken(
 ): Edit | null {
   const target = { unit };
   const first = draft.targets.length === 0;
-  if (draft.mode !== "use" || listed.includes(unit)) return { target };
+  if (draft.mode === "input" || listed.includes(unit)) return { target };
   if (listed.length > 0) return null;
   if (first) return { target };
   const alone = draft.targets.length === 1;

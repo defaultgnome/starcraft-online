@@ -727,6 +727,36 @@ test "Growing Infestation: a Reaction cannot target the player's own infested Un
     }));
 }
 
+test "abilityTargets: a Reaction lists only the Units its Trigger lets it name, and one of them" {
+    var s = GameScenario.init(support.table);
+    defer s.deinit();
+    try s.deal(1, &.{ payer, hive });
+    try s.deal(0, &.{ payer, .{ .card = .{ .virus = .hungering_infestation } } });
+    const sick = try s.put(1, .infested_marine, .{ .at = &.{at(2000, 1500)} });
+    const clean = try s.put(1, .infested_marine, .{ .at = &.{at(2000, 1900)} });
+    const far = try s.put(1, .infested_marine, .{ .at = &.{at(200, 1500)} });
+    const ending = try s.put(0, .marauder, .{ .at = &.{at(2600, 1500)} });
+    try infested(&s, sick);
+    try s.activation(.movement, 0);
+    var aim: engine.query.PointAim = .{
+        .unit = far,
+        .owner = .{ .card = 1 },
+        .ability = .brutal_instinct,
+    };
+    const arena = s.arena.allocator();
+    // No window is open, so no Trigger says who is near.
+    try expectEqual(0, (try engine.query.abilityTargets(arena, s.view(), aim)).len);
+    try s.offer(.{ .activation_ending = .{ .unit = ending } });
+    const found = try engine.query.abilityTargets(arena, s.view(), aim);
+    try std.testing.expectEqualSlices(engine.UnitId, &.{clean}, found);
+    aim.targets = &.{.{ .unit = clean }};
+    try expectEqual(0, (try engine.query.abilityTargets(arena, s.view(), aim)).len);
+    // A Reaction this Trigger does not open.
+    aim.targets = &.{};
+    aim.ability = .parasitic_bio_toxins;
+    try expectEqual(0, (try engine.query.abilityTargets(arena, s.view(), aim)).len);
+}
+
 test "Brutal Instinct: no window when no Friendly Ground Unit can gain BURROWED" {
     var s = GameScenario.init(support.table);
     defer s.deinit();

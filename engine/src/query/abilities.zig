@@ -221,7 +221,7 @@ fn acceptsTargets(
 }
 
 /// The Units the ability's `check` takes as its next target, after `aim.targets`. Empty for an
-/// ability not aimed at a Unit.
+/// ability not aimed at a Unit, and for a Reaction the window on top does not open.
 // ponytail: one check per Unit, every call.
 pub fn abilityTargets(
     arena: Allocator,
@@ -237,16 +237,34 @@ pub fn abilityTargets(
     const aimed = written.implemented and written.target_kind == .unit;
     if (!aimed or aim.option >= written.option_count) return found.items;
     if (aim.targets.len >= use_file.command_targets_max) return found.items;
+    const reacts = written.kind == .reaction;
+    if (reacts) {
+        // As `reactions.handleReact` has it: the Trigger, and no acting Unit.
+        const trigger = triggerFor(view, use.player, written) orelse return found.items;
+        try checkTrigger(view, trigger);
+        use.trigger = trigger;
+        use.acting_unit = null;
+    }
     const targets = try arena.alloc(command.Target, aim.targets.len + 1);
     @memcpy(targets[0..aim.targets.len], aim.targets);
     // A variable cost: the least one pays.
     use.paid = 1;
     for (view.units) |unit| {
+        if (reacts and reader.growingBars(use.player, aim.ability, null, &.{unit.id})) continue;
         targets[aim.targets.len] = .{ .unit = unit.id };
         if (acceptsTargets(written, &reader, use, targets)) try found.append(arena, unit.id);
     }
     try scratch.check();
     return found.items;
+}
+
+/// The Trigger of the Reaction Window `player` is asked in, if it is one that opens `written`.
+fn triggerFor(view: *const GameView, player: ids.PlayerId, written: abilities.Ability) ?Trigger {
+    const top = view.decisionTop() orelse return null;
+    if (top != .reaction_window or top.reaction_window.player != player) return null;
+    const trigger = top.reaction_window.trigger;
+    const opens = std.mem.findScalar(TriggerKind, written.triggers, trigger) != null;
+    return if (opens) trigger else null;
 }
 
 /// What the cards must still pay for the ability with these targets and discounts, after every

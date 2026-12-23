@@ -1652,7 +1652,8 @@ export interface EngineExports {
   pointTargets(ptr: number, len: number): number;
   /**
    * The Units an ability may target next: JSON `PointTargetsInput` in, `WasmResult<number[]>`
-   * out, after `aim.targets`. Empty for an ability not aimed at a Unit.
+   * out, after `aim.targets`. Empty for an ability not aimed at a Unit. A Reaction is judged by
+   * the Trigger of the Reaction Window on top.
    */
   abilityTargets(ptr: number, len: number): number;
   /**
