@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/defaultgnome/starcraft-online/compare/v0.6.0...v0.7.0) (2026-12-23)
+
+
+### Features
+
+* click a reaction again to use it, without the top panel ([e7936d1](https://github.com/defaultgnome/starcraft-online/commit/e7936d16dc31b22db97101b00aaebca01d5496a4))
+
+
+### Bug Fixes
+
+* keep surviving Models still after a casualty ([8920a6a](https://github.com/defaultgnome/starcraft-online/commit/8920a6a49a9bcc0fbf6e9b6d777b6c23561755f1))
+* roll no Surge Die when the weapon cannot surge against the target ([ae73a35](https://github.com/defaultgnome/starcraft-online/commit/ae73a35c6af572db58bd3c2bfc41901794362169)), refs [#106](https://github.com/defaultgnome/starcraft-online/issues/106)
+
 ## [0.6.0](https://github.com/defaultgnome/starcraft-online/compare/v0.5.0...v0.6.0) (2026-12-22)
 
 
