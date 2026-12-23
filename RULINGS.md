@@ -644,6 +644,10 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
 - R-216: Must a PLACE Directly Towards a Unit go the full distance? → No: the Leading Model may
   end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
 
+- R-219: Is a Surge Die rolled against a target without a matching Surge tag? → No: nothing is
+  rolled. The rulebook (p62) has it rolled and ignored; a house ruling, as it changes nothing but
+  the wait. (since v2026_12)
+
 ## Numbers not in use
 
 R-090 to R-094, R-141, R-150 to R-152, R-154, R-155, R-157, R-158, R-166, R-167 and R-184 to R-187
