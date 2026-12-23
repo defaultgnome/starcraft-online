@@ -45,11 +45,11 @@ fn expectRolls(s: *GameScenario, result: engine.StepResult, rolls: []const [2]us
     try expectEqualSlices([2]usize, rolls, try attackRolls(s, result.accepted));
 }
 
-/// Shredding Claws (weapon 1) surge against both targets.
 /// Five Zerglings: three can strike the Marauder (one from the Supporting Rank), two the Marine.
 const Melee = struct { zerglings: engine.UnitId, marauder: engine.UnitId, marine: engine.UnitId };
 
 fn melee(s: *GameScenario) !Melee {
+    // Shredding Claws (weapon 1) surge against both targets.
     const zerglings = try s.unit(0, .zergling, 5, &.{.shredding_claws});
     const marauder = try s.unit(1, .marauder, 1, &.{});
     const marine = try s.unit(1, .marine, 1, &.{});

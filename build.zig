@@ -45,7 +45,8 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addServerDependencies(b, server.root_module, target, optimize);
-    // A stored game the room's tests replay.
+    // A stored game the room's tests replay. It is seed_2 because the room refuses `timeout`
+    // commands and one room test needs a card draft: the game must have a draft and no timeouts.
     server.root_module.addAnonymousImport("replay_seed_2", .{
         .root_source_file = b.path("engine/tests/replays/v2026_12/seed_2.json"),
     });
