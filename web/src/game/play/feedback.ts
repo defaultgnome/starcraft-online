@@ -5,7 +5,7 @@ import type { Settings } from "../../gen/api";
 import type { ContentData } from "../../gen/data";
 import type { Event, GameView } from "../../gen/engine";
 import { floatsAfter, leadersAfter, type Marks, no_marks } from "../board/damage";
-import { type Glide, glideMs } from "../board/glide";
+import { type Glide, glideMs, pairedModels } from "../board/glide";
 import { atGameSpeed } from "../game-speed";
 import { type Banner, bannersOf } from "./banner";
 import {
@@ -330,14 +330,20 @@ function arrivalOf(
   const faces_hidden = diceShown(gameplay) && !instantDice(settings);
   const telling = { view, content: options.content(), names: options.names(), faces_hidden };
   // A view with no events is a new subscription: nothing happened that could be shown.
-  const glide = from === undefined ? null : glideFor(options, from, events);
+  const glide = from === undefined ? null : glideFor(options, from, view, events);
   return { view, from, events, telling, settings, glide };
 }
 
-function glideFor(options: FeedbackOptions, from: GameView, events: Event[]): Glide | null {
+function glideFor(
+  options: FeedbackOptions,
+  from: GameView,
+  view: GameView,
+  events: Event[],
+): Glide | null {
   const duration_ms = glideMs(options.settings());
   if (events.length === 0 || duration_ms === 0) return null;
-  return { from, started_ms: options.now_ms(), duration_ms };
+  const paired = pairedModels(from, view, events);
+  return { from: paired, started_ms: options.now_ms(), duration_ms };
 }
 
 function instantDice({ gameplay, reduced_motion }: Settings): boolean {
