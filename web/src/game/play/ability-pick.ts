@@ -224,8 +224,9 @@ export function createAbilityPick(options: AbilityPickOptions) {
       const listed = now.draft.listed ?? null;
       const view = options.view();
       const owed = dueOf(options, now.draft) !== 0;
-      const input = { content: options.content(), view, seat, listed, owed, edit: change };
-      return abilityMenu(input, now.draft);
+      const sendable = reactingOf(options, now.draft)?.sendable ?? false;
+      const input = { content: options.content(), view, seat, listed, owed, sendable };
+      return abilityMenu({ ...input, edit: change }, now.draft);
     },
     /** The Blast Template of a Storm, Gale or Plague aimed at a point, as it would lie there. */
     blast(): BlastCover | null {
@@ -246,16 +247,15 @@ export function createAbilityPick(options: AbilityPickOptions) {
 }
 
 /**
- * The Reaction being aimed, and whether it may be sent: aimed and paid; a cost the player chooses
- * takes at least one card.
+ * The Reaction being aimed, and whether it may be sent: for a Unit, aimed and paid; a cost the
+ * player chooses takes at least one card.
  */
 function reactingOf(options: AbilityPickOptions, draft: Draft | null): Reacting | null {
   if (draft?.mode !== "react") return null;
   const { owner, ability, payment } = draft;
-  // A chosen cost takes at least one card: the engine refuses it unpaid.
   const chosen = () => payment.length > 0 && dueOf(options, draft) === null;
   const paid = () => settledOf(options, draft) || chosen();
-  return { owner, ability, sendable: aimed(draft) && paid() };
+  return { owner, ability, sendable: draft.unit !== null && aimed(draft) && paid() };
 }
 
 /** The ability as the engine is asked about it; null while no Unit acts. */

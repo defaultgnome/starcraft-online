@@ -451,6 +451,30 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("names each next step of a card Reaction whose Trigger names no own Unit", () => {
+    const card = reacting({ ...daeuhl, payers: [], named: [2] });
+    const { play, sent, click, choose, dispose } = setup(window(), [], false, [], 1, card);
+    click("daeuhl (Khalai)");
+    expect(play.menu()?.note).toBe("Choose which of your Units it is for.");
+    click("daeuhl (Khalai)");
+    expect(sent).toEqual([]);
+    choose("For Marine");
+    expect(play.menu()?.note).toBe("Click it again to use it.");
+    click("daeuhl (Khalai)");
+    expect(sent).toMatchObject([{ react: { unit: 1, ability: "daeuhl" } }]);
+    dispose();
+  });
+
+  it("asks for a second click once a card Reaction's target is picked", () => {
+    const card = reacting({ ...daeuhl, ...aims("unit"), payers: [], named: [1] });
+    const { play, act, click, dispose } = setup(window(), [], false, [], 1, card);
+    click("daeuhl (Khalai)");
+    expect(play.menu()?.note).toBe("Choose a Unit: tap it on the map.");
+    act(() => play.tap(2, { x: 500, y: 100 }));
+    expect(play.menu()?.note).toBe("Click it again to use it.");
+    dispose();
+  });
+
   it("sends on the second click a Reaction whose cost the player chooses", () => {
     owed = null;
     const { play, sent, act, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));

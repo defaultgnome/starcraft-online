@@ -645,8 +645,8 @@ House decisions where the rules and FAQ are silent (ARCHITECTURE §6.6).
   end anywhere along the line, up to X (to within a quarter inch of the line). (since v2026_12)
 
 - R-219: Is a Surge Die rolled against a target without a matching Surge tag? → No: nothing is
-  rolled. The rulebook (p62) has it rolled and ignored; a house ruling, as it changes nothing but
-  the wait. (since v2026_12)
+  rolled. The rulebook (p62) has it rolled and ignored; a house ruling, as the die never affects
+  the attack. (since v2026_12)
 
 ## Numbers not in use
 
