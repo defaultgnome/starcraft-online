@@ -420,6 +420,14 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("asks for a second click, not a Confirm, to use a Reaction with nothing to pick", () => {
+    const reaction = reacting(shout);
+    const { play, click, dispose } = setup(window(), [], false, [], 1, reaction, unpriced);
+    click("orders (Marine)");
+    expect(play.menu()?.note).toBe("Click it again to use it.");
+    dispose();
+  });
+
   it("waits for a Reaction's target before the second click sends it", () => {
     const aimed = { ...shout, ...aims("unit") };
     const { play, sent, act, click, dispose } = setup(
@@ -445,10 +453,14 @@ describe("abilities in play", () => {
 
   it("sends on the second click a Reaction whose cost the player chooses", () => {
     owed = null;
-    const { sent, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));
+    const { play, sent, act, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));
     click("orders (Marine)");
     click("orders (Marine)");
-    expect(sent).toMatchObject([{ react: { ability: "orders" } }]);
+    // The engine refuses a chosen cost paid with no card.
+    expect(sent).toEqual([]);
+    act(() => play.pay(0));
+    click("orders (Marine)");
+    expect(sent).toMatchObject([{ react: { ability: "orders", payment: [0] } }]);
     dispose();
   });
 

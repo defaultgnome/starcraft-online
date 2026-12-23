@@ -207,17 +207,7 @@ export function createAbilityPick(options: AbilityPickOptions) {
     },
     ...turns(options, draft, path, change),
     ...steps(options, draft, change),
-    /**
-     * The Reaction being aimed, and whether it may be sent: aimed, and paid unless the player
-     * chooses its cost.
-     */
-    reacting(): Reacting | null {
-      const now = shownDraft();
-      if (now?.mode !== "react") return null;
-      const { owner, ability } = now;
-      const paid = () => settledOf(options, now) || dueOf(options, now) === null;
-      return { owner, ability, sendable: aimed(now) && paid() };
-    },
+    reacting: () => reactingOf(options, shownDraft()),
     /** The name and words of the ability being aimed. */
     shown() {
       const now = shownDraft();
@@ -253,6 +243,19 @@ export function createAbilityPick(options: AbilityPickOptions) {
       return [...new Set([...named, ...targetable(options, now)])];
     },
   };
+}
+
+/**
+ * The Reaction being aimed, and whether it may be sent: aimed, and paid unless the player
+ * chooses its cost.
+ */
+function reactingOf(options: AbilityPickOptions, draft: Draft | null): Reacting | null {
+  if (draft?.mode !== "react") return null;
+  const { owner, ability, payment } = draft;
+  // A chosen cost takes at least one card: the engine refuses it unpaid.
+  const chosen = () => payment.length > 0 && dueOf(options, draft) === null;
+  const paid = () => settledOf(options, draft) || chosen();
+  return { owner, ability, sendable: aimed(draft) && paid() };
 }
 
 /** The ability as the engine is asked about it; null while no Unit acts. */
