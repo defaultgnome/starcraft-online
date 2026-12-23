@@ -54,7 +54,9 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   const paid = input.owed ? pay_note : aim_notes.none;
   const asked = paying && draft.aim !== "consume" ? paid : (special ?? aim_notes[draft.aim]);
   const note = full ? `No more than ${targets_max} targets.` : asked;
-  return { rows, note };
+  // A Reaction Window has no Confirm: the Reaction's own entry sends.
+  const again = note === aim_notes.none && draft.mode === "react";
+  return { rows, note: again ? "Click it again to use it." : note };
 }
 
 // Every row here picks or edits: clicking an entry again never sends.
