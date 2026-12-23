@@ -15,6 +15,8 @@ export interface AbilityMenuInput {
   listed: AbilityOption | null;
   /** False once the discounts and passives leave the cards nothing to pay. */
   owed: boolean;
+  /** A second click on the Reaction aimed would send it. */
+  sendable: boolean;
   edit: (change: Edit) => void;
 }
 
@@ -36,6 +38,7 @@ const indicator_notes: Partial<Record<Aim, string>> = {
 };
 
 const pay_note = "Click a card twice to pay with it.";
+const whose_note = "Choose which of your Units it is for.";
 
 const side_labels = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
 
@@ -55,8 +58,12 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   const asked = paying && draft.aim !== "consume" ? paid : (special ?? aim_notes[draft.aim]);
   const note = full ? `No more than ${targets_max} targets.` : asked;
   // A Reaction Window has no Confirm: the Reaction's own entry sends.
-  const again = note === aim_notes.none && draft.mode === "react";
-  return { rows, note: again ? "Click it again to use it." : note };
+  const next = () => {
+    if (input.sendable) return "Click it again to use it.";
+    const unnamed = draft.mode === "react" && aimed(draft) && draft.unit === null;
+    return unnamed ? whose_note : note;
+  };
+  return { rows, note: next() };
 }
 
 // Every row here picks or edits: clicking an entry again never sends.
