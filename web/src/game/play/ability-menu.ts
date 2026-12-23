@@ -60,8 +60,8 @@ export function abilityMenu(input: AbilityMenuInput, draft: Draft): Menu {
   // A Reaction Window has no Confirm: the Reaction's own entry sends.
   const next = () => {
     if (input.sendable) return "Click it again to use it.";
-    if (draft.mode !== "react" || !aimed(draft)) return note;
-    return draft.unit === null ? whose_note : paid;
+    const unnamed = draft.mode === "react" && aimed(draft) && draft.unit === null;
+    return unnamed ? whose_note : note;
   };
   return { rows, note: next() };
 }

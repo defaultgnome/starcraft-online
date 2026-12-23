@@ -475,6 +475,14 @@ describe("abilities in play", () => {
     dispose();
   });
 
+  it("asks for the Model to remove while a Reaction's Consume is picked", () => {
+    const { play, click, choose, dispose } = setup(window(), [], false, [], 1, reacting(shout));
+    click("orders (Marine)");
+    choose("Consume");
+    expect(play.menu()?.note).toBe("Tap the Friendly Model to remove.");
+    dispose();
+  });
+
   it("sends on the second click a Reaction whose cost the player chooses", () => {
     owed = null;
     const { play, sent, act, click, dispose } = setup(window(), [], false, [], 1, reacting(shout));
