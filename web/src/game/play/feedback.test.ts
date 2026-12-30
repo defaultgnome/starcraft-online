@@ -527,3 +527,36 @@ describe("createFeedback", () => {
     dispose();
   });
 });
+
+describe("speaking", () => {
+  it("hears each batch once, with the view before, and none for a view alone or a jump", () => {
+    const speak = vi.fn();
+    const first = viewOf();
+    const made = createRoot((dispose) => {
+      const [view, setView] = createSignal(first);
+      const feedback = createFeedback({
+        view,
+        content: () => ({ units: [] }) as unknown as ContentData,
+        names: () => ["Mira", "Vex"],
+        settings: () => settings_default,
+        now_ms: () => 1000,
+        seat: () => 0,
+        speak,
+      });
+      return { feedback, setView, dispose };
+    });
+    flush();
+    const next = viewOf();
+    made.setView(next);
+    made.feedback.received(events);
+    flush();
+    // A rejoin's view, and a replay that jumps: neither brings events.
+    made.setView(viewOf());
+    flush();
+    made.feedback.clear();
+    made.setView(viewOf());
+    flush();
+    expect(speak.mock.calls).toEqual([[events, next, first]]);
+    made.dispose();
+  });
+});

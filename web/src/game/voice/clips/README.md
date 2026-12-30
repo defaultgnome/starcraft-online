@@ -6,4 +6,6 @@ without leading zeros. A unit or action with no file is silent.
 
 Add only audio this project has the right to publish. Copy your own files in with
 `node web/scripts/import-unit-voices.mjs <folder>`: it takes the folder's mp3 files, each already
-named as above, and checks every name before it writes anything. It downloads nothing.
+named as above except that
+capitals and leading zeros in the number are allowed (it lower-cases the name and strips the
+zeros), and checks every name before it writes anything. It downloads nothing.

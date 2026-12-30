@@ -49,6 +49,8 @@ export interface PlayOptions {
   /** The command's `client_id`, or `null` when nothing went. */
   send: (command: Command) => number | null;
   board: BoardModel;
+  /** The player picked this Unit, their own or not. */
+  onSelect?: (unit: number) => void;
   /** Said when `send` sends nothing. Default: that there is no connection. */
   unsent?: string;
 }

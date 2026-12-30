@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import data from "../../../public/data/data-2026.12.0.json";
 import { clipNameError, voiceNames } from "./clip-name.ts";
 
-const voices = voiceNames(data.units.map((unit) => unit.id));
+// Every Rules Version's Units, as the importer reads them.
+const releases = import.meta.glob<{ units: { id: string }[] }>("../../../public/data/data-*.json", {
+  eager: true,
+});
+const voices = voiceNames(
+  Object.values(releases).flatMap((release) => release.units.map((unit) => unit.id)),
+);
 
 describe("clip names", () => {
   it("accepts a voice, an action and a clip number", () => {
