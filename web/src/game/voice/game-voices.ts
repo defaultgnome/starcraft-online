@@ -2,16 +2,16 @@
 import { byId } from "../../data/ids";
 import { settings } from "../../data/settings";
 import type { Event, GameView } from "../../gen/engine";
-import { audioContext, gameVolume } from "../play/turn-sound";
+import { audioContext } from "../play/turn-sound";
 import { eventVoices } from "./event-voices";
 import { voiceLine } from "./voice-lines";
-import { createVoicePlayer } from "./voice-player";
+import { createVoicePlayer, voiceGain } from "./voice-player";
 
 // One for the page: a line's rotation is shared by both seats and goes on from game to game.
 const say = createVoicePlayer({
   lookup: voiceLine,
   context: audioContext,
-  gain: () => gameVolume(settings().audio),
+  gain: () => voiceGain(settings().audio),
 });
 
 export function saySelected(view: GameView, unit: number): void {
