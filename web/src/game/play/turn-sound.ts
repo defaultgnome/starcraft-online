@@ -8,6 +8,16 @@ const tones_hz = [660, 880];
 
 let context: AudioContext | null = null;
 
+/** The page's one context, or null before the first gesture. */
+export function audioContext(): AudioContext | null {
+  return context;
+}
+
+/** Master times game volume, 0 to 1. */
+function gameVolume(audio: Settings["audio"]): number {
+  return (audio.master_percent * audio.game_percent) / 10_000;
+}
+
 /** A browser lets sound start only after a gesture: the context is made on the first press. */
 export function armTurnSound(): () => void {
   const arm = () => {
@@ -19,7 +29,7 @@ export function armTurnSound(): () => void {
 
 export function turnGain(audio: Settings["audio"], enabled: boolean): number {
   if (!enabled) return 0;
-  return (peak_gain * audio.master_percent * audio.game_percent) / 10_000;
+  return peak_gain * gameVolume(audio);
 }
 
 export function playTurnSound(settings: Settings): void {

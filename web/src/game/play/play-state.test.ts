@@ -28,6 +28,7 @@ interface Wired {
   engine?: Engine;
   open?: () => boolean;
   over?: () => boolean;
+  onSelect?: (unit: number) => void;
 }
 
 function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
@@ -63,6 +64,7 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
       content: () => content,
       open: wired.open ?? (() => state.open),
       over: wired.over,
+      onSelect: wired.onSelect,
       send: (command) => (state.connected ? sent.push(command) : null),
       board: board as unknown as BoardModel,
     });
@@ -81,6 +83,18 @@ function setup(first: GameView, seat: number | null = 0, wired: Wired = {}) {
 }
 
 describe("createPlay", () => {
+  it("says which Unit the player picked, own or enemy, and nothing for a deselect", () => {
+    const picked: number[] = [];
+    const onSelect = (unit: number) => void picked.push(unit);
+    const { play, act, state, dispose } = setup(viewOf(), 0, { onSelect });
+    act(() => play.select(4));
+    act(() => play.tap(9, { x: 0, y: 0 }));
+    state.selected = 9;
+    act(() => play.tap(null, { x: 0, y: 0 }));
+    expect(picked).toEqual([4, 9]);
+    dispose();
+  });
+
   it("stages your Choice's default and sends it only on Confirm", () => {
     const { play, sent, act, dispose } = setup(viewOf(choice("first_activation", 1)));
     expect(play.staged()).toEqual({ kind: "choose", option: 1 });

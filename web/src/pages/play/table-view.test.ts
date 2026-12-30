@@ -65,6 +65,7 @@ describe("table view", () => {
 
   it("starts a table at Skirmish, which is not Custom", () => {
     expect(default_settings.limits).toEqual({ scale: "skirmish" });
+    expect(default_settings.map).toBe("default_skirmish");
   });
 
   it("accepts only whole numbers in range", () => {

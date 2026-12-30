@@ -1,0 +1,5 @@
+#!/bin/sh
+# Uploads the Git LFS files a push needs. `git lfs install` cannot add this itself while
+# core.hooksPath points at this folder.
+command -v git-lfs >/dev/null 2>&1 || { echo "Install Git LFS: https://git-lfs.com" >&2; exit 1; }
+exec git lfs pre-push "$@"

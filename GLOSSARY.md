@@ -818,6 +818,11 @@ One thing wrong with an Army List, worded for the player and filed under a Build
 stops a save. The engine's own finding is a violation. TS: `Issue`.
 _Avoid_: error, warning
 
+**Voice Line**:
+The recorded clips a Unit may say for one action: select, move, attack or death. Unit Cards that
+sound alike share one. TS: `VoiceLine`.
+_Avoid_: bark, sound effect
+
 ## Open questions
 
 - **Phase vs Scoring & Cleanup.** The rulebook's Phase 4 is "Scoring & Cleanup"; Zig `.scoring`
