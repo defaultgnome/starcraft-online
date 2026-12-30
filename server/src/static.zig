@@ -60,6 +60,8 @@ fn contentType(path: []const u8) []const u8 {
         .{ ".wasm", "application/wasm" },
         .{ ".svg", "image/svg+xml" },
         .{ ".png", "image/png" },
+        .{ ".webp", "image/webp" },
+        .{ ".mp3", "audio/mpeg" },
         .{ ".woff2", "font/woff2" },
     });
     return types.get(std.Io.Dir.path.extension(path)) orelse "application/octet-stream";
@@ -79,5 +81,7 @@ test "paths stay inside the static directory" {
 
 test "content type follows the extension" {
     try std.testing.expectEqualStrings("application/wasm", contentType("engine.wasm"));
+    try std.testing.expectEqualStrings("audio/mpeg", contentType("assets/a.mp3"));
+    try std.testing.expectEqualStrings("image/webp", contentType("assets/a.webp"));
     try std.testing.expectEqualStrings("application/octet-stream", contentType("LICENSE"));
 }
