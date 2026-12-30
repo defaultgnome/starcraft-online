@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settings_default } from "../../data/settings-schema.ts";
 import { voiceLines } from "./voice-lines.ts";
 import { createVoicePlayer, voiceGain, voices_playing_max } from "./voice-player.ts";
 
@@ -132,7 +133,7 @@ describe("voice player", () => {
 
 describe("voice volume", () => {
   const at = (master_percent: number, game_percent: number, speech_percent: number) =>
-    voiceGain({ master_percent, game_percent, speech_percent, music_percent: 100 });
+    voiceGain({ ...settings_default.audio, master_percent, game_percent, speech_percent });
 
   it("is master times unit speech", async () => {
     const { say, started } = setup({ gain: at(50, 100, 50) });
