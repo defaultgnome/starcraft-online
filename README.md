@@ -5,7 +5,9 @@ Archon. StarCraft is a trademark of Blizzard Entertainment.
 
 ## Run it
 
-Needs Zig (version in `build.zig.zon`), Node and pnpm. Two terminals, from the repo root:
+Needs Zig (version in `build.zig.zon`), Node, pnpm and [Git LFS](https://git-lfs.com) (unit voice
+clips and images; run `git lfs install` once, and `git lfs pull` if you cloned before that). Two
+terminals, from the repo root:
 
 ```sh
 zig build run              # API and websocket on http://localhost:8080
