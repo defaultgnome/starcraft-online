@@ -14,6 +14,8 @@ function fakeContext() {
   const started: { clip: string; gain: number; end(): void }[] = [];
   const context = {
     destination: {},
+    state: "running" as AudioContextState,
+    resume: vi.fn(async () => {}),
     decodeAudioData: async (data: ArrayBuffer) => new TextDecoder().decode(data),
     createGain: () => ({ gain: { value: 1 }, connect: (next: unknown) => next }),
     createBufferSource() {
@@ -35,11 +37,11 @@ function fakeContext() {
       return source;
     },
   };
-  return { started, context: context as unknown as AudioContext };
+  return { started, fake: context, context: context as unknown as AudioContext };
 }
 
 function setup({ lookup = lines, gain = 0.5, ready = true } = {}) {
-  const { started, context } = fakeContext();
+  const { started, context, fake } = fakeContext();
   const load = vi.fn(async (url: string) => new TextEncoder().encode(url).buffer as ArrayBuffer);
   const say = createVoicePlayer({
     lookup,
@@ -47,7 +49,7 @@ function setup({ lookup = lines, gain = 0.5, ready = true } = {}) {
     gain: () => gain,
     load,
   });
-  return { say, load, started };
+  return { say, load, started, fake };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -85,6 +87,33 @@ describe("voice player", () => {
     say("marine", "select");
     await settled();
     expect(started).toHaveLength(voices_playing_max + 1);
+  });
+
+  it("says nothing on a context that is not running, and asks it to resume", async () => {
+    const { say, load, started, fake } = setup();
+    fake.state = "suspended";
+    fake.resume.mockRejectedValue(new Error("not allowed"));
+    for (let i = 0; i <= voices_playing_max; i++) say("marine", "select");
+    await settled();
+    expect(load).not.toHaveBeenCalled();
+    expect(fake.resume).toHaveBeenCalled();
+    fake.state = "running";
+    // No slot and no place in the rotation was taken.
+    say("marine", "select");
+    await settled();
+    expect(started.map((one) => one.clip)).toEqual(["/a.mp3"]);
+  });
+
+  it("drops a line whose context stops running while its clip loads", async () => {
+    const { say, started, fake } = setup();
+    for (let i = 0; i < voices_playing_max; i++) say("marine", "select");
+    fake.state = "suspended";
+    await settled();
+    expect(started).toEqual([]);
+    fake.state = "running";
+    for (let i = 0; i < voices_playing_max; i++) say("marine", "select");
+    await settled();
+    expect(started).toHaveLength(voices_playing_max);
   });
 
   it("survives a clip that fails to load, and tries it again later", async () => {

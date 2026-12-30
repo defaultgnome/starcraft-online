@@ -11,6 +11,7 @@ export const voices_playing_max = 4;
 const reportVoicesFull = reportOnce(
   `Voices: ${voices_playing_max} are already speaking, further lines are dropped.`,
 );
+const reportNotResumed = reportOnce("Voices: the sound could not be resumed.");
 const reportClipFailed = reportOnce("Voices: a clip could not be loaded or played.");
 
 export interface VoicePlayerOptions {
@@ -39,6 +40,11 @@ export function createVoicePlayer({ lookup, context, gain, load = fetched }: Voi
     try {
       const source = audio.createBufferSource();
       source.buffer = await bufferOf(audio, url);
+      // It stopped while the clip loaded: a start now would sound whenever it resumes.
+      if (audio.state !== "running") {
+        playing--;
+        return;
+      }
       const volume = audio.createGain();
       volume.gain.value = volume_gain;
       source.connect(volume).connect(audio.destination);
@@ -57,6 +63,11 @@ export function createVoicePlayer({ lookup, context, gain, load = fetched }: Voi
     const audio = context();
     const volume_gain = gain();
     if (line === null || audio === null || volume_gain === 0) return;
+    // A stopped context ends nothing, so a line started on it would hold its slot.
+    if (audio.state !== "running") {
+      wake(audio);
+      return;
+    }
     if (playing >= voices_playing_max) {
       reportVoicesFull();
       return;
@@ -64,6 +75,11 @@ export function createVoicePlayer({ lookup, context, gain, load = fetched }: Voi
     playing++;
     void play(audio, next(line), volume_gain);
   };
+}
+
+/** Asks a stopped context to run again, for the lines after this one. */
+function wake(audio: AudioContext): void {
+  audio.resume().catch(reportNotResumed);
 }
 
 async function fetched(url: string): Promise<ArrayBuffer> {

@@ -14,7 +14,9 @@ export interface Spoken {
  */
 export function eventVoices(events: readonly Event[], view: GameView, from?: GameView): Spoken[] {
   const said = new Map<string, Spoken>();
+  const morphed = morphedAway(events);
   for (const event of events) {
+    if (morphed.has(event)) continue;
     const heard = spokenBy(event);
     if (heard === null) continue;
     const { unit: id, action } = heard;
@@ -25,8 +27,34 @@ export function eventVoices(events: readonly Event[], view: GameView, from?: Gam
 }
 
 /**
+ * The removals that are no death: a MORPH takes Models and destroys nothing (R-160). Its use
+ * names them as targets, its new Unit arrives `morphed`, then they leave. A later removal from
+ * the same Unit, such as one paid away (R-105), is a death again.
+ */
+function morphedAway(events: readonly Event[]): Set<Event> {
+  const away = new Set<Event>();
+  let source: number | null = null;
+  let named = 0;
+  let owed = 0;
+  for (const event of events) {
+    if ("ability_used" in event) {
+      const { unit, targets } = event.ability_used;
+      source = unit;
+      named = targets.filter((one) => "model" in one && one.model.unit === unit).length;
+    } else if ("unit_deployed" in event && event.unit_deployed.morphed) {
+      owed = named;
+      named = 0;
+    } else if (owed > 0 && "model_removed" in event && event.model_removed.unit === source) {
+      away.add(event);
+      owed--;
+    }
+  }
+  return away;
+}
+
+/**
  * Every move, charge and Deploy moves a Leading Model; Followers after it add nothing. A death is
- * a Model leaving as a casualty, as each soldier of a squad has a last word.
+ * a Model removed, as each soldier of a squad has a last word.
  */
 function spokenBy(event: Event): { unit: number; action: VoiceAction } | null {
   if ("leading_model_moved" in event) {

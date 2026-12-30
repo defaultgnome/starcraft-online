@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Event, GameView } from "../../gen/engine";
 import { eventVoices } from "./event-voices.ts";
+// What the engine emitted for a Ravager Morph of the second of two Roaches (Unit 1 into Unit 3).
+import morph_batch from "./morph-batch.json";
 
 const viewOf = (...units: [number, string][]) =>
   ({ units: units.map(([id, profile]) => ({ id, profile })) }) as unknown as GameView;
@@ -36,6 +38,21 @@ describe("event voices", () => {
   it("is silent about everything else", () => {
     const passed: Event = { player_passed: { player: 0 } };
     expect(eventVoices([passed, follower, { unit_removed: { unit: 1 } }], view)).toEqual([]);
+  });
+
+  it("says no death for the Models a MORPH takes, and still says the others'", () => {
+    const morphed = viewOf([1, "roach"], [2, "zergling"], [3, "ravager"]);
+    const batch = morph_batch as unknown as Event[];
+    expect(eventVoices([...batch, died], morphed)).toEqual([
+      { profile: "ravager", action: "move" },
+      { profile: "zergling", action: "death" },
+    ]);
+    // A Model of the source lost afterwards (paid away, R-105) did die.
+    const consumed: Event = { model_removed: { unit: 1, model: 0 } };
+    expect(eventVoices([...batch, consumed], morphed)).toContainEqual({
+      profile: "roach",
+      action: "death",
+    });
   });
 
   it("finds a Unit that is no longer in the view in the one before", () => {
