@@ -25,6 +25,7 @@ import {
 } from "./draw-terrain";
 import { drawFloats, drawUnits } from "./draw-units";
 import { drawZones } from "./draw-zones";
+import type { UnitImages } from "./unit-image-cache";
 
 export function drawBoard(
   ctx: CanvasRenderingContext2D,
@@ -33,6 +34,7 @@ export function drawBoard(
   scene: BoardScene,
   size: { width: number; height: number },
   now_ms: number,
+  images: UnitImages,
 ): void {
   // Transparent around the field: the slot's pattern and corner brackets show through.
   ctx.clearRect(0, 0, size.width, size.height);
@@ -48,7 +50,7 @@ export function drawBoard(
     drawZones(ctx, camera, palette, scene.zones_preview, "drafted");
   }
   if (scene.shading.kind === "ok") drawShading(ctx, camera, palette, scene.shading.value);
-  drawUnits(ctx, camera, palette, scene, now_ms);
+  drawUnits(ctx, camera, palette, scene, now_ms, images);
   drawMarked(ctx, camera, palette, scene.view.units, scene.marked);
   if (scene.casualties !== null) {
     drawCasualties(ctx, camera, palette, scene.view.units, scene.casualties);

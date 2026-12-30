@@ -7,6 +7,8 @@ import { floatRunning } from "./damage";
 import { drawBoard } from "./draw-board";
 import type { Pointer } from "./gestures";
 import { glideRunning } from "./glide";
+import { createUnitImages } from "./unit-image-cache";
+import { unitImageUrl } from "./unit-images";
 
 export function createBoardSurface(board: () => BoardModel) {
   let canvas: HTMLCanvasElement | undefined;
@@ -74,6 +76,11 @@ function createPainter(board: () => BoardModel, surface: Surface) {
   let frame = 0;
   /** The scene, camera, or size changed since the last paint. */
   let dirty = true;
+  let stopped = false;
+  // An image that arrives after the board left the page paints nothing.
+  const images = createUnitImages(unitImageUrl, () => {
+    if (!stopped) redraw();
+  });
 
   const paint = () => {
     const context = surface.canvas()?.getContext("2d");
@@ -84,7 +91,7 @@ function createPainter(board: () => BoardModel, surface: Surface) {
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const scene = board().scene();
     const now_ms = performance.now();
-    drawBoard(context, board().camera(), palette, scene, surface.size, now_ms);
+    drawBoard(context, board().camera(), palette, scene, surface.size, now_ms, images);
     // ponytail: a frame loop while Units glow; throttle it if a profile shows the cost
     const glowing = scene.glow === "pulse" && scene.able.length > 0;
     const floating = scene.marks.floats.some((float) => floatRunning(float, now_ms));
@@ -109,6 +116,9 @@ function createPainter(board: () => BoardModel, surface: Surface) {
   return {
     redraw,
     requestFrame,
-    cancel: () => cancelAnimationFrame(frame),
+    cancel: () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+    },
   };
 }
