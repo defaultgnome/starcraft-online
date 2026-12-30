@@ -9,11 +9,15 @@ export type UnitImageLookup = (profile: UnitProfileId, siege_mode: boolean) => s
  */
 export function unitImages(files: Record<string, string>): UnitImageLookup {
   const urls = new Map<string, string>();
+  // Keyed apart so a lookup, made for every Unit on every paint, builds no string.
+  const sieged = new Map<string, string>();
   for (const [path, url] of Object.entries(files)) {
-    urls.set(path.slice(path.lastIndexOf("/") + 1, -".webp".length), url);
+    const name = path.slice(path.lastIndexOf("/") + 1, -".webp".length);
+    if (name.endsWith(".siege")) sieged.set(name.slice(0, -".siege".length), url);
+    else urls.set(name, url);
   }
   return (profile, siege_mode) =>
-    (siege_mode ? urls.get(`${profile}.siege`) : undefined) ?? urls.get(profile);
+    (siege_mode ? sieged.get(profile) : undefined) ?? urls.get(profile);
 }
 
 /** The committed images. A file added to `unit-images/` is picked up by the next build. */

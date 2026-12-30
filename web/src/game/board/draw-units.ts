@@ -2,18 +2,24 @@
 // Damage numbers floating over them.
 import type { Model, Unit } from "../../gen/engine";
 import { toScreen, type Viewport } from "../../maps/page/viewport";
-import { baseReach } from "./base-shape";
+import { baseHalfWidth, baseReach } from "./base-shape";
 import { deployedUnits } from "./battlefield";
-import { type BoardPalette, ownerColours } from "./board-palette";
+import { type BoardPalette, ownerColours, type SeatColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { floatRunning, damageMarkOf } from "./damage";
 import { basePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
 import { isSpent } from "./highlight";
+import type { UnitImages } from "./unit-image-cache";
 
 export const ring_gap_px = 3;
 const name_lift_px = 10;
 const dash_px = [4, 3];
+const burrowed_alpha = 0.4;
+/** The outline of an image widens with the Base, between these. */
+const outline_px_min = 2.5;
+const outline_px_max = 6;
+const outline_per_radius = 0.12;
 /** A Damage number starts this far above the Base and name, and climbs as far again. */
 const float_lift_px = 26;
 const float_rise_px = 18;
@@ -26,6 +32,7 @@ export function drawUnits(
   palette: BoardPalette,
   scene: BoardScene,
   now_ms: number,
+  images: UnitImages,
 ): void {
   const deployed = deployedUnits(scene.view.units);
   // Copies only while a glide moves the Models: a still board draws the view as it is.
@@ -40,7 +47,10 @@ export function drawUnits(
     : deployed;
   for (const unit of units) {
     ctx.globalAlpha = scene.dragging === unit.id || isSpent(unit, scene.view) ? 0.5 : 1;
-    for (const model of unit.models) drawModel(ctx, camera, palette, scene, unit, model, now_ms);
+    const image = images(unit);
+    for (const model of unit.models) {
+      drawModel(ctx, camera, palette, scene, unit, model, image, now_ms);
+    }
     drawDamageMark(ctx, camera, palette, scene, unit);
     ctx.globalAlpha = 1;
   }
@@ -60,14 +70,28 @@ function drawModel(
   scene: BoardScene,
   unit: Unit,
   model: Model,
+  image: CanvasImageSource | undefined,
   now_ms: number,
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
+  if (image === undefined) drawPlain(ctx, camera, seat, unit, model);
+  else drawPicture(ctx, camera, seat, unit, model, image);
+  drawRings(ctx, camera, palette, scene, unit, model, now_ms);
+}
+
+/** A Base with no image: filled and edged in its seat's colours. */
+function drawPlain(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  seat: SeatColours,
+  unit: Unit,
+  model: Model,
+): void {
   basePath(ctx, camera, model.position, model.base, model.facing);
   // Placeholder for the burrowed art: faded fill, dashed edge.
   const burrowed = unit.statuses.burrowed;
   const alpha = ctx.globalAlpha;
-  if (burrowed) ctx.globalAlpha = alpha * 0.4;
+  if (burrowed) ctx.globalAlpha = alpha * burrowed_alpha;
   ctx.fillStyle = seat.fill;
   ctx.fill();
   ctx.globalAlpha = alpha;
@@ -76,6 +100,51 @@ function drawModel(
   if (burrowed) ctx.setLineDash(dash_px);
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** The image clipped to the Base, inside an outline in the seat's colour. */
+function drawPicture(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  seat: SeatColours,
+  unit: Unit,
+  model: Model,
+  image: CanvasImageSource,
+): void {
+  const burrowed = unit.statuses.burrowed;
+  const alpha = ctx.globalAlpha;
+  // The square around the whole Base, so every part of a long Base is under the image.
+  const reach = radiusPx(camera, baseReach(model.base));
+  const at = toScreen(camera, model.position);
+  ctx.save();
+  basePath(ctx, camera, model.position, model.base, model.facing);
+  ctx.clip();
+  if (burrowed) ctx.globalAlpha = alpha * burrowed_alpha;
+  ctx.drawImage(image, at.x - reach, at.y - reach, 2 * reach, 2 * reach);
+  ctx.restore();
+  const half_width = radiusPx(camera, baseHalfWidth(model.base));
+  const wide = half_width * outline_per_radius;
+  const width = Math.min(Math.max(wide, outline_px_min), outline_px_max);
+  ctx.strokeStyle = seat.fill;
+  ctx.lineWidth = width;
+  if (burrowed) ctx.setLineDash(dash_px);
+  // Grown inwards: the outer edge stays put, clear of the rings around the Base.
+  const inset = (width - outline_px_min) / 2;
+  basePath(ctx, camera, model.position, model.base, model.facing, -inset);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/** Selection, hover, "may act" and out of coherency, each a ring around the Base. */
+function drawRings(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  palette: BoardPalette,
+  scene: BoardScene,
+  unit: Unit,
+  model: Model,
+  now_ms: number,
+): void {
   if (scene.selected === unit.id) {
     ctx.strokeStyle = palette.selection;
     ctx.lineWidth = 2;
