@@ -14,7 +14,7 @@ export function audioContext(): AudioContext | null {
 }
 
 /** Master times game volume, 0 to 1. */
-export function gameVolume(audio: Settings["audio"]): number {
+function gameVolume(audio: Settings["audio"]): number {
   return (audio.master_percent * audio.game_percent) / 10_000;
 }
 

@@ -1,4 +1,5 @@
 /** Says a Unit's lines: a clip is fetched when first played, and decoded once. */
+import type { Settings } from "../../gen/api";
 import type { UnitProfileId } from "../../gen/data";
 import { reportOnce } from "../play/report-once.ts";
 import type { VoiceAction } from "./clip-name.ts";
@@ -13,6 +14,11 @@ const reportVoicesFull = reportOnce(
 );
 const reportNotResumed = reportOnce("Voices: the sound could not be resumed.");
 const reportClipFailed = reportOnce("Voices: a clip could not be loaded or played.");
+
+/** Master times unit speech volume, 0 to 1. */
+export function voiceGain(audio: Settings["audio"]): number {
+  return (audio.master_percent * audio.speech_percent) / 10_000;
+}
 
 export interface VoicePlayerOptions {
   lookup: VoiceLookup;

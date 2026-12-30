@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settings_default } from "../../data/settings-schema.ts";
 import { voiceLines } from "./voice-lines.ts";
-import { createVoicePlayer, voices_playing_max } from "./voice-player.ts";
+import { createVoicePlayer, voiceGain, voices_playing_max } from "./voice-player.ts";
 
 const lines = voiceLines({
   "./clips/marine.select.1.mp3": "/a.mp3",
@@ -127,5 +128,33 @@ describe("voice player", () => {
     expect(warn).toHaveBeenCalled();
     expect(started.map((one) => one.clip)).toEqual(["/b.mp3", "/a.mp3"]);
     expect(load).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("voice volume", () => {
+  const at = (master_percent: number, game_percent: number, speech_percent: number) =>
+    voiceGain({ ...settings_default.audio, master_percent, game_percent, speech_percent });
+
+  it("is master times unit speech", async () => {
+    const { say, started } = setup({ gain: at(50, 100, 50) });
+    say("marine", "select");
+    await settled();
+    expect(started[0]?.gain).toBe(0.25);
+  });
+
+  it("is silent at speech 0 or master 0, and loads nothing", async () => {
+    for (const gain of [at(100, 100, 0), at(0, 100, 100)]) {
+      const { say, load } = setup({ gain });
+      say("marine", "select");
+      await settled();
+      expect(load).not.toHaveBeenCalled();
+    }
+  });
+
+  it("speaks with the game volume at 0", async () => {
+    const { say, started } = setup({ gain: at(100, 0, 100) });
+    say("marine", "select");
+    await settled();
+    expect(started).toHaveLength(1);
   });
 });
