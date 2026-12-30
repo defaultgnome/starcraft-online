@@ -99,3 +99,53 @@ test("the selection ring still surrounds an image", () => {
   expect(log).toContainEqual(["strokeStyle", "selection"]);
   expect(log).toContainEqual(["arc", 100, 100, 53, 0, Math.PI * 2]);
 });
+
+/** The value last written to `name` in `log`. */
+const lastSet = (log: unknown[][], name: string) =>
+  [...log].reverse().find(([written]) => written === name)?.[1];
+
+/** The line width of the last stroke, the out-of-coherency ring's when nothing else follows. */
+const lastWidth = (log: unknown[][]) =>
+  lastSet(log.slice(0, log.map(([name]) => name).lastIndexOf("stroke")), "lineWidth");
+
+test("the out-of-coherency ring keeps its width, with an image or without", () => {
+  const apart = { ...marine, in_coherency: false };
+  expect(lastWidth(drawn(apart, picture))).toBe(1.5);
+  expect(lastWidth(drawn(apart))).toBe(1.5);
+  for (const extra of [{ selected: 1 }, { able: [1] }]) {
+    expect(lastWidth(drawn(apart, picture, extra))).toBe(2);
+    expect(lastWidth(drawn(apart, undefined, extra))).toBe(2);
+  }
+  expect(lastWidth(drawn(marine, picture))).toBe(6);
+  expect(lastSet(drawn(marine, picture), "lineWidth")).toBe(1.5);
+});
+
+const raven = {
+  ...marine,
+  models: marine.models.map((model) => ({
+    ...model,
+    base: { cross: { radius: 4, half_spine: 100 } },
+  })),
+};
+
+test("a cross Base keeps its cross, with the image in a disc at the hub", () => {
+  const plain = drawn(raven);
+  const log = drawn(raven, picture);
+  const hub = log.findIndex(([name]) => name === "save");
+  // Everything the plain Base draws comes first, unchanged.
+  expect(log.slice(0, hub)).toEqual(plain.slice(0, hub));
+  expect(log.slice(0, hub).map(([name]) => name)).toContain("fill");
+  expect(log.slice(hub)).toContainEqual(["arc", 100, 100, 50, 0, Math.PI * 2]);
+  expect(log).toContainEqual(["drawImage", "picture", 50, 50, 100, 100]);
+  expect(log.slice(hub)).toContainEqual(["strokeStyle", "blue-fill"]);
+});
+
+test("a cross Base's disc lies under the rings and fades with the Unit", () => {
+  const log = drawn({ ...raven, statuses: statuses(true) }, picture, { selected: 1 });
+  const at = log.findIndex(([name]) => name === "drawImage");
+  expect(at).toBeLessThan(log.findIndex(([, value]) => value === "selection"));
+  expect(lastSet(log.slice(0, at), "globalAlpha")).toBe(0.4);
+  const spent = drawn({ ...raven, activated_in: "movement" }, picture);
+  const image = spent.findIndex(([name]) => name === "drawImage");
+  expect(lastSet(spent.slice(0, image), "globalAlpha")).toBe(0.5);
+});

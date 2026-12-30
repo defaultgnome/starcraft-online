@@ -7,7 +7,7 @@ import { deployedUnits } from "./battlefield";
 import { type BoardPalette, ownerColours, type SeatColours } from "./board-palette";
 import type { BoardScene } from "./board-state";
 import { floatRunning, damageMarkOf } from "./damage";
-import { basePath, label, radiusPx } from "./draw-shapes";
+import { basePath, circlePath, label, radiusPx } from "./draw-shapes";
 import { glidedPosition, glideRunning } from "./glide";
 import { isSpent } from "./highlight";
 import type { UnitImages } from "./unit-image-cache";
@@ -20,6 +20,11 @@ const burrowed_alpha = 0.4;
 const outline_px_min = 2.5;
 const outline_px_max = 6;
 const outline_per_radius = 0.12;
+/**
+ * A cross Base's arms are too thin to show an image, so it sits in a disc at the hub: half the arm,
+ * big enough to recognise while the arm ends still show the true footprint.
+ */
+const hub_disc_per_half_spine = 0.5;
 /** A Damage number starts this far above the Base and name, and climbs as far again. */
 const float_lift_px = 26;
 const float_rise_px = 18;
@@ -75,7 +80,11 @@ function drawModel(
 ): void {
   const seat = ownerColours(palette, scene.view, unit.owner);
   if (image === undefined) drawPlain(ctx, camera, seat, unit, model);
-  else drawPicture(ctx, camera, seat, unit, model, image);
+  else if ("cross" in model.base) {
+    drawPlain(ctx, camera, seat, unit, model);
+    const radius = radiusPx(camera, model.base.cross.half_spine * hub_disc_per_half_spine);
+    drawHubDisc(ctx, camera, seat, unit, model, radius, image);
+  } else drawPicture(ctx, camera, seat, unit, model, image);
   drawRings(ctx, camera, palette, scene, unit, model, now_ms);
 }
 
@@ -133,6 +142,35 @@ function drawPicture(
   basePath(ctx, camera, model.position, model.base, model.facing, -inset);
   ctx.stroke();
   ctx.setLineDash([]);
+  // The width a plain Base leaves, so nothing drawn later inherits the wide outline.
+  ctx.lineWidth = 1.5;
+}
+
+/** The image in a disc over a Base's centre, inside a thin ring in the seat's colour. */
+function drawHubDisc(
+  ctx: CanvasRenderingContext2D,
+  camera: Viewport,
+  seat: SeatColours,
+  unit: Unit,
+  model: Model,
+  radius: number,
+  image: CanvasImageSource,
+): void {
+  const burrowed = unit.statuses.burrowed;
+  const alpha = ctx.globalAlpha;
+  const at = toScreen(camera, model.position);
+  ctx.save();
+  circlePath(ctx, camera, model.position, radius);
+  ctx.clip();
+  if (burrowed) ctx.globalAlpha = alpha * burrowed_alpha;
+  ctx.drawImage(image, at.x - radius, at.y - radius, 2 * radius, 2 * radius);
+  ctx.restore();
+  ctx.strokeStyle = seat.fill;
+  ctx.lineWidth = 1.5;
+  if (burrowed) ctx.setLineDash(dash_px);
+  circlePath(ctx, camera, model.position, radius);
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /** Selection, hover, "may act" and out of coherency, each a ring around the Base. */
@@ -170,6 +208,8 @@ function drawRings(
   }
   if (unit.in_coherency === false) {
     ctx.strokeStyle = palette.bad;
+    // As heavy as the selection or "may act" ring under it, when there is one.
+    ctx.lineWidth = scene.selected === unit.id || scene.able.includes(unit.id) ? 2 : 1.5;
     ctx.setLineDash(dash_px);
     basePath(ctx, camera, model.position, model.base, model.facing, 2 * ring_gap_px);
     ctx.stroke();
