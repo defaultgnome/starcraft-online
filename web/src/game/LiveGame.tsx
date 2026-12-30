@@ -30,6 +30,7 @@ import { EndNotice, GameActions } from "./GameEnd";
 import { ScoreReview, ScoringButton } from "./ScoringView";
 import { clockAt, rejectionMessage, reviewLeftMs, takesCommands } from "./room-status";
 import { playersOf } from "./view-model";
+import { sayEvents, saySelected } from "./voice/game-voices";
 
 /** How often the running clock is redrawn. */
 const clock_redraw_ms = 250;
@@ -134,6 +135,7 @@ function LiveScreen(props: LiveScreenProps) {
     over,
     send: (command) => props.send(command),
     board,
+    onSelect: (unit) => saySelected(props.held.view, unit),
   });
   listen(props, play, feedback);
   // Not tied to the feed: a reconnect must not announce the same turn again.
@@ -265,6 +267,7 @@ function liveFeedback(props: LiveScreenProps, names: () => [string, string]) {
     settings,
     now_ms: () => performance.now(),
     seat: () => props.info.seat,
+    speak: sayEvents,
     // The score review's dialog; a spectator has none.
     held: () => props.info.seat !== null && props.held.room.review !== null,
   });

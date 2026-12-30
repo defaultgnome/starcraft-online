@@ -34,6 +34,7 @@ import { createReplay, roundStarts } from "./replay";
 import { ScoringButton } from "./ScoringView";
 import { unitLabel } from "./unit-name";
 import { playersOf } from "./view-model";
+import { sayEvents, saySelected } from "./voice/game-voices";
 
 interface ReplayProps {
   info: GameInfo;
@@ -110,13 +111,19 @@ function Table(
     settings,
     now_ms: () => performance.now(),
     seat: () => null,
+    speak: sayEvents,
   });
+  const select = (unit: number | null) => {
+    board.select(unit);
+    if (unit !== null) saySelected(props.view, unit);
+  };
   const board = createBoard({
     view: () => props.view,
     engine: () => props.engine,
     name: (unit) => unitLabel(props.content, unit),
     deployments: () => props.content.deployment_cards,
     seat: () => null,
+    onTap: select,
     glide: () => feedback.glide(),
     marks: () => feedback.marks(),
     shield: (unit) => byId(props.content.units, unit.profile)?.shield ?? null,
@@ -143,7 +150,7 @@ function Table(
       selected={board.selected()}
       hovered={board.hovered()}
       onHover={board.setHovered}
-      onUnit={board.select}
+      onUnit={select}
       controls={
         <ReplayControls
           {...playback}

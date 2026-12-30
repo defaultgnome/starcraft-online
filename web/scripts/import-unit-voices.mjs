@@ -11,7 +11,7 @@ const source = process.argv[2];
 if (!source) throw new Error("usage: node web/scripts/import-unit-voices.mjs <folder>");
 
 const profiles = readdirSync(data_folder)
-  .filter((file) => file.endsWith(".json"))
+  .filter((file) => /^data-.*\.json$/.test(file))
   .flatMap((file) => JSON.parse(readFileSync(new URL(file, data_folder), "utf8")).units)
   .map((unit) => unit.id);
 const voices = voiceNames(profiles);

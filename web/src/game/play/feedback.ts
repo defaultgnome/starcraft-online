@@ -53,6 +53,8 @@ export interface FeedbackOptions {
    * what comes before is told now.
    */
   held?: () => boolean;
+  /** Hears each batch of events as it is told: the Units' voices. */
+  speak?: (events: Event[], view: GameView, from: GameView | undefined) => void;
 }
 
 export interface FeedLine {
@@ -86,6 +88,7 @@ export function createFeedback(options: FeedbackOptions) {
   const uncovered = tellWhenUncovered(options, arrival, (one) => {
     const { events, telling, settings } = one;
     marks.add(one);
+    options.speak?.(events, telling.view, one.from);
     dice.add(events, settings);
     feed.add(linesWith([], events, telling));
     const seat = options.seat();

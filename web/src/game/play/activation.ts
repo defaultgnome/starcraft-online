@@ -36,6 +36,8 @@ export interface ActivationOptions
   locked: () => boolean;
   /** Another Unit is being selected. */
   leave: () => void;
+  /** The player picked this Unit. */
+  onSelect?: (unit: number) => void;
 }
 
 export function createActivation(options: ActivationOptions) {
@@ -69,6 +71,7 @@ export function createActivation(options: ActivationOptions) {
     if (options.locked()) return;
     options.leave();
     options.board.select(unit);
+    if (unit !== null) options.onSelect?.(unit);
     drop();
     const [only, ...others] = actionsIn(legalOf(unit));
     if (unit !== null && only !== undefined && others.length === 0) choose(unit, only);
